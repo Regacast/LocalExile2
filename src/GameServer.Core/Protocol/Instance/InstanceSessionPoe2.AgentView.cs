@@ -1,0 +1,96 @@
+using GameServer.Core.World;
+
+namespace GameServer.Core.Protocol.Instance;
+
+// What a local agent may read of the session (the Gateway's Poe2AgentFeed, Game_POE2_AGENT_FEED_PORT). Positions are grid
+// cells, distances are from the player. Only what is within the asked radius is listed, except the area's exits.
+public sealed record AgentPool(int Current, int Maximum);
+public sealed record AgentFlask(int Slot, string Name, int Charges, int MaximumCharges, int ChargesPerUse);
+public sealed record AgentSkill(int BarSlot, uint SkillId, string? Name);
+public sealed record AgentPlayer(string Name, int Level, uint Experience, uint Gold, bool Alive, int X, int Y, bool Walking,
+    AgentPool Life, AgentPool Mana, AgentPool EnergyShield, IReadOnlyList<AgentFlask> Flasks, IReadOnlyList<AgentSkill> Skills);
+public sealed record AgentArea(string? Id, int Act, int Level, bool Town);
+public sealed record AgentMonster(uint Id, string Name, string Type, string Rarity, int Level, double Life, double MaximumLife,
+    double X, double Y, double Distance, bool Aggro);
+public sealed record AgentItem(uint Id, string? Name, string? Class, string Rarity, int Stack, int X, int Y, double Distance);
+public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance);
+public sealed record AgentObject(uint Id, string Type, int X, int Y, double Distance);
+public sealed record AgentQuest(string Id, string Name, string Objective);
+public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, AgentPlayer Player, IReadOnlyList<AgentMonster> Monsters,
+    IReadOnlyList<AgentItem> Items, IReadOnlyList<AgentExit> Exits, IReadOnlyList<AgentObject> Objects, IReadOnlyList<AgentObject> Chests,
+    IReadOnlyList<AgentQuest> Quests);
+
+/// <param name="Left">The grid cell of the first character of the first row (with <paramref name="Top"/>); a row is one y.</param>
+/// <param name="Rows">'.' a cell the player can walk on, '#' one it cannot.</param>
+public sealed record AgentMap(int Left, int Top, int PlayerX, int PlayerY, IReadOnlyList<string> Rows);
+
+public sealed partial class InstanceSessionPoe2
+{
+    /// <summary>The session as an agent reads it at <paramref name="now"/> (the clock <see cref="Handle"/> takes), or null
+    /// before the player is in the world. It sends nothing and changes no game state.</summary>
+    public AgentSnapshot? AgentView(double now, double radius)
+    {
+        lock (_lock)
+        {
+            if (!InWorld) return null;
+            var at = Walk.Cell(now);
+            double From(double x, double y) => Math.Round(Math.Sqrt((x - at.X) * (x - at.X) + (y - at.Y) * (y - at.Y)), 1);
+
+            // KnownCell: Position could make a chase's next path search here instead of on the monster's own tick.
+            var monsters = Enumerable.Range(0, _monsters.Count).Where(MonsterAliveInWorld).Select(i =>
+            {
+                var (m, cell) = (_monsters[i], _monsterStates[i].Walk.KnownCell(now));
+                return new AgentMonster(MonsterId(i), m.Variety?.Name ?? m.VarietyId[(m.VarietyId.LastIndexOf('/') + 1)..], m.VarietyId,
+                    m.Object.Rarity.ToString(), m.Level, _monsterLife[i], BossMaxLifeOf(i), cell.X, cell.Y, From(cell.X, cell.Y),
+                    _monsterStates[i].Aggro);
+            }).Where(m => m.Distance <= radius).OrderBy(m => m.Distance).ToArray();
+
+            var items = _groundItems.Select(g =>
+            {
+                var type = _itemTypesByHash.GetValueOrDefault(g.Value.Item.TypeHash);
+                return new AgentItem(g.Key, type?.Name, type?.ClassName, g.Value.Item.Rarity.ToString(), g.Value.Item.StackSize,
+                    g.Value.GridX, g.Value.GridY, From(g.Value.GridX, g.Value.GridY));
+            }).Where(i => i.Distance <= radius).OrderBy(i => i.Distance).ToArray();
+
+            var flasks = _flasks.Items.OrderBy(f => f.X).Select(f =>
+            {
+                var type = _itemTypesByHash.GetValueOrDefault(f.Item.TypeHash);
+                return new AgentFlask(f.X + 1, type?.Name ?? "", f.Item.Charges, type?.Flask?.MaxCharges ?? 0, type?.Flask?.PerCharge ?? 0);
+            }).ToArray();
+
+            var skills = _slots.OrderBy(s => s.Key).Select(s => new AgentSkill(s.Key, s.Value,
+                s.Value >= InstanceGemsPoe2.FirstGemSkillId && s.Value - InstanceGemsPoe2.FirstGemSkillId is var slot
+                    && slot < InstanceGemsPoe2.SkillSlotCount && _gems.TryGetValue((byte)slot, out var gem) ? gem.Gem.Name : null)).ToArray();
+
+            var player = new AgentPlayer(_player.Name, _level, _experience, _gold, _playerLife > 0, at.X, at.Y, Walk.Walking,
+                new(_playerLife, _maximumLife), new(_playerMana, _maximumMana), new(_playerEnergyShield, _maximumEnergyShield), flasks, skills);
+
+            return new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
+                [.. _exits.Select((e, i) => new AgentExit(ExitId(i), Poe2Areas.ByHash(e.DestinationHash16)?.Id, e.GridX, e.GridY, From(e.GridX, e.GridY)))
+                    .OrderBy(e => e.Distance)],
+                [.. _objects.Select((o, i) => new AgentObject(ServerObjectId(i), o.TypePath, o.GridX, o.GridY, From(o.GridX, o.GridY)))
+                    .Where(o => o.Distance <= radius).OrderBy(o => o.Distance)],
+                [.. _chests.Select((c, i) => (c.Opened, Chest: new AgentObject(ChestId(i), c.TypePath, c.GridX, c.GridY, From(c.GridX, c.GridY))))
+                    .Where(c => !c.Opened && c.Chest.Distance <= radius).Select(c => c.Chest).OrderBy(c => c.Distance)],
+                [.. _quests.Definitions.OrderBy(q => q.Value.Act).ThenBy(q => q.Value.Row)
+                    .Select(q => (q.Key, q.Value.Name, Stage: _quests.CurrentStage(q.Key, _questFlags)))
+                    .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))]);
+        }
+    }
+
+    /// <summary>The walkable cells round the player, or null before it is in the world or without the area's walk map.</summary>
+    public AgentMap? AgentMapView(double now, int radius)
+    {
+        lock (_lock)
+        {
+            if (!InWorld || _playerWalkable is not { } walkable) return null;
+            var (x, y) = Walk.Cell(now);
+            int size = 2 * radius + 1;
+            return new(x - radius, y - radius, x, y, [.. Enumerable.Range(y - radius, size).Select(row =>
+                string.Create(size, (walkable, row, left: x - radius), static (line, a) =>
+                {
+                    for (int i = 0; i < line.Length; i++) line[i] = a.walkable(a.left + i, a.row) ? '.' : '#';
+                }))]);
+        }
+    }
+}

@@ -74,6 +74,7 @@ partial class Program
         void OnCancel(object? sender, ConsoleCancelEventArgs e) { e.Cancel = true; cts.Cancel(); }
         Console.CancelKeyPress += OnCancel;
         var sessions = new Poe2GatewaySessions(cts, Console.Error.WriteLine);
+        await using var agentFeed = Poe2AgentFeed.StartFromEnvironment(cts.Token);   // Game_POE2_AGENT_FEED_PORT, off by default
         bool drained;
         // Windows timers tick every 15.6 ms unless a process asks for finer: the 33 ms frames then came 31 or 46 ms
         // apart, and the lockstep client, which moves a frame at a time, hitched (measured 2026-11-29).
@@ -131,6 +132,7 @@ partial class Program
         Poe2AtlasSaves? atlasSaves = null;
         Task frameLoop = Task.CompletedTask;
         Action? leaveInstance = null;   // wave 107
+        Poe2AgentFeed.Source? agentSource = null;
         using var closed = CancellationTokenSource.CreateLinkedTokenSource(stop);
         // Closing the TCP connection answers Exit to Character Selection. Keep it open until Auth
         // has finished the pending writes. A new session invalidates the old session's save generation.
@@ -442,6 +444,9 @@ partial class Program
                 if (Poe2ModTable.Value.Count == 0)
                     Console.WriteLine($"[gateway] {remote} no {GameServer.Core.World.Poe2ModTable.DefaultPath}: currency changes no item (scripts/re/poe2/mods.py)");
                 var clock = Stopwatch.StartNew();
+                agentSource = new(radius => session.AgentView(clock.Elapsed.TotalSeconds, radius),
+                    radius => session.AgentMapView(clock.Elapsed.TotalSeconds, radius));
+                Poe2AgentFeed.Attach(agentSource);
                 using var combatRecorder = Environment.GetEnvironmentVariable("Game_POE2_MEASURE_DIR") is { Length: > 0 } folder
                     ? new CombatMeasurementPoe2(folder, Environment.GetEnvironmentVariable("Game_POE2_MEASURE_RUN") ?? CombatMeasurementPoe2.ProcessRun,
                         "gateway", new { profile = GameServer.Core.Protocol.Poe2Build.Is100 ? "1.0" : "0.5.5",
@@ -543,6 +548,7 @@ partial class Program
             }
             finally
             {
+                if (agentSource is not null) Poe2AgentFeed.Detach(agentSource);
                 closed.Cancel();
                 reason = await FinishPoe2Writes(frameLoop, inventorySaves, atlasSaves) ?? reason;
                 leaveInstance?.Invoke();
