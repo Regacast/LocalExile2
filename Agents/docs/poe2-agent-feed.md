@@ -23,8 +23,18 @@ What the character is built from:
 | --- | --- |
 | `gear` | Worn (`slot`) and in the bag (`slot` null): `identified`, `usable`, `stats` by Stats Id with the feed's own `attack_dps`, `spell_hit`, `spell_seconds`, `spirit` and `grants_minions`, and `places`: each slot it fits with what comes off. Item ids count per inventory. An item on the ground has the same under `gear` |
 | `passives` | Points left and the nodes that can be taken; null without the tree or a point to spend |
-| `gems`, `uncut` | Socketed skill gems, and uncut ones in the bag with the level most gems cut from them need |
+| `gems` | Socketed gems: `kind`, `mana`, `spirit`, `active`, `supports` and the free `sockets` |
+| `uncut` | Uncut gems in the bag with the level most gems cut from them need, `raises` (the socketed gems it can raise), `spirits` (persistent skills it can become, with their Spirit) and for a support gem `fits`: what it can become and for which gem, with the factors the server gives `damage`, `speed`, `area`, `cost` and the minions' `life` and damage `taken` |
+| `supports`, `orbs` | Support gems in the bag with what they fit, and the currency orbs that change worn gear |
 | `minions`, `raisable`, `scrolls` | Living minions, corpses in Unearth's reach, Scrolls of Wisdom |
+
+In a fight:
+
+| Field | Meaning |
+| --- | --- |
+| `player` | also `spirit` (free and in all), `busy` (seconds until its action ends) and `resists` (whether the server counts resistances) |
+| `monsters` | also `on_you` (it goes for the player, not a minion), `reach`, `speed` and `cursed` |
+| `dangers` | Blows under way, shots in flight and burning ground: `shape` (`circle`, `line`, `cone`), place, `radius`, `in` (seconds until it strikes, 0 for all the time), `speed` of a line that flies and `angle` of a cone |
 
 What its quests need:
 
@@ -54,9 +64,11 @@ An item on the ground has `quest` true when a quest needs it.
 
 ## Fair play
 
-Unless `Game_POE2_AGENT_FAIR=0`, the feed tells only what a player would know, and `fair` in the state is true (`InstanceSessionPoe2.AgentFair.cs`). Monsters, items, objects and chests are left out beyond `Game_POE2_AGENT_VIEW` cells (70, an estimate of half the screen) or behind a wall. Exits and landmarks are told once they were that near, and stay known for that instance of the area; in a town all are. The map goes no further than the view, whatever `radius` asks. `quest_flags` and `missing` hold only flags the quest log reads or that are the character's own items, rewards, meetings, visits and deeds (`Poe2Quests.PlayerKnows`). It also holds for the feed beside a graphical client.
+Unless `Game_POE2_AGENT_FAIR=0`, the feed tells only what a player would know, and `fair` in the state is true (`InstanceSessionPoe2.AgentFair.cs`). Monsters, items, objects and chests are left out beyond `Game_POE2_AGENT_VIEW` cells (70, an estimate of half the screen) or behind a wall. A blow is told once it is under way by a monster in sight, a shot or burning ground when it is itself in sight. A monster kind's `speed` is a guess (25) until one was seen to come, its `reach` (8) until one was seen to strike. Exits and landmarks are told once they were that near, and stay known for that instance of the area; in a town all are. The map goes no further than the view, whatever `radius` asks. `quest_flags` and `missing` hold only flags the quest log reads or that are the character's own items, rewards, meetings, visits and deeds (`Poe2Quests.PlayerKnows`). It also holds for the feed beside a graphical client.
 
 ## The player without a client
+
+`Game_POE2_GEAR_GEM_LEVELS=1` makes "+N to Level of all Minion Skills" and its like on worn gear raise the socketed gems, and gives a weapon's own skill a level that goes with the item level (inferred, see `InstanceSessionPoe2.GearGemLevels.cs`).
 
 With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new character itself, and the feed (port 8790 when unset) also takes input:
 
@@ -77,7 +89,10 @@ With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new charac
 | `travel: area`, `by: way` | Go to an area of `travel`; `by` picks one way when there are several |
 | `fresh: area` | The next visit to the area finds a new layout, as Ctrl and a click makes a new instance in the game |
 | `save: true` | Write the save now |
-| `cut: id`, `gem: name` | Cut an uncut gem, or raise the socketed gem of that name to its level |
+| `cut: id`, `gem: name` | Cut an uncut skill, spirit or support gem, or raise the socketed gem of that name to its level |
+| `socket: id`, `gem: name` | Put a support gem of the bag into a socketed gem |
+| `orb: id`, `on: slot` | Use an orb of the bag on the item worn there |
+| `sprint: true` | Hold the roll key while walking, half as fast again, until `sprint: false`, a stop or a skill |
 
 The Gateway turns these into the messages the client sends for the same keys, so the session's rules hold. `Game_POE2_HEADLESS_CLASS`, `Game_POE2_HEADLESS_AREA` and `Game_POE2_HEADLESS_SEED` choose the class (Witch), the first area (G1_town) and the layouts (random). `Game_POE2_HEADLESS_SPEED` (1 to 10) runs the game's clock faster.
 
@@ -91,4 +106,4 @@ The code is `Program.Poe2Headless.cs`, `Poe2HeadlessPlayer.cs`, `Poe2HeadlessLay
 
 Names, quests and items come from the private dataset. Without it they are empty or fall back to type ids.
 
-Tests: `AgentViewPoe2Tests` (one compares every message sent with and without polling), `Poe2AgentFeedTests`, `Poe2HeadlessPlayerTests`, `Poe2HeadlessQuestTests`, `Poe2HeadlessShopTests`, `Poe2HeadlessTravelTests` and `Poe2HeadlessRunTests`. Not yet checked with the graphical client.
+Tests: `AgentViewPoe2Tests` (one compares every message sent with and without polling), `Poe2AgentFeedTests`, `Poe2HeadlessPlayerTests`, `Poe2HeadlessCombatTests`, `AgentFairPoe2Tests`, `Poe2HeadlessQuestTests`, `Poe2HeadlessShopTests`, `Poe2HeadlessTravelTests` and `Poe2HeadlessRunTests`. Not yet checked with the graphical client.

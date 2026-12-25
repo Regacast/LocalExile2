@@ -52,7 +52,7 @@ cast_every = 2.0                  # after so long without a cast it takes a blow
 risk_down_to = 0.45               # this share of its life
 roll_below = 0.5                  # it breaks off a cast with a roll when the blows before its end would leave less
 blow = 1.0                        # what a blow costs against the rest: being near (room), waking a pack (asleep), going out of reach
-room = 12                         # cells it keeps between itself and a monster's reach
+room = 8                          # cells it keeps between itself and a monster's reach
 asleep = 45
 steps = [9, 22]                   # cells of the ways it looks at
 

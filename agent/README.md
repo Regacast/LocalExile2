@@ -82,15 +82,17 @@ Act 2 is played through in the stand-in world only, not yet on real maps. Betwee
 
 She plays a minion build after two levelling guides: [Act 1](https://allthings.how/path-of-exile-2-witch-minion-leveling-build/) and [levels 9 to 24](https://allthings.how/path-of-exile-2-minion-witch-levels-9-24/). She starts with what the Riverbank gives, which these runs skip: a wand, a Rattling Sceptre with its two Skeletal Warriors, and an uncut gem.
 
-- **Fight:** Contagion on packs, Ice Nova when they are close, Unearth on corpses, Essence Drain once she has it, else the wand's bolt. Hurt or surrounded, she steps back and casts on.
-- **Gems:** `[gems]` is the order she cuts and raises them in, as uncut gems drop.
-- **Passives:** `[passives]` lists the first points by node id. After those she takes the best value for the points it costs, by `[passives.weights]`.
-- **Gear:** she wears what is worth more by `[gear.weights]`, identifies better-looking finds with Scrolls of Wisdom, and drops the rest.
+- **Skills:** Contagion on packs, Ice Nova when they are close, Unearth on corpses, Essence Drain once she has it, a curse or an offering on big ones, else the wand's bolt. She sends her minions at what goes for her.
+- **Staying alive:** she casts while no blow would land before the cast is over. Else she goes where the least strikes, behind her minions, away from packs that sleep, and out of what the feed's `dangers` tells of. Rolling breaks off a cast. With little life left she sprints back the way she came. `[fight.caster]` has the numbers.
+- **Gems:** `[gems]` is the order she cuts and raises them in, as uncut gems drop. Past the list the best one goes to the first of `raise`. Free Spirit goes to more minions (`persistent`), and support gems go where they do most as this server counts them (`[gems.supports]`).
+- **Orbs:** Transmutation, Augmentation, Regal, Exalted and Alchemy on what she wears, the weapon first; the dear ones only on gear near her level.
+- **Passives:** `[passives]` lists the first points by node id. After those she takes the best value for the points it costs, by `[passives.weights]`. Weapon set points stay unspent: each costs a common point too, and she fights with one set. The ascendancy needs a trial.
+- **Gear:** she wears what is worth more by `[gear.weights]`, identifies better-looking finds with Scrolls of Wisdom, and drops the rest. Resistances count up to 75 %, and 30 more after Act 3, but only when the server counts them (`Game_POE2_COMBAT_RULES`, off by default).
 
 - **Shopping:** in the camp, once a level, she looks at Una's stock, then Finn's, then Renly's (`[shop]`). The best wand or sceptre she can pay comes first, then a random wand from Finn with a scroll to identify it, then armour. With enough gold and a new level she goes back from a near waypoint. She puts things on outside the camp.
 - **Selling:** gear she will not wear but a vendor pays 5 gold or more for goes into the bag when it lies near, and is sold unseen before she buys. With a full bag she goes back to sell, or drops the cheapest for something better.
 
-What differs from the guides: this server's passive tree has no nodes of the Witch's own for minion damage, so her points raise her spells and energy shield. She cuts no support or spirit gems and raises no Spectres.
+What differs from the guides: this server's passive tree has no nodes of the Witch's own for minion damage, so her points raise her spells and energy shield. She raises no Spectres, and the support gems that raise only damage over time do nothing here.
 
 Another class: set `class` in `[offline]`, empty the two `order` lists, and change the weights.
 
@@ -113,15 +115,17 @@ Before every key press the agent checks that the window in front is a game conne
 | `quests.side`, `quests.patience` | she spends too long beside the main way, or gives a quest up too early |
 | `llm.device = "cpu"` | the game stutters or runs out of GPU memory |
 | `fight.reach`, `keep_distance` | the character uses a bow (about 35 and 15); a wand has its own in `fight.caster` |
-| `fight.caster.retreat_below`, `stand_seconds` | the Witch dies too often, or runs more than she casts |
+| `fight.caster.risk_down_to`, `cast_every`, `room` | the Witch dies too often, or runs more than she casts |
 | `screen.pixels_across`, `pixels_up` | clicks miss the loot |
 | `llm.model` | you want to compare models, such as `gemma3:4b` or `qwen3:4b` (`ollama pull` them first) |
 | `llm.enabled = false` | you want to compare with plain rules |
 
 ## Limits
 
-It talks to NPCs for quests and to buy and sell (`offline`), does not craft, and does not know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, gear to sell, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
+It talks to NPCs for quests and to buy and sell (`offline`), crafts only with single orbs, and knows a boss's move only once it is under way. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, gear to sell, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
 
 ## Tests
 
 From this folder: `py -m unittest tests.test_act1 tests.test_act2 tests.test_agent tests.test_build tests.test_campaign tests.test_offline tests.test_quests tests.test_travel tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
+
+`python tests/arena.py` lets her fight four made-up groups in the real server session and prints deaths and seconds. Give it another checkout to compare with; build `tests/GameServer.Gateway.Tests` in Release first in both. Its monsters are guesses, so only the difference between two versions means something.
