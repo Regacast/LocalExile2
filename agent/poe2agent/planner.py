@@ -66,7 +66,7 @@ class Ollama:
     def __init__(self, settings):
         parts = urllib.parse.urlsplit(settings["url"])
         self.host, self.port = parts.hostname, parts.port or 11434
-        self.settings = settings
+        self.settings, self.loaded = settings, False
 
     def ask(self, text, choices):
         run = {"num_ctx": self.settings["context"], "num_predict": 120, "temperature": 0.2}
@@ -80,17 +80,22 @@ class Ollama:
                 "properties": {"reason": {"type": "string"}, "choice": {"type": "string", "enum": list(choices)}},
             },
         }
-        connection = http.client.HTTPConnection(self.host, self.port, timeout=self.settings["timeout_seconds"])
+        connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout())
         try:
             connection.request("POST", "/api/chat", json.dumps(body), {"Content-Type": "application/json"})
             answer = connection.getresponse()
             raw = answer.read()
             if answer.status != 200:
                 raise ValueError(f"Ollama answered {answer.status}: {raw[:200].decode(errors='replace')}")
+            self.loaded = True
             picked = json.loads(json.loads(raw)["message"]["content"])
             return picked["choice"], str(picked.get("reason", ""))[:120]
         finally:
             connection.close()
+
+    def timeout(self):
+        # Loading the model from disk can take over a minute. The rules play until it is there.
+        return self.settings["timeout_seconds"] if self.loaded else max(180, self.settings["timeout_seconds"])
 
 
 class Planner:

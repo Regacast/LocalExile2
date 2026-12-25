@@ -166,6 +166,13 @@ class Goals(unittest.TestCase):
                 picked, events, _ = self.decide(self.ollama(content, status))
                 self.assertEqual((picked, events[0][0]), ("explore", "llm_ignored"))
 
+    def test_waits_longer_only_while_the_model_loads(self):
+        settings = self.ollama('{"choice": "explore", "reason": ""}')
+        llm = Ollama(settings)
+        self.assertEqual(llm.timeout(), 180)
+        llm.ask("", {"explore": ""})
+        self.assertEqual(llm.timeout(), settings["timeout_seconds"])
+
     def test_a_missing_ollama_is_asked_less_and_less(self):
         settings = config()["llm"] | {"enabled": True, "url": "http://127.0.0.1:9"}
         picked, _, planner = self.decide(settings)
