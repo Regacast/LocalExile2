@@ -30,7 +30,7 @@ What its quests need:
 
 | Field | Meaning |
 | --- | --- |
-| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, the memorial gate, the waypoint and a town portal, with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags. An NPC that sells has `shop`: `Magic`, `Weapons` or `Gamble` in the camp |
+| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, gates and other places one has only to come near (`gate`), the waypoint and a town portal, with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags. An NPC that sells has `shop`: `Magic`, `Weapons` or `Gamble` in the camp |
 | `quest_flags`, `waypoints` | The flags set, and the ids of the areas whose waypoint it has been at |
 | `travel` | Where the character can go from here besides the exits: `area`, `by`, `at` (the landmark to stand within 20 cells of, null for anywhere) and `missing` (quest flags without which the game does not show that pin yet) |
 | `closed` | Areas the server could not make, for 15 minutes; their exits are gone meanwhile |
