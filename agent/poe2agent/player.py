@@ -1,0 +1,264 @@
+"""The fast part: walks, fights, drinks and loots, about ten times a second. No LLM in here."""
+import math
+
+from .nav import AreaMap, distance
+from .planner import by_rules, options
+
+KEYS = ("w", "a", "s", "d")
+EXIT_REACH = 4      # the server takes an exit within 6 cells
+
+
+class Calibration:
+    """Which way each movement key goes on the map: pressed once each and measured."""
+
+    def __init__(self):
+        self.vectors = {}
+
+    @property
+    def ready(self):
+        return len(self.vectors) == 4
+
+    def learn(self, key, before, after):
+        moved = after[0] - before[0], after[1] - before[1]
+        length = math.hypot(*moved)
+        if length < 3:
+            return False
+        opposite = {"w": "s", "s": "w", "a": "d", "d": "a"}[key]
+        self.vectors[key] = moved[0] / length, moved[1] / length
+        self.vectors[opposite] = -moved[0] / length, -moved[1] / length
+        return True
+
+    def keys(self, dx, dy):
+        """The key or two keys that go nearest the direction."""
+        def fit(combo):
+            x, y = (sum(self.vectors[k][i] for k in combo) for i in (0, 1))
+            return (x * dx + y * dy) / math.hypot(x, y)
+        return max([("w",), ("a",), ("s",), ("d",), ("w", "a"), ("w", "d"), ("s", "a"), ("s", "d")], key=fit)
+
+    def screen(self, dx, dy):
+        """Cells to the right of the character and up from it on the screen."""
+        (rx, ry), (ux, uy) = self.vectors["d"], self.vectors["w"]
+        turn = rx * uy - ry * ux
+        return (dx * uy - dy * ux) / turn, (rx * dy - ry * dx) / turn
+
+
+class Agent:
+    def __init__(self, config, feed, body, planner, log):
+        self.config, self.feed, self.body, self.planner, self.log = config, feed, body, planner, log
+        self.calibration = Calibration()
+        self.maps, self.map = {}, None
+        self.area, self.goal, self.path, self.path_to, self.path_at = None, None, [], None, float("-inf")
+        self.memory = {"visits": {}, "deaths": 0, "deaths_by_area": {}, "kills_here": 0, "seconds_here": 0.0}
+        self.level, self.alive, self.entered = None, True, 0.0
+        self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
+        self.trying, self.anchor, self.sidestep = None, None, None
+        self.exploring, self.exploring_since = None, 0.0
+
+    # ---- one step -------------------------------------------------------------------------------------------------
+
+    def step(self, now):
+        state = self.feed.state()
+        player = state["player"]
+        at = player["x"], player["y"]
+        self.notice(state, now)
+        if state["leaving"] or not player["alive"]:
+            self.body.release()
+            self.trying = None
+            if not player["alive"]:
+                self.once("respawn", now, 3, self.body.respawn)
+            return
+        if self.map.wants(at):
+            self.map.add(self.feed.map())
+            self.path_at = float("-inf")
+        self.map.visit(at)
+        if not self.calibration.ready:
+            return self.calibrate(at, now)
+        self.choose(state, now)
+        self.drink(player, now)
+        if self.fight(state, at, now) or self.loot(state, at, now):
+            return
+        self.body.attack(False)
+        self.follow_goal(state, at, now)
+
+    def once(self, name, now, wait, act):
+        """Does something at most every so many seconds."""
+        if now < self.ready_at.get(name, 0):
+            return False
+        self.ready_at[name] = now + wait
+        act()
+        return True
+
+    def notice(self, state, now):
+        """Area changes, deaths, levels and kills, for the log and the planner."""
+        area, player = state["area"]["id"] or "unknown", state["player"]
+        if area != self.area:
+            self.log("area", area=area, level=player["level"], last_area_seconds=round(now - self.entered) if self.area else 0,
+                     last_area_kills=self.memory["kills_here"])
+            self.area, self.entered, self.goal, self.path, self.monsters = area, now, None, [], {}
+            self.map = self.maps.setdefault(area, AreaMap())
+            # Generated areas can come back with another layout, so the walls are read again.
+            self.map.__init__()
+            self.memory["visits"][area] = self.memory["visits"].get(area, 0) + 1
+            self.memory["kills_here"], self.anchor, self.sidestep, self.exploring = 0, None, None, None
+        self.memory["seconds_here"] = now - self.entered
+        if self.level != player["level"]:
+            if self.level is not None:
+                self.log("level", level=player["level"], area=area)
+            self.level = player["level"]
+        if self.alive and not player["alive"]:
+            self.memory["deaths"] += 1
+            self.memory["deaths_by_area"][area] = self.memory["deaths_by_area"].get(area, 0) + 1
+            self.goal = None
+            self.log("death", area=area, level=player["level"], deaths=self.memory["deaths"],
+                     near=[m["name"] for m in state["monsters"][:5]])
+        self.alive = player["alive"]
+        here = {m["id"]: m for m in state["monsters"]}
+        # Gone while it was near: dead. One that was far off may only have left the feed's radius.
+        self.memory["kills_here"] += sum(1 for i, m in self.monsters.items() if i not in here and m["distance"] < 60)
+        self.monsters = here
+
+    # ---- the start ------------------------------------------------------------------------------------------------
+
+    def calibrate(self, at, now):
+        if self.trying is None:
+            key = next((k for k in ("w", "d", "s", "a") if k not in self.calibration.vectors), None)
+            tries = self.ready_at.get("tries", 0)
+            if tries and tries % 4 in (2, 3):
+                key = {"w": "s", "d": "a"}.get(key, key)    # a wall that way: try the opposite
+            self.ready_at["tries"] = tries + 1
+            if tries >= 24:
+                raise RuntimeError("the character does not move: turn on WASD movement in the game's options")
+            self.trying = key, at, now
+            self.body.move((key,))
+            return
+        key, before, since = self.trying
+        if now - since >= 0.5:
+            if self.calibration.learn(key, before, at):
+                self.ready_at["tries"] = 0
+            self.body.move(())
+            self.trying = None
+            if self.calibration.ready:
+                self.log("calibrated", keys={k: [round(v, 2) for v in xy] for k, xy in self.calibration.vectors.items()})
+
+    # ---- goals ----------------------------------------------------------------------------------------------------
+
+    def choose(self, state, now):
+        choices = options(state, self.map.unexplored((state["player"]["x"], state["player"]["y"])) is None
+                          if self.goal in (None, "explore") else False)
+        picked = self.planner.poll(state, choices, self.memory)
+        if self.goal is not None and self.goal not in choices:
+            self.goal = None
+        if picked is None and (self.goal is None or self.planner.due(now)):
+            if self.planner.due(now):
+                picked = self.planner.start(state, choices, self.memory, now)
+            if picked is None and self.goal is None:
+                picked = by_rules(state, choices, self.memory)     # something to do until the LLM answers
+        if picked is not None and picked != self.goal:
+            self.log("goal_set", goal=picked, area=self.area)
+            self.goal, self.path = picked, []
+
+    def follow_goal(self, state, at, now):
+        if self.goal == "explore":
+            if self.exploring is None or distance(at, self.exploring) < 8 or now - self.exploring_since > 30:
+                if self.exploring and distance(at, self.exploring) >= 8:
+                    self.map.give_up(self.exploring)       # half a minute was not enough to get there
+                self.exploring, self.exploring_since = self.map.unexplored(at), now
+                if self.exploring is None:
+                    self.goal = None
+                    return self.body.move(())
+            if not self.walk(at, self.exploring, now):
+                self.map.give_up(self.exploring)
+                self.exploring = None
+            return
+        where = self.goal[5:]
+        exits = [e for e in state["exits"] if e["destination"] == where]
+        if exits:
+            self.walk(at, (exits[0]["x"], exits[0]["y"]), now, near=0)
+        else:
+            self.goal = None
+
+    def walk(self, at, target, now, near=2):
+        """One step of the way to a cell. False when there is no way."""
+        target = tuple(target)
+        if self.sidestep and now < self.sidestep[1]:
+            self.body.move(self.sidestep[0])
+            return True
+        moved = self.path_to is None or distance(self.path_to, target) > 6
+        if not self.path or moved or now - self.path_at > 4:
+            self.path, self.path_to, self.path_at = self.map.path(at, target, now) or [], target, now
+            if not self.path:
+                self.body.move(())
+                return False
+        while len(self.path) > 1 and distance(at, self.path[0]) < 4:
+            self.path.pop(0)
+        if distance(at, target) <= near:
+            self.body.move(())
+            return True
+        # Stuck: the walls are not the only thing in the way.
+        if self.anchor is None or distance(self.anchor[0], at) > 3:
+            self.anchor = at, now
+        elif now - self.anchor[1] > 1.2:
+            self.map.blocked[self.map.node(self.path[0])] = now + 10
+            side = self.calibration.keys(at[1] - self.path[0][1], self.path[0][0] - at[0])
+            self.sidestep, self.anchor, self.path = (side, now + 0.4), None, []
+            self.body.move(side)
+            return True
+        self.body.move(self.calibration.keys(self.path[0][0] - at[0], self.path[0][1] - at[1]))
+        return True
+
+    # ---- fighting, flasks, loot -----------------------------------------------------------------------------------
+
+    def drink(self, player, now):
+        rules = self.config["fight"]
+        for pool, slot in (("life", 1), ("mana", 2)):
+            full = max(1, player[pool]["maximum"])
+            flask = next((f for f in player["flasks"] if f["slot"] == slot), None)
+            if player[pool]["current"] / full < rules[f"{pool}_flask_below"] and (
+                    flask is None or flask["charges"] >= flask["charges_per_use"]):
+                self.once(f"{pool}_flask", now, 2.5, lambda pool=pool: self.body.tap(self.config["keys"][f"{pool}_flask"]))
+
+    def fight(self, state, at, now):
+        rules, player = self.config["fight"], state["player"]
+        near = [m for m in state["monsters"] if m["distance"] <= rules["notice"]
+                and self.skipped_loot.get(m["id"], 0) <= now]
+        if not near or state["area"]["town"]:
+            return False
+        target = min(near, key=lambda m: m["distance"] - (8 if m["aggro"] else 0))
+        away = at[0] - target["x"], at[1] - target["y"]
+        close = [m for m in near if m["distance"] < 12]
+        if player["life"]["current"] < rules["dodge_below"] * player["life"]["maximum"] and len(close) >= 2 and any(away):
+            self.body.attack(False)
+            self.body.move(self.calibration.keys(*away))
+            self.once("dodge", now, 1.0, lambda: self.body.tap(self.config["keys"]["dodge"]))
+            return True
+        if target["distance"] > rules["reach"]:
+            self.body.attack(False)
+            if not self.walk(at, (target["x"], target["y"]), now):
+                self.skipped_loot[target["id"]] = now + 15     # behind a wall
+                return False
+            return True
+        self.anchor = None
+        self.body.aim(*self.calibration.screen(-away[0], -away[1]))
+        self.body.attack(True)
+        back = any(away) and target["distance"] < rules["keep_distance"]
+        self.body.move(self.calibration.keys(*away) if back else ())
+        return True
+
+    def loot(self, state, at, now):
+        rules = self.config["loot"]
+        if not rules["enabled"]:
+            return False
+        for item in state["items"]:
+            if item["distance"] > rules["within"] or item["name"] in rules["skip"] or self.skipped_loot.get(item["id"], 0) > now:
+                continue
+            self.body.attack(False)
+            first = self.ready_at.setdefault(f"loot{item['id']}", now)
+            if now - first > 10 or not self.walk(at, (item["x"], item["y"]), now, near=3):
+                self.ready_at.pop(f"loot{item['id']}", None)
+                self.skipped_loot[item["id"]] = now + 60       # out of reach, or the bag is full
+                continue
+            if item["distance"] <= 5:
+                self.body.move(())
+                self.once("click", now, 0.6, lambda: self.body.click(*self.calibration.screen(item["x"] - at[0], item["y"] - at[1])))
+            return True
+        return False

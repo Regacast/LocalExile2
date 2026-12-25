@@ -1,0 +1,38 @@
+# Settings for the local agent. Change a value and start the agent again.
+
+[feed]
+url = "http://127.0.0.1:8790"     # Game_POE2_AGENT_FEED_PORT of the Gateway
+gateway_port = 6112               # Game_GATEWAY_PORT, checked before any key is pressed
+
+[llm]
+enabled = true                    # false: simple built-in rules choose the goals
+url = "http://127.0.0.1:11434"    # Ollama
+model = "llama3.2:3b"
+device = "gpu"                    # "gpu" (Ollama decides how much fits) or "cpu"
+context = 2048
+every_seconds = 20
+timeout_seconds = 30
+
+[keys]                            # as bound in the game; WASD movement must be on
+attack = "q"                      # held while a monster is in reach
+life_flask = "1"
+mana_flask = "2"
+dodge = "space"
+stop = "f10"                      # press it at any time to stop the agent
+
+[fight]
+reach = 8                         # cells; about 8 for melee, 35 or more for bows and spells
+keep_distance = 0                 # step back when a monster is nearer; 0 for melee, about 15 for ranged
+notice = 45                       # fight monsters within this distance
+life_flask_below = 0.55
+mana_flask_below = 0.25
+dodge_below = 0.35                # dodge out when life is this low and several monsters are close
+
+[loot]
+enabled = true
+within = 40
+skip = ["Scroll of Wisdom"]
+
+[screen]                          # rough pixels per map cell at 1920x1080, only used to aim and to click loot
+pixels_across = 14
+pixels_up = 9
