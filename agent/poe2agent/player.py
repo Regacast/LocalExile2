@@ -48,7 +48,8 @@ class Agent:
         self.calibration = Calibration()
         self.maps, self.map = {}, None
         self.area, self.goal, self.path, self.path_to, self.path_at = None, None, [], None, float("-inf")
-        self.memory = {"visits": {}, "deaths": 0, "deaths_by_area": {}, "kills_here": 0, "seconds_here": 0.0}
+        self.memory = {"visits": {}, "deaths": 0, "deaths_by_area": {}, "kills_here": 0, "seconds_here": 0.0,
+                       "levels": {}}
         self.level, self.alive, self.entered = None, True, 0.0
         self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
         self.trying, self.anchor, self.sidestep = None, None, None
@@ -98,6 +99,7 @@ class Agent:
             self.map = self.maps.setdefault(area, AreaMap())
             # Generated areas can come back with another layout, so the walls are read again.
             self.map.__init__()
+            self.memory["levels"][area] = state["area"]["level"]
             self.memory["visits"][area] = self.memory["visits"].get(area, 0) + 1
             self.memory["kills_here"], self.anchor, self.sidestep, self.exploring = 0, None, None, None
         self.memory["seconds_here"] = now - self.entered
@@ -144,7 +146,7 @@ class Agent:
 
     def choose(self, state, now):
         choices = options(state, self.map.unexplored((state["player"]["x"], state["player"]["y"])) is None
-                          if self.goal in (None, "explore") else False)
+                          if self.goal in (None, "explore") else False, self.memory)
         picked = self.planner.poll(state, choices, self.memory)
         if self.goal is not None and self.goal not in choices:
             self.goal = None

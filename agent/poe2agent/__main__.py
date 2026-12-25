@@ -100,7 +100,7 @@ def check(config):
         return print("LLM: off, rules choose the goals")
     choices, started = {"explore": "keep exploring", "exit:G1_4": "walk to the exit to G1_4"}, time.monotonic()
     try:
-        choice, reason = Ollama(config["llm"]).ask(json.dumps({"state": {"area": "G1_2", "kills_here": 3}, "options": choices}), choices)
+        choice, reason = Ollama(config["llm"]).ask(f"Character: level 2. Options: {choices}", choices)
         print(f"LLM: {config['llm']['model']} chose {choice!r} ({reason}) in {time.monotonic() - started:.1f} s, loading included")
     except Exception as error:
         print(f"LLM: {type(error).__name__}: {error}. Is Ollama running, and the model pulled (ollama pull {config['llm']['model']})?")

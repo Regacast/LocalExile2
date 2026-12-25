@@ -34,6 +34,7 @@ Before every key press the agent checks that the window in front is a game conne
 | `llm.device = "cpu"` | the game stutters or runs out of GPU memory |
 | `fight.reach`, `keep_distance` | the character uses a bow or spells (about 35 and 15) |
 | `screen.pixels_across`, `pixels_up` | clicks miss the loot |
+| `llm.model` | you want to compare models, such as `gemma3:4b` or `qwen3:4b` (`ollama pull` them first) |
 | `llm.enabled = false` | you want to compare with plain rules |
 
 ## Limits
@@ -42,4 +43,4 @@ It does not choose passives, gems or gear, talk to NPCs, or know boss attacks. T
 
 ## Tests
 
-From this folder: `py -m unittest tests.test_agent`. They use the stand-in world and an answer written by the server's own code.
+From this folder: `py -m unittest tests.test_agent tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
