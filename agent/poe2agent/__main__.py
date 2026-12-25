@@ -43,7 +43,7 @@ def play(config, minutes):
     feed = Feed(config["feed"]["url"])
     guard = Guard(feed, config["feed"]["gateway_port"], foreground_process, established)
     body, log = WindowsBody(config, guard), RunLog(time.monotonic)
-    agent = Agent(config, feed, body, Planner(config["llm"], log), log)
+    agent = Agent(config, feed, body, Planner(config["llm"], log, route=route(config)), log)
     print(f"Click on the game to start. {config['keys']['stop'].upper()} stops the agent. Log: {log.path}")
     waiting, end = None, time.monotonic() + minutes * 60 if minutes else float("inf")
     body.stop_pressed()     # forget an earlier press
@@ -70,6 +70,10 @@ def play(config, minutes):
         summary(log, agent)
 
 
+def route(config):
+    return config["route"]["areas"] if config["route"]["enabled"] else None
+
+
 def open_view(config, browser):
     if not config["view"]["enabled"]:
         return None
@@ -91,7 +95,7 @@ def offline(config, minutes, browser=False):
     print("Starting the server. The first area takes a while.")
     with Server(config["offline"], url, log.path.with_suffix(".server.log")) as server:
         world = OfflineWorld(url, config["keys"])
-        agent, view = Agent(config, world, world, Planner(config["llm"], log), log), open_view(config, browser)
+        agent, view = Agent(config, world, world, Planner(config["llm"], log, route=route(config)), log), open_view(config, browser)
         print(f"Playing. Ctrl+C stops. Log: {log.path}")
         began, end, waiting = time.monotonic(), time.monotonic() + minutes * 60 if minutes else float("inf"), False
         try:
@@ -123,7 +127,7 @@ def sim(config, minutes, browser=False):
     from .sim import Sim
     world = Sim()
     log = RunLog(lambda: world.now)
-    agent = Agent(config, world, world, Planner(config["llm"], log), log)
+    agent = Agent(config, world, world, Planner(config["llm"], log, route=route(config)), log)
     view = open_view(config, browser) if config["llm"]["enabled"] else None
     pause = 0.1 if config["llm"]["enabled"] else 0
     try:

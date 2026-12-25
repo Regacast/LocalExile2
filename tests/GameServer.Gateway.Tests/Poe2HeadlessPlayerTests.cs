@@ -67,6 +67,30 @@ public class Poe2HeadlessPlayerTests
         Assert.Equal(life, session.MonsterLife(0));
     }
 
+    // Rolling Slam level 1 as gems.json has it, with its mana.
+    static readonly Poe2Gems Slam = new([new("Metadata/Items/Gems/SkillGemRollingSlam", 589, "Rolling Slam", 984173153, 440, 204, 1,
+        Poe2Gems.SkillKind, 1, 100, 0, 0, new Poe2Gems.Effect(175, "RollingSlamPlayer", 840600159, "rolling_slam", "Rolling Slam"),
+        [new Poe2Gems.Level(1, 6113, [7797, 7837, 7877], new Poe2Gems.Combat(1000, 20, [new(-2500, 14), new(5000, 18)], Mana: 8))])], []);
+
+    [Theory]
+    [InlineData(2, 48u, true)]
+    [InlineData(1, 48u, false)]
+    [InlineData(2, 5u, false)]
+    public void It_slams_a_group_when_it_has_the_mana(int zombies, uint mana, bool slams)
+    {
+        var basic = Poe2StartingSkills.For(Warrior);
+        int[] gems = [Poe2Gems.Encode(589, 1, 0)];
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(200, 200, 58, Mana: mana, ClassRow: Warrior.Index,
+                Skills: [.. basic, .. InstanceGemsPoe2.Skills(Slam, gems, InstanceGemsPoe2.HandOf(basic))]),
+            monsters: [.. new[] { Zombie(205, 1000), Zombie(196, 1000) }.Take(zombies)], random: new Random(1), gems: gems, gemTable: Slam);
+        var player = new Poe2HeadlessPlayer(session, Poe2StartingSkills.UnarmedAttackMs / 1000.0);
+        player.Enter(now);
+        player.Act(new(Attack: true, Aim: [5, 0]));
+        Run(player, 1.7);
+        Assert.InRange(session.MonsterLife(0), 900, 999);
+        Assert.Equal(slams, zombies > 1 && session.MonsterLife(1) < 1000);
+    }
+
     [Fact]
     public void A_dodge_rolls_the_way_it_is_told()
     {

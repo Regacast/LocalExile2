@@ -7,6 +7,7 @@ import urllib.parse
 SYSTEM = (
     "You guide a Path of Exile 2 character that should get as far as possible. Another program fights and walks. "
     "You choose the next goal from the options, by the facts given with each. "
+    "When an option is on the speedrun route: go on as soon as you are ready, fight first when you are short of levels. "
     "Several deaths in an area mean it is too hard now: leave for an easier or lower-level area. "
     "Monsters well below the character's level give almost nothing: leave for a higher-level or new area. "
     "Otherwise stay and explore while the area suits the character. A town has nothing to fight. "
@@ -20,10 +21,43 @@ def _suits(level, player_level):
             "right for you" if gap <= 1 else "stronger than you")
 
 
-def options(state, explored_out, memory=None):
+def on_route(state, explored_out, memory, route):
+    """The goals along a speedrunner's route, or {} where it has no way on. The first is what the route itself says."""
+    area, level, needs = state["area"], state["player"]["level"], dict(route)
+    order, exits = list(needs), {e["destination"] for e in state["exits"]}
+    here = order.index(area["id"]) if area["id"] in needs else -1
+    onward = next((a for a in order[here + 1:] if a in exits), None)
+    if onward is None and here < 0:         # a side area: back to the route
+        onward = next((a for a in order if a in exits), None)
+    found, deaths = {}, memory.get("deaths_by_area", {})
+
+    def need(where):
+        """The level to be there at: a runner's, or one more than it kept dying at."""
+        return max(needs[where], memory.get("died_at", {}).get(where, 0) + 1) if deaths.get(where, 0) >= 3 else needs[where]
+    # Far too weak for the next area, it is not even offered: a small LLM goes all the same.
+    can_fight = not area["town"] and not explored_out
+    if onward and can_fight and need(onward) - level > (0 if deaths.get(onward, 0) >= 3 else 1):
+        onward = None
+    if onward:
+        short = need(onward) - level
+        died = f", you died there {deaths[onward]} times" if deaths.get(onward) else ""
+        found[f"exit:{onward}"] = f"the next area of the speedrun route. Enter it at level {need(onward)}: " + (
+            f"you are {short} levels short" if short > 0 else "you are ready") + died
+    if can_fight:
+        fight = f"stay in {area['id']} and fight for experience, {memory.get('kills_here', 0)} killed this visit, you died here {deaths.get(area['id'], 0)} times"
+        found = {"explore": fight, **found} if onward and need(onward) > level else {**found, "explore": fight}
+    # Back only when it is clearly too hard here: turning round costs more than it gives.
+    if here > 0 and deaths.get(area["id"], 0) >= 3 and level < need(area["id"]) and order[here - 1] in exits:
+        found[f"exit:{order[here - 1]}"] = "back to the easier area before this one"
+    return found if onward or "explore" in found else {}
+
+
+def options(state, explored_out, memory=None, route=None):
     """Every goal that is possible now, as id -> what is known about it."""
     area, level = state["area"], state["player"]["level"]
     memory = memory or {}
+    if route and (found := on_route(state, explored_out, memory, route)):
+        return found
     deaths, visits, levels = (memory.get(k, {}) for k in ("deaths_by_area", "visits", "levels"))
 
     def died(where):
@@ -46,8 +80,10 @@ def options(state, explored_out, memory=None):
     return found or {"explore": "look for a way on"}
 
 
-def by_rules(state, choices, memory):
-    """The goal without an LLM: explore, then the least visited area."""
+def by_rules(state, choices, memory, route=None):
+    """The goal without an LLM: the route's, else explore, then the least visited area."""
+    if route and (found := on_route(state, "explore" not in choices, memory, route)) and next(iter(found)) in choices:
+        return next(iter(found))
     if "explore" in choices:
         return "explore"
     exits = [c for c in choices if c.startswith("exit:")]
@@ -101,7 +137,8 @@ class Ollama:
 class Planner:
     """Asks in the background: the character never waits for the LLM."""
 
-    def __init__(self, settings, log, ask=None):
+    def __init__(self, settings, log, ask=None, route=None):
+        self.route = route
         self.settings, self.log = settings, log
         self.reason = ""        # the LLM's for its last goal
         self._ask = ask or (Ollama(settings).ask if settings["enabled"] else None)
@@ -112,11 +149,16 @@ class Planner:
         wait = self.settings["every_seconds"] * min(8, 2 ** self._failures)
         return self._thread is None and now - self._asked_at >= wait
 
+    def hurry(self):
+        """Something happened that the last goal did not know of. A failing LLM keeps its longer wait."""
+        if self._failures == 0:
+            self._asked_at = float("-inf")
+
     def start(self, state, choices, memory, now):
         """Asks for a goal. Returns one at once only when there is no LLM."""
         self._asked_at = now
         if self._ask is None or len(choices) == 1:
-            return by_rules(state, choices, memory)
+            return by_rules(state, choices, memory, self.route)
         text, area = prompt(state, choices, memory), state["area"]["id"]
 
         def work():
@@ -144,4 +186,4 @@ class Planner:
             self._failures += 1
         self.reason = ""
         self.log("llm_ignored", why=error or f"{choice!r} is not possible now")
-        return by_rules(state, choices, memory)
+        return by_rules(state, choices, memory, self.route)

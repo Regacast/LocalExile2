@@ -1,6 +1,7 @@
 """py -m unittest discover -s agent/tests -t agent   (from the repository root)"""
 import http.server
 import json
+import math
 import pathlib
 import threading
 import time
@@ -10,7 +11,7 @@ import unittest
 from poe2agent.feed import Feed, FeedError
 from poe2agent.guard import Blocked, Guard, judge
 from poe2agent.nav import AreaMap
-from poe2agent.planner import Ollama, Planner, options
+from poe2agent.planner import Ollama, Planner, by_rules, options
 from poe2agent.player import Agent
 from poe2agent.sim import Sim
 
@@ -46,11 +47,11 @@ def serve(test, answer):
     return f"http://127.0.0.1:{server.server_port}"
 
 
-def run(world, minutes, ask=None, settings=None):
+def run(world, minutes, ask=None, settings=None, route=None):
     settings, events = settings or config(), []
     def log(event, **values):
         events.append({"t": round(world.now, 1), "event": event, **values})
-    agent = Agent(settings, world, world, Planner(settings["llm"], log, ask), log)
+    agent = Agent(settings, world, world, Planner(settings["llm"], log, ask, route), log)
     while world.now < minutes * 60:
         agent.step(world.now)
         world.step(0.1)
@@ -106,6 +107,145 @@ class Paths(unittest.TestCase):
         self.assertTrue(path)
         self.assertTrue(all(rows[y][x] == "." for x, y in path))
         self.assertGreaterEqual(max(y for _, y in path), 99)
+
+
+    def test_goes_far_over_unseen_ground_of_a_real_areas_size(self):
+        size = 1656
+        def cell(x, y):
+            return "." if 0 < x < size and 0 < y < size and not (x % 160 < 100 and y % 160 < 100) else "#"
+        def seen(at, radius=150):
+            left, top = at[0] - radius, at[1] - radius
+            return {"left": left, "top": top, "player_x": at[0], "player_y": at[1],
+                    "rows": ["".join(cell(x, y) for x in range(left, at[0] + radius + 1)) for y in range(top, at[1] + radius + 1)]}
+        area, at, goal, walked, slowest = AreaMap(), (1400, 770), (610, 1500), 0, 0.0
+        while at != goal and walked < 4000:
+            if area.wants(at):
+                area.add(seen(at))
+            began = time.perf_counter()
+            path = area.path(at, goal, 0)
+            slowest = max(slowest, time.perf_counter() - began)
+            self.assertTrue(path, at)
+            for step in path[:16]:
+                if cell(*step) == "#" or area.wants(at):
+                    break
+                walked, at = walked + math.dist(at, step), step
+        self.assertEqual(at, goal)
+        self.assertLess(slowest, 1.0)
+
+
+class Fighting(unittest.TestCase):
+    def test_it_fights_on_when_running_does_not_help(self):
+        world = Sim(damage=0)
+        world.enter("G1_2", None)
+        world.charges = [0, 0]
+        agent = Agent(config(), world, world, Planner(config()["llm"], lambda *_, **__: None), lambda *_, **__: None)
+        while world.now < 60:
+            world.life = 15.0       # low all the time, and nothing to drink
+            for m in list(world.monsters.values())[:4]:
+                m["aggro"] = True
+            agent.step(world.now)
+            world.step(0.1)
+        self.assertGreater(agent.memory["kills"], 3)
+
+
+class Route(unittest.TestCase):
+    ROUTE = config()["route"]["areas"]
+
+    def goals(self, area, level, exits, deaths=0, explored_out=False, town=False):
+        state = {"area": {"id": area, "town": town}, "player": {"level": level}, "exits": [{"destination": e} for e in exits]}
+        memory = {"visits": {}, "deaths_by_area": {area: deaths}, "died_at": {area: level} if deaths else {}}
+        choices = options(state, explored_out, memory, self.ROUTE)
+        return by_rules(state, choices, memory, self.ROUTE), list(choices)
+
+    def test_it_goes_on_at_the_runners_level_and_not_before(self):
+        clearfell = ["G1_town", "G1_3", "G1_4"]
+        self.assertEqual(self.goals("G1_town", 1, ["G1_1", "G1_2"], town=True), ("exit:G1_2", ["exit:G1_2"]))
+        self.assertEqual(self.goals("G1_2", 1, clearfell), ("explore", ["explore", "exit:G1_4"]))
+        self.assertEqual(self.goals("G1_2", 2, clearfell), ("exit:G1_4", ["exit:G1_4", "explore"]))
+        self.assertEqual(self.goals("G1_2", 1, clearfell, explored_out=True), ("exit:G1_4", ["exit:G1_4"]))
+
+    def test_it_comes_back_from_a_side_area_and_turns_back_only_when_it_is_too_hard(self):
+        self.assertEqual(self.goals("G1_3", 9, ["G1_2"])[0], "exit:G1_2")
+        self.assertNotIn("exit:G1_2", self.goals("G1_4", 2, ["G1_2", "G1_5", "G1_6"], deaths=2)[1])
+        self.assertIn("exit:G1_2", self.goals("G1_4", 2, ["G1_2", "G1_5", "G1_6"], deaths=3)[1])
+
+    def test_it_does_not_go_far_too_early_or_straight_back_to_where_it_kept_dying(self):
+        grelwood = {"area": {"id": "G1_4", "town": False}, "player": {"level": 2}, "exits": [{"destination": e} for e in ("G1_2", "G1_6")]}
+        tangle = {"area": {"id": "G1_6", "town": False}, "player": {"level": 4}, "exits": [{"destination": e} for e in ("G1_4", "G1_7")]}
+        self.assertEqual(list(options(grelwood, False, {}, self.ROUTE)), ["explore"])
+        self.assertEqual(list(options(grelwood, True, {}, self.ROUTE)), ["exit:G1_6"])
+        died = {"deaths_by_area": {"G1_6": 3}, "died_at": {"G1_6": 4}}
+        self.assertIn("exit:G1_4", options(tangle, False, died, self.ROUTE))
+        grelwood["player"]["level"] = 4
+        self.assertEqual(list(options(grelwood, False, died, self.ROUTE)), ["explore"])
+        grelwood["player"]["level"] = tangle["player"]["level"] = 5
+        self.assertEqual(next(iter(options(grelwood, False, died, self.ROUTE))), "exit:G1_6")
+        self.assertNotIn("exit:G1_4", options(tangle, False, died, self.ROUTE))
+
+    def test_killed_twice_in_a_row_it_runs_before_it_fights(self):
+        world = Sim()
+        agent = Agent(config(), world, world, Planner(config()["llm"], lambda *_, **__: None), lambda *_, **__: None)
+        while world.area == "G1_town" or world.now < 1:
+            agent.step(world.now)
+            world.step(0.1)
+        for expected in (False, True):
+            world.dead_at = world.now
+            agent.step(world.now)
+            world.dead_at = None
+            agent.step(world.now)
+            self.assertEqual(agent.running_until > world.now, expected)
+
+    def test_where_the_route_ends_or_has_no_way_the_other_exits_count(self):
+        self.assertEqual(self.goals("G1_4", 9, ["G1_2", "G1_5"], explored_out=True)[1], ["exit:G1_2", "exit:G1_5"])
+
+    def test_it_plays_the_route(self):
+        agent, events = run(Sim(), 4, route=self.ROUTE)
+        areas = [(e["area"], e["level"]) for e in events if e["event"] == "area"]
+        self.assertIn("G1_4", dict(areas))
+        self.assertGreaterEqual(dict(areas)["G1_4"], 2)
+
+    def test_an_exit_it_stands_on_is_left_and_taken_again(self):
+        world = Sim()
+        agent = Agent(config(), world, world, Planner(config()["llm"], lambda *_, **__: None), lambda *_, **__: None)
+        while world.area == "G1_town" or world.now < 1:
+            agent.step(world.now)
+            world.step(0.1)
+        agent.planner.start = lambda *_: "exit:G1_town"
+        agent.planner.due = lambda now: agent.goal != "exit:G1_town"
+        world.monsters, until = {}, world.now + 15
+        while world.area != "G1_town" and world.now < until:
+            agent.step(world.now)
+            world.step(0.1)
+        self.assertEqual(world.area, "G1_town")
+
+
+class Loot(unittest.TestCase):
+    def seconds_with(self, only, taken):
+        """How long it stays with six items it has walked up to."""
+        world, settings = Sim(), config()
+        settings["loot"]["only"] = only
+        agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None), lambda *_, **__: None)
+        while world.area == "G1_town" or world.now < 1:
+            agent.step(world.now)
+            world.step(0.1)
+        world.monsters = {}
+        world.items = {900 + i: ("Rusted Mace", int(world.x), int(world.y)) for i in range(6)}
+        if not taken:
+            world.click = lambda *_: None
+        began, at = world.now, (world.x, world.y)
+        while abs(world.x - at[0]) + abs(world.y - at[1]) < 12 and world.now - began < 90:
+            agent.step(world.now)
+            world.step(0.1)
+        return world.now - began, len(world.items)
+
+    def test_it_leaves_what_it_cannot_use(self):
+        seconds, left = self.seconds_with(["Gold"], True)
+        self.assertLess(seconds, 5)
+        self.assertEqual(left, 6)
+
+    def test_a_full_bag_does_not_hold_it_up(self):
+        self.assertEqual(self.seconds_with([], True)[1], 0)
+        self.assertLess(self.seconds_with([], False)[0], 20)
 
 
 class ServerFormat(unittest.TestCase):
@@ -193,6 +333,16 @@ class Goals(unittest.TestCase):
         self.assertEqual(picked, "explore")
         self.assertFalse(planner.due(settings["every_seconds"]))
         self.assertTrue(planner.due(settings["every_seconds"] * 2))
+
+    def test_the_llm_is_asked_again_when_something_happens(self):
+        planner = Planner(config()["llm"] | {"enabled": True}, lambda *_, **__: None, lambda text, choices: ("explore", ""))
+        state, memory = self.world.state(), {"visits": {}, "deaths": 0, "deaths_by_area": {}}
+        planner.start(state, {"explore": "", "exit:G1_4": ""}, memory, 0.0)
+        planner._thread.join(5)
+        planner.poll(state, {"explore": ""}, memory)
+        self.assertFalse(planner.due(30.0))
+        planner.hurry()
+        self.assertTrue(planner.due(30.0))
 
     def test_the_character_plays_on_while_the_llm_thinks(self):
         def slow(text, choices):

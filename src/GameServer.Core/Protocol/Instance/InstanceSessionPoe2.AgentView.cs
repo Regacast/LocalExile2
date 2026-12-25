@@ -26,6 +26,17 @@ public sealed record AgentMap(int Left, int Top, int PlayerX, int PlayerY, IRead
 
 public sealed partial class InstanceSessionPoe2
 {
+    /// <summary>When the player's action in progress ends: the client starts no other before.</summary>
+    public double AttackFreeAt { get { lock (_lock) return _attackFreeAt; } }
+
+    /// <summary>The first socketed skill that hits an area at the ground (Rolling Slam) and can be used and paid for now, or null.</summary>
+    public uint? AgentSlam(double now)
+    {
+        lock (_lock)
+            return _gems.Keys.Order().Select(slot => (uint?)(InstanceGemsPoe2.FirstGemSkillId + slot))
+                .FirstOrDefault(id => GemCombat(id!.Value) is { Hits.Count: > 0 } combat && combat.Mana <= _playerMana && !GemUnusable(id.Value, now));
+    }
+
     /// <summary>The session as an agent reads it at <paramref name="now"/> (the clock <see cref="Handle"/> takes), or null
     /// before the player is in the world. It sends nothing and changes no game state.</summary>
     public AgentSnapshot? AgentView(double now, double radius)

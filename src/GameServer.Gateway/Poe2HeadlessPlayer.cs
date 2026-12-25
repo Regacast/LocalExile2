@@ -27,7 +27,10 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double att
 {
     // A held button's cursor is over a monster this near the aim.
     const double AimReach = 6;
-    const double RetryWalk = 0.25;
+    const double RetryWalk = 0.25, RetrySlam = 0.2;
+    // A slam is worth its longer swing against this many monsters within its reach, or one rare or unique one.
+    const int SlamAt = 2;
+    const double SlamReach = 12;
 
     static readonly byte[] AreaGenerated = Convert.FromHexString("009A000000000000000000"), Loaded = [0x02, 0x21, 0],
         ReleaseButton = [0x01, 0xac, 0], ReleaseDodge = [0x02, 0xe6, 0, 0], Resurrect = [0, (byte)InstanceCombatPoe2.ResurrectId, 0, 0],
@@ -83,9 +86,11 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double att
         }
         else if (session.LeavingTo is null)
         {
-            Walk(direction, now);
+            // The client's character finishes its swing before it walks on.
+            bool free = now >= session.AttackFreeAt;
+            if (free) Walk(direction, now);
             foreach (var command in once) Once(command, now);
-            if (attacking && now >= _nextAttack) Attack(aim, now);
+            if (attacking && free && now >= _nextAttack) Attack(aim, now);
         }
         session.Tick(now);
         if (session.LeavingTo is not null && !session.LeaveAcknowledged) session.Handle(Leaving, now);
@@ -128,7 +133,16 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double att
         var at = session.Walk.Cell(now);
         var (x, y) = (at.X + aim.X, at.Y + aim.Y);
         double From(AgentMonster m) => Math.Sqrt((m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y));
-        var target = session.AgentView(now, 100)?.Monsters.Where(m => From(m) <= AimReach).MinBy(From);
+        var monsters = session.AgentView(now, 100)?.Monsters ?? [];
+        var target = monsters.Where(m => From(m) <= AimReach).MinBy(From);
+        if (target is not null && (target.Rarity is "Rare" or "Unique" || monsters.Count(m => m.Distance <= SlamReach) >= SlamAt)
+            && session.AgentSlam(now) is { } slam)
+        {
+            session.Handle(Use(slam, null, (int)target.X - at.X, (int)target.Y - at.Y), now);
+            session.Handle(ReleaseButton, now);
+            _nextAttack = now + RetrySlam;
+            return;
+        }
         session.Handle(target is null
             ? Use(Poe2StartingSkills.PunchId, null, (int)Math.Round(aim.X), (int)Math.Round(aim.Y))
             : Use(Poe2StartingSkills.PunchId, target.Id, (int)target.X, (int)target.Y), now);

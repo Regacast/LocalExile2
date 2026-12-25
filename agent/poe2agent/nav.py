@@ -70,15 +70,22 @@ class AreaMap:
                 return min(near, key=lambda n: distance((n[0] * STEP, n[1] * STEP), at))
         return nx, ny
 
-    def path(self, start, goal, now, limit=60_000):
-        """Cells to walk through, or None. Unseen ground counts as open but dearer."""
+    def path(self, start, goal, now):
+        """Cells to walk through, or None. Searches the seen ground only. From its edge the rest counts as a straight
+        line, dearer than seen ground: the real areas are too large to search what nobody has seen."""
         first, last = self._nearest(start), self._nearest(goal)
-        best, came, queue = {first: 0.0}, {}, [(0.0, first)]
-        done = set()
-        while queue and len(done) < limit:
+        if self.nodes.get(last) is False:
+            return None
+        best, came, queue, done = {first: 0.0}, {}, [(0.0, first)], set()
+
+        def reach(there, total, here):
+            if total < best.get(there, math.inf):
+                best[there], came[there] = total, here
+                heapq.heappush(queue, (total + distance(there, last), there))
+        while queue:
             _, here = heapq.heappop(queue)
             if here == last:
-                cells = [tuple(goal)] if self.nodes.get(last) or last not in self.nodes else []
+                cells = [tuple(goal)]
                 while here != first:
                     cells.append((here[0] * STEP, here[1] * STEP))
                     here = came[here]
@@ -86,17 +93,12 @@ class AreaMap:
             if here in done:
                 continue
             done.add(here)
-            seen = here in self.nodes
-            for dx, dy, cost in self.edges[here] if seen else _NEIGHBOURS:
+            if here not in self.nodes or any((here[0] + dx, here[1] + dy) not in self.nodes for dx, dy, _ in _NEIGHBOURS):
+                reach(last, best[here] + UNKNOWN_COST * distance(here, last), here)
+            for dx, dy, cost in self.edges.get(here, ()):
                 there = here[0] + dx, here[1] + dy
-                if self.nodes.get(there) is False or self.blocked.get(there, 0) > now:
-                    continue
-                if not (seen and there in self.nodes):
-                    cost *= UNKNOWN_COST
-                total = best[here] + cost
-                if total < best.get(there, math.inf):
-                    best[there], came[there] = total, here
-                    heapq.heappush(queue, (total + distance(there, last), there))
+                if self.nodes.get(there) and self.blocked.get(there, 0) <= now:
+                    reach(there, best[here] + cost, here)
         return None
 
     def visit(self, at):
@@ -118,6 +120,20 @@ class AreaMap:
                 if there not in done and self.nodes.get(there):
                     done.add(there)
                     heapq.heappush(queue, (cost + step, there))
+        return None
+
+    def away(self, at, far):
+        """The nearest cell one can walk to that is so far from here, or None."""
+        first = self._nearest(at)
+        queue, done = [first], {first}
+        for here in queue:
+            if distance((here[0] * STEP, here[1] * STEP), at) >= far:
+                return here[0] * STEP, here[1] * STEP
+            for dx, dy, _ in self.edges.get(here, ()):
+                there = here[0] + dx, here[1] + dy
+                if there not in done and self.nodes.get(there):
+                    done.add(there)
+                    queue.append(there)
         return None
 
     def give_up(self, cell):

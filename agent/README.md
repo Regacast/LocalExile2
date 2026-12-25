@@ -15,6 +15,8 @@ py -m poe2agent sim
 
 `check` tests the server and the LLM without pressing a key. `sim` plays a small stand-in world, so it works before the server is set up.
 
+It follows a speedrunner's route through Act 1: straight from area to area, past monsters that are not in the way, fighting for experience only when it is short of the level runners enter the next area at. The LLM decides when to go on. The areas and levels are in `[route]` in `config.toml`; `enabled = false` lets the LLM choose among every area instead. After three deaths in an area it goes back until it has gained a level.
+
 In the game: turn on WASD movement, use windowed fullscreen, and set the graphics low enough to leave about 3 GB of GPU memory for the LLM. Put your attack on Q or change `config.toml`.
 
 ## Play without the game's client
@@ -49,7 +51,7 @@ Before every key press the agent checks that the window in front is a game conne
 
 ## Limits
 
-It does not choose passives, gems or gear, talk to NPCs, or know boss attacks. `offline` uses the weapon's basic attack only. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
+It does not choose passives, gems or gear, talk to NPCs, or know boss attacks. It leaves everything but gold on the ground (`loot.only`), because it cannot wear it. `offline` uses the class's starting slam on groups when it has one, else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
 
 ## Tests
 

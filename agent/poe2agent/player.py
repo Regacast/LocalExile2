@@ -1,11 +1,11 @@
 """The fast part: walks, fights, drinks and loots, about ten times a second. No LLM in here."""
 import math
 
-from .nav import AreaMap, distance
+from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
 
 KEYS = ("w", "a", "s", "d")
-EXIT_REACH = 4      # the server takes an exit within 6 cells
+EXIT_REACH = 4      # the server takes an exit within 6 cells, once the character has been away from every exit
 
 
 class Calibration:
@@ -56,6 +56,9 @@ class Agent:
         self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
         self.trying, self.anchor, self.sidestep = None, None, None
         self.exploring, self.exploring_since = None, 0.0
+        self.fleeing_until = 0.0
+        self.died, self.running, self.running_until = float("-inf"), False, 0.0
+        self.at_exit, self.stepping_off = None, None
 
     # ---- one step -------------------------------------------------------------------------------------------------
 
@@ -78,7 +81,7 @@ class Agent:
             return self.calibrate(at, now)
         self.choose(state, now)
         self.drink(player, now)
-        if self.fight(state, at, now) or self.loot(state, at, now):
+        if now >= self.running_until and (self.fight(state, at, now) or self.loot(state, at, now)):
             return
         self.body.attack(False)
         self.follow_goal(state, at, now)
@@ -106,19 +109,28 @@ class Agent:
             self.memory["levels"][area] = state["area"]["level"]
             self.memory["visits"][area] = self.memory["visits"].get(area, 0) + 1
             self.memory["kills_here"], self.anchor, self.sidestep, self.exploring = 0, None, None, None
+            self.at_exit, self.stepping_off = None, None
+            self.ready_at.pop("exit", None)
+            self.planner.hurry()
         self.memory["seconds_here"] = now - self.entered
         if self.level != player["level"]:
             if self.level is not None:
                 self.log("level", level=player["level"], area=area)
+                self.planner.hurry()
             self.level = player["level"]
         if self.alive and not player["alive"]:
             self.memory["deaths"] += 1
             self.memory["deaths_by_area"][area] = self.memory["deaths_by_area"].get(area, 0) + 1
+            self.memory.setdefault("died_at", {})[area] = player["level"]
+            # Killed again soon after coming back: what waits there is too much, so the next time it runs.
+            self.running, self.died = now - self.died < 40, now
             self.goal = None
+            self.planner.hurry()
             self.log("death", area=area, level=player["level"], deaths=self.memory["deaths"],
                      near=[m["name"] for m in state["monsters"][:5]])
         if player["alive"] and not self.alive:
             self.monsters = {}      # it came back somewhere else: those monsters are far, not dead
+            self.running_until = now + 10 if self.running else 0.0
         self.alive = player["alive"]
         here = {m["id"]: m for m in state["monsters"]}
         # Gone while it was near: dead. One that was far off may only have left the feed's radius.
@@ -154,7 +166,7 @@ class Agent:
 
     def choose(self, state, now):
         choices = options(state, self.map.unexplored((state["player"]["x"], state["player"]["y"])) is None
-                          if self.goal in (None, "explore") else False, self.memory)
+                          if self.goal in (None, "explore") else False, self.memory, self.planner.route)
         picked = self.planner.poll(state, choices, self.memory)
         if self.goal is not None and self.goal not in choices:
             self.goal = None
@@ -162,30 +174,52 @@ class Agent:
             if self.planner.due(now):
                 picked = self.planner.start(state, choices, self.memory, now)
             if picked is None and self.goal is None:
-                picked = by_rules(state, choices, self.memory)     # something to do until the LLM answers
+                picked = by_rules(state, choices, self.memory, self.planner.route)     # something to do until the LLM answers
         if picked is not None and picked != self.goal:
             self.log("goal_set", goal=picked, area=self.area)
             self.goal, self.path = picked, []
 
     def follow_goal(self, state, at, now):
         if self.goal == "explore":
-            if self.exploring is None or distance(at, self.exploring) < 8 or now - self.exploring_since > 30:
-                if self.exploring and distance(at, self.exploring) >= 8:
-                    self.map.give_up(self.exploring)       # half a minute was not enough to get there
-                self.exploring, self.exploring_since = self.map.unexplored(at), now
-                if self.exploring is None:
-                    self.goal = None
-                    return self.body.move(())
-            if not self.walk(at, self.exploring, now):
-                self.map.give_up(self.exploring)
-                self.exploring = None
-            return
+            return self.explore(at, now)
         where = self.goal[5:]
         exits = [e for e in state["exits"] if e["destination"] == where]
-        if exits:
-            self.walk(at, (exits[0]["x"], exits[0]["y"]), now, near=0)
-        else:
+        if self.step_off(at, exits, now):
+            return
+        if not exits:
             self.goal = None
+        elif now < self.ready_at.get("exit", 0) or not self.walk(at, (exits[0]["x"], exits[0]["y"]), now, near=0):
+            # No way there on the ground seen so far: look round for a while, then try again.
+            if now >= self.ready_at.get("exit", 0):
+                self.ready_at["exit"] = now + 10
+            self.explore(at, now)
+
+    def step_off(self, at, exits, now):
+        """An exit the character came in by only works again after it has walked away from it."""
+        if self.stepping_off and (distance(at, self.stepping_off[0]) < 4 or now > self.stepping_off[1]):
+            self.stepping_off = None
+        if not self.stepping_off:
+            if not exits or distance(at, (exits[0]["x"], exits[0]["y"])) > EXIT_REACH:
+                self.at_exit = None
+                return False
+            self.at_exit = self.at_exit or now
+            clear = self.map.away(at, 18) if now - self.at_exit > 1 else None
+            if clear is None:
+                return False
+            self.at_exit, self.stepping_off, self.path = None, (clear, now + 4), []
+        return self.walk(at, self.stepping_off[0], now)
+
+    def explore(self, at, now):
+        if self.exploring is None or distance(at, self.exploring) < 8 or now - self.exploring_since > 30:
+            if self.exploring and distance(at, self.exploring) >= 8:
+                self.map.give_up(self.exploring)       # half a minute was not enough to get there
+            self.exploring, self.exploring_since = self.map.unexplored(at), now
+            if self.exploring is None:
+                self.goal = None
+                return self.body.move(())
+        if not self.walk(at, self.exploring, now):
+            self.map.give_up(self.exploring)
+            self.exploring = None
 
     def walk(self, at, target, now, near=2):
         """One step of the way to a cell. False when there is no way."""
@@ -229,14 +263,20 @@ class Agent:
 
     def fight(self, state, at, now):
         rules, player = self.config["fight"], state["player"]
-        near = [m for m in state["monsters"] if m["distance"] <= rules["notice"]
+        # On the way to an exit it runs past what does not stand in the way.
+        notice = rules["notice"] if self.goal == "explore" else rules["notice_running"]
+        near = [m for m in state["monsters"] if m["distance"] <= notice
                 and self.skipped_loot.get(m["id"], 0) <= now]
         if not near or state["area"]["town"]:
             return False
         target = min(near, key=lambda m: m["distance"] - (8 if m["aggro"] else 0))
         away = at[0] - target["x"], at[1] - target["y"]
         close = [m for m in near if m["distance"] < 12]
-        if player["life"]["current"] < rules["dodge_below"] * player["life"]["maximum"] and len(close) >= 2 and any(away):
+        low = player["life"]["current"] < rules["dodge_below"] * player["life"]["maximum"]
+        # A short retreat gives a flask time. A longer one only wakes more monsters.
+        if low and len(close) >= 2 and self.once("flee", now, 8, lambda: None):
+            self.fleeing_until = now + 2
+        if now < self.fleeing_until and any(away):
             self.body.attack(False)
             self.body.move(self.calibration.keys(*away))
             self.once("dodge", now, 1.0, lambda: self.body.tap(self.config["keys"]["dodge"]))
@@ -245,6 +285,9 @@ class Agent:
             self.body.attack(False)
             if not self.walk(at, (target["x"], target["y"]), now):
                 self.skipped_loot[target["id"]] = now + 15     # behind a wall
+                return False
+            if len(self.path) * STEP > max(60, 3 * target["distance"]):
+                self.skipped_loot[target["id"]], self.path = now + 15, []      # a long way round
                 return False
             return True
         self.anchor = None
@@ -258,13 +301,18 @@ class Agent:
         rules = self.config["loot"]
         if not rules["enabled"]:
             return False
+        within = rules["within"] if self.goal == "explore" else rules["within_running"]
         for item in state["items"]:
-            if item["distance"] > rules["within"] or item["name"] in rules["skip"] or self.skipped_loot.get(item["id"], 0) > now:
+            if item["distance"] > within or self.skipped_loot.get(item["id"], 0) > now:
+                continue
+            if item["name"] in rules["skip"] or rules["only"] and item["name"] not in rules["only"]:
                 continue
             self.body.attack(False)
             first = self.ready_at.setdefault(f"loot{item['id']}", now)
-            if now - first > 10 or not self.walk(at, (item["x"], item["y"]), now, near=3):
+            reached = self.ready_at.setdefault(f"reached{item['id']}", now) if item["distance"] <= 5 else now
+            if now - first > 10 or now - reached > 2 or not self.walk(at, (item["x"], item["y"]), now, near=3):
                 self.ready_at.pop(f"loot{item['id']}", None)
+                self.ready_at.pop(f"reached{item['id']}", None)
                 self.skipped_loot[item["id"]] = now + 60       # out of reach, or the bag is full
                 continue
             if item["distance"] <= 5:
