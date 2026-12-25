@@ -10,12 +10,7 @@ from . import quests
 
 PAGE = pathlib.Path(__file__).with_name("map.html")
 TRAIL = 600
-NAMES = {
-    "G1_town": "Clearfell Encampment", "G1_1": "The Riverbank", "G1_2": "Clearfell", "G1_3": "Mud Burrow", "G1_4": "The Grelwood",
-    "G1_5": "The Red Vale", "G1_6": "The Grim Tangle", "G1_7": "Cemetery of the Eternals", "G1_8": "Mausoleum of the Praetor",
-    "G1_9": "Tomb of the Consort", "G1_11": "Hunting Grounds", "G1_12": "Freythorn", "G1_13_1": "Ogham Farmlands",
-    "G1_13_2": "Ogham Village", "G1_14": "The Manor Ramparts", "G1_15": "Ogham Manor",
-}
+NAMES = quests.NAMES
 
 
 def name(area):

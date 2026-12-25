@@ -8,6 +8,7 @@ import time
 import tomllib
 import unittest
 
+from poe2agent import quests
 from poe2agent.feed import Feed, FeedError
 from poe2agent.guard import Blocked, Guard, judge
 from poe2agent.nav import AreaMap
@@ -149,7 +150,7 @@ class Fighting(unittest.TestCase):
 
 
 class Route(unittest.TestCase):
-    ROUTE = config()["route"]["areas"]
+    ROUTE = quests.ROUTE
 
     def goals(self, area, level, exits, deaths=0, explored_out=False, town=False):
         state = {"area": {"id": area, "town": town}, "player": {"level": level}, "exits": [{"destination": e} for e in exits]}

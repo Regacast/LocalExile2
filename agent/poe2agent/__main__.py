@@ -8,6 +8,7 @@ import time
 import tomllib
 import webbrowser
 
+from . import quests
 from .feed import Feed, FeedError
 from .guard import Blocked, Guard
 from .planner import Ollama, Planner
@@ -71,7 +72,7 @@ def play(config, minutes):
 
 
 def route(config):
-    return config["route"]["areas"] if config["route"]["enabled"] else None
+    return quests.ROUTE if config["route"]["enabled"] else None
 
 
 def open_view(config, browser):

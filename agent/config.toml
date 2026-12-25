@@ -26,19 +26,8 @@ side = true                       # also those the way on does not need: permane
 patience = 420                    # seconds in one area without getting on, before it does something else for a while
 waypoint_within = 400             # cells it goes out of its way to a new waypoint
 
-[route]                           # a speedrunner's way through Act 1: the areas in order, and the level to enter each at
+[route]                           # a speedrunner's way: the areas and the level to enter each at are in poe2agent/acts
 enabled = true                    # false: the LLM chooses among every area by itself
-areas = [
-    ["G1_2", 1],                  # Clearfell
-    ["G1_4", 2],                  # the Grelwood
-    ["G1_6", 4],                  # the Grim Tangle
-    ["G1_7", 5],                  # Cemetery of the Eternals
-    ["G1_11", 7],                 # Hunting Grounds
-    ["G1_13_1", 9],               # Ogham Farmlands
-    ["G1_13_2", 10],              # Ogham Village
-    ["G1_14", 11],                # the Manor Ramparts
-    ["G1_15", 13],                # Ogham Manor
-]
 
 [fight]
 reach = 8                         # cells, with a melee weapon; [fight.caster] has the wand's

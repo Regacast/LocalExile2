@@ -33,7 +33,7 @@ The dataset must be in the repository's `data` folder. `[offline]` in `config.to
 
 ### Quests
 
-In `offline` Act 1's quests come first (`[quests]`), as steps in `poe2agent/quests.py`: the area, the place or boss, the level to start at, and what it gives. What can be done in an area comes before the way elsewhere. A step begun is finished before another, unless she dies at it or cannot go on. Too weak for all of them, she fights where the route suits her level. She takes waypoints back to the camp.
+In `offline` Act 1's quests come first (`[quests]`), as steps in `poe2agent/acts`, a file for each act: the area, the place or boss, the level to start at, and what it gives. What can be done in an area comes before the way elsewhere. A step begun is finished before another, unless she dies at it or cannot go on. Too weak for all of them, she fights where the route suits her level. She takes waypoints back to the camp.
 
 - **The way on:** the Red Vale's runes, Renly's spikes, the Hooded One, Una, the Grim Tangle's roots, Asinia and Draven for their keys, the memorial gate, Lachlann.
 - **Passive points for good:** the Crowbell in the Hunting Grounds and Una's lute in the Ogham Farmlands, 2 passive and 2 weapon set points each. The books are used at once.

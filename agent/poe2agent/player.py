@@ -358,7 +358,7 @@ class Agent:
     def shopping_trip(self, state, at, now):
         """Back to the camp by a waypoint, with gold for a stock it has not seen at this level."""
         rules, level = self.config["shop"], state["player"]["level"]
-        if not rules["enabled"] or not self.quests or state["area"]["town"] or not hasattr(self.body, "buy") or "G1_town" not in state["waypoints"]:
+        if not rules["enabled"] or not self.quests or state["area"]["town"] or not hasattr(self.body, "buy") or quests.act_of(self.area).TOWN not in state["waypoints"]:
             return False
         sale = sum(g["sells"] for g in self.junk(state) if self.sells(g))
         full = state["bag_free"] < rules["return_full"] and sale > 0
@@ -369,7 +369,7 @@ class Agent:
         if waypoint is None or waypoint["distance"] > self.config["quests"]["waypoint_within"] or now - since > 90:
             return False
         if self.click(waypoint, at, now) and self.once("travel", now, 1.0, lambda: None):
-            self.body.travel("G1_town")
+            self.body.travel(quests.act_of(self.area).TOWN)
         return True
 
     @classmethod

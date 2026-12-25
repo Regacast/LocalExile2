@@ -2,14 +2,15 @@
 import math
 import unittest
 
-from poe2agent import quests
+from poe2agent import acts, quests
+from poe2agent.acts import act1
 from poe2agent.planner import Planner, by_rules
 from poe2agent.player import Agent
 from poe2agent.viewer import goal_in_words, in_words
 
 from .test_agent import config
 
-ROUTE = config()["route"]["areas"]
+ROUTE = quests.ROUTE
 FREED = ["TreeOfSoulsMentorReleased", "UnaHoodedOneInjuredGoToGrimTangle"]
 OPENED = [*FREED, "MudBurrowerQuestRewardTaken", "MudBurrowerQuestDefeatedMudBurrower", "UnaGrimTangleSummonAllySummoned", "GrimTangleRootsUnblocked"]
 
@@ -29,14 +30,14 @@ class Order(unittest.TestCase):
 
     def test_the_main_steps_come_one_after_the_other(self):
         self.assertEqual(self.ids([]), ["runes", "devourer"])
-        self.assertEqual(self.ids(quests.RUNES), ["spikes", "devourer"])
+        self.assertEqual(self.ids(act1.RUNES), ["spikes", "devourer"])
         self.assertEqual(self.ids(["TreeOfSoulsRedValeRunesForged"]), ["spikes", "devourer"])     # the runes are handed in
         self.assertEqual(self.ids(OPENED), ["asinia"])
         self.assertEqual(self.ids([*OPENED, "GraveyardKey1Held"]), ["draven"])
 
     def test_the_points_for_good_open_with_the_hunting_grounds(self):
         found = {s.id: s.bonus for s in quests.open_steps({*OPENED, "GraveyardKeysUsed", "BitterGuyDestroyed"})}
-        self.assertEqual([i for i, bonus in found.items() if bonus == quests.POINTS], ["crowbell", "lute"])
+        self.assertEqual([i for i, bonus in found.items() if bonus == acts.POINTS], ["crowbell", "lute"])
 
     def test_every_step_is_somewhere_it_can_get_to(self):
         flags = set(quests.CLOSED_UNTIL.values())
@@ -54,8 +55,8 @@ class Goals(unittest.TestCase):
         self.assertEqual(self.goals(level=5), ["quest:runes", "quest:devourer"])
 
     def test_what_can_be_done_here_comes_before_the_way_elsewhere(self):
-        self.assertEqual(self.goals(level=5, area="G1_5", exits=("G1_4",), flags=quests.RUNES), ["quest:spikes", "quest:devourer"])
-        self.assertEqual(self.goals(level=5, area="G1_town", exits=("G1_2",), flags=quests.RUNES), ["quest:spikes"])
+        self.assertEqual(self.goals(level=5, area="G1_5", exits=("G1_4",), flags=act1.RUNES), ["quest:spikes", "quest:devourer"])
+        self.assertEqual(self.goals(level=5, area="G1_town", exits=("G1_2",), flags=act1.RUNES), ["quest:spikes"])
 
     def test_too_weak_it_fights_where_the_route_would(self):
         self.assertEqual(self.goals(level=2), ["explore"])
@@ -113,7 +114,7 @@ class World:
     def marks(self):
         rows = [("waypoint", "x/Waypoint", 0, 0), *((k, "x" + t, x, y) for k, t, x, y in self.AREAS[self.area][1])]
         ready = {"/QuestChestBase": lambda i: i not in self.used,
-                 "/Renly": lambda i: set(quests.RUNES) <= self.flags and "TreeOfSoulsRunesTakenFromRenly" not in self.flags,
+                 "/Renly": lambda i: set(act1.RUNES) <= self.flags and "TreeOfSoulsRunesTakenFromRenly" not in self.flags,
                  "/UnaHoodedOneInjured": lambda i: "TreeOfSoulsMentorReleased" in self.flags and FREED[1] not in self.flags}
         return [{"id": f"{self.area}{n}", "kind": k, "name": t, "type": t, "x": x, "y": y, "distance": math.dist((self.x, self.y), (x, y)),
                  "ready": next((f(f"{self.area}{n}") for e, f in ready.items() if t.endswith(e)),
@@ -168,7 +169,7 @@ class World:
 
     def click(self, right, up):
         for item in self.items:
-            self.flags.add(quests.RUNES[item["id"] - 1])
+            self.flags.add(act1.RUNES[item["id"] - 1])
         self.items = []
 
     def travel(self, area):
