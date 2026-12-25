@@ -86,6 +86,9 @@ class OfflineWorld(Feed):
     def buy(self, offer):
         self._act(buy=offer)
 
+    def sell(self, item):
+        self._act(sell=item)
+
     def leave_shop(self):
         self._act(leave=True)
 

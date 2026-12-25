@@ -53,7 +53,8 @@ She plays a minion build after two levelling guides: [Act 1](https://allthings.h
 - **Passives:** `[passives]` lists the first points by node id. After those she takes the best value for the points it costs, by `[passives.weights]`.
 - **Gear:** she wears what is worth more by `[gear.weights]`, identifies better-looking finds with Scrolls of Wisdom, and drops the rest.
 
-- **Shopping:** in the camp, once a level, she looks at Una's stock, then Finn's, then Renly's (`[shop]`). The best wand or sceptre she can pay comes first, then a random wand from Finn with a scroll to identify it, then armour. With enough gold and a new level she goes back from a near waypoint. She puts things on outside the camp, sells nothing, and buys nothing when the bag is full.
+- **Shopping:** in the camp, once a level, she looks at Una's stock, then Finn's, then Renly's (`[shop]`). The best wand or sceptre she can pay comes first, then a random wand from Finn with a scroll to identify it, then armour. With enough gold and a new level she goes back from a near waypoint. She puts things on outside the camp.
+- **Selling:** gear she will not wear but a vendor pays 5 gold or more for goes into the bag when it lies near, and is sold unseen before she buys. With a full bag she goes back to sell, or drops the cheapest for something better.
 
 What differs from the guides: this server's passive tree has no nodes of the Witch's own for minion damage, so her points raise her spells and energy shield. She cuts no support or spirit gems and raises no Spectres.
 
@@ -73,6 +74,7 @@ Before every key press the agent checks that the window in front is a game conne
 
 | Setting | Change it when |
 | --- | --- |
+| `shop.sell_from`, `loot.within_to_sell` | she spends too long picking up things to sell |
 | `shop.return_with`, `shop.gamble`, `shop.share` | she goes shopping too often, or spends on the wrong things |
 | `quests.side`, `quests.patience` | she spends too long beside the main way, or gives a quest up too early |
 | `llm.device = "cpu"` | the game stutters or runs out of GPU memory |
@@ -84,7 +86,7 @@ Before every key press the agent checks that the window in front is a game conne
 
 ## Limits
 
-It talks to NPCs for quests and to buy (`offline`), does not sell or craft, and does not know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
+It talks to NPCs for quests and to buy and sell (`offline`), does not craft, and does not know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, gear to sell, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
 
 ## Tests
 

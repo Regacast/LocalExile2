@@ -89,6 +89,33 @@ public class Poe2HeadlessShopTests
     }
 
     [Fact]
+    public void It_sells_from_the_bag_and_only_with_the_window_open()
+    {
+        var (session, player, una) = Start(60);
+        player.Act(new(Shop: una));
+        Run(player, 3);
+        player.Act(new(Buy: Offer(session).Id));
+        Run(player, 0.1);
+        var view = session.AgentView(now, 0)!;
+        var bought = Assert.Single(view.Gear, g => g.Slot is null);
+        Assert.Equal((0u, 6, 57), (view.Player.Gold, bought.Sells, view.BagFree));      // 11 % of its 60 gold, and 1 by 3 cells
+
+        player.Act(new(Leave: true));
+        Run(player, 1);
+        player.Act(new(Sell: bought.Id));
+        Run(player, 0.1);
+        Assert.Equal(0u, session.Gold);
+
+        player.Act(new(Shop: una));
+        Run(player, 3);
+        player.Act(new(Sell: session.MainInventory.Single().Id));
+        Run(player, 0.1);
+        view = session.AgentView(now, 0)!;
+        Assert.Equal((6u, 60), (view.Player.Gold, view.BagFree));
+        Assert.Equal("weapon", Assert.Single(view.Gear).Slot);
+    }
+
+    [Fact]
     public void What_it_cannot_pay_stays_and_a_window_left_alone_closes()
     {
         var (session, player, una) = Start(59);

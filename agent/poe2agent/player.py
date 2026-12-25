@@ -2,7 +2,7 @@
 import math
 
 from . import quests
-from .build import next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
+from .build import junk, kind, next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
 
@@ -55,6 +55,8 @@ class Agent:
                        "levels": {}}
         self.level, self.alive, self.entered = None, True, 0.0
         self.shops, self.shop_kind = {}, None       # vendor -> the level its stock was seen at
+        self.sold, self.sales, self.unsold = {}, 0, None        # this sale's things, the sales made, the camp visit that failed to sell
+        self.gambled, self.left = False, set()      # an unseen weapon is in the bag; the kinds it dropped for room here
         self.flags = None       # the quest flags when the walls were last read
         self.state = None       # the last one read, for the map page
         self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
@@ -123,6 +125,7 @@ class Agent:
             if self.step_of_goal() is None:
                 self.goal = None        # a quest goes on in the next area
             self.quest_since, self.idle_since, self.way = now, None, None
+            self.sold, self.left = {}, set()
             self.map = self.maps.setdefault(area, AreaMap())
             # Generated areas can come back with another layout, so the walls are read again.
             version = self.map.version
@@ -325,18 +328,21 @@ class Agent:
     def visit_shop(self, state, at, now):
         """Goes to a vendor whose stock it has not seen at this level, or with the gold for the weapon it saves for."""
         rules = self.config["shop"]
-        if not rules["enabled"] or not state["area"]["town"] or not hasattr(self.body, "buy") or state["player"]["gold"] < rules["from_gold"]:
+        if not rules["enabled"] or not state["area"]["town"] or not hasattr(self.body, "buy"):
+            return False
+        selling = any(self.sells(g) and ("sell", (self.entered, g["id"])) not in self.refused for g in self.junk(state)) and self.unsold != self.entered
+        if state["player"]["gold"] < rules["from_gold"] and not selling:
             return False
         gold, level = state["player"]["gold"], state["player"]["level"]
         saving = self.memory.get("saving", 0)
         for kind in rules["vendors"]:       # in this order: the weapons first
             vendor = next((l for l in state["landmarks"] if l.get("shop") == kind), None)
             seen = self.shops.get(kind, 0)
-            if vendor is None or seen >= level and not (saving and gold >= saving and kind == rules["vendors"][0]):
+            if vendor is None or seen >= level and not (kind == rules["vendors"][0] and (selling or saving and gold >= saving)):
                 continue
             since = self.ready_at.setdefault(("shop", kind, self.entered, gold), now)
             if now - since > 60:            # no way to it, or its window does not open
-                self.shops[kind] = level
+                self.shops[kind], self.unsold = level, self.entered
                 self.log("shop_missed", vendor=vendor["name"])
                 continue
             if distance(at, (vendor["x"], vendor["y"])) > 7 and now - since < 40:
@@ -352,11 +358,14 @@ class Agent:
     def shopping_trip(self, state, at, now):
         """Back to the camp by a waypoint, with gold for a stock it has not seen at this level."""
         rules, level = self.config["shop"], state["player"]["level"]
-        if not rules["enabled"] or not self.quests or state["area"]["town"] or not hasattr(self.body, "buy") or state["player"]["gold"] < rules["return_with"] \
-                or self.shops.get(rules["vendors"][0], 0) >= level or "G1_town" not in state["waypoints"]:
+        if not rules["enabled"] or not self.quests or state["area"]["town"] or not hasattr(self.body, "buy") or "G1_town" not in state["waypoints"]:
+            return False
+        sale = sum(g["sells"] for g in self.junk(state) if self.sells(g))
+        full = state["bag_free"] < rules["return_full"] and sale > 0
+        if not full and (state["player"]["gold"] + sale < rules["return_with"] or self.shops.get(rules["vendors"][0], 0) >= level):
             return False
         waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint"), None)
-        since = self.ready_at.setdefault(("trip", self.area, level), now)
+        since = self.ready_at.setdefault(("trip", self.area, level, self.sales), now)
         if waypoint is None or waypoint["distance"] > self.config["quests"]["waypoint_within"] or now - since > 90:
             return False
         if self.click(waypoint, at, now) and self.once("travel", now, 1.0, lambda: None):
@@ -366,14 +375,22 @@ class Agent:
     @classmethod
     def of_offer(cls, offer):
         """What an offer is, whatever its id. Each random one is another."""
-        return cls.kind(offer["gear"]) if offer["gear"] else (offer["name"], offer["id"])
+        return kind(offer["gear"]) if offer["gear"] else (offer["name"], offer["id"])
 
     def trade(self, state, now):
-        """The vendor window is open: buys what is better than what it wears, one thing a second, then leaves."""
+        """The vendor window is open: sells its junk, buys what is better than what it wears, then leaves."""
         self.body.attack(False)
         self.body.move(())
         if now < self.ready_at.get("trade", 0):
             return
+        for item in self.junk(state):
+            if self.sells(item) and self.first_time("sell", (self.entered, item["id"]), now):      # another area counts the ids anew
+                self.sold[item["id"]] = item["sells"]
+                self.ready_at["trade"] = now + 0.3
+                return self.body.sell(item["id"])
+        if self.sold:
+            self.log("sold", things=len(self.sold), gold=sum(self.sold.values()), now=state["player"]["gold"], level=state["player"]["level"])
+            self.sold, self.sales = {}, self.sales + 1
         self.ready_at["trade"] = now + 1
         player, refused = state["player"], {what for kind, what in self.refused if kind == "buy"}
         offers = [o for o in state["shop"] if self.of_offer(o) not in refused]
@@ -386,6 +403,7 @@ class Agent:
         if self.first_time("buy", self.of_offer(offer), now):
             self.log("buy", name=offer["name"], rarity=offer["gear"]["rarity"] if offer["gear"] else None, price=offer["gold"], gold=player["gold"],
                      level=player["level"])
+            self.gambled = self.gambled or offer["name"] in self.config["shop"]["gamble"]
             self.body.buy(offer["id"])
 
     def step_off(self, at, exits, now):
@@ -466,9 +484,11 @@ class Agent:
         if gem and self.first_time("gem", gem, now):
             self.log("gem", name=gem[1], gem_level=next(u["level"] for u in state["uncut"] if u["id"] == gem[0]), level=level)
             return self.body.cut(*gem)
-        unknown = next((g for g in state["gear"] if not g["identified"]), None)
-        if unknown and state["scrolls"] and self.first_time("identify", self.kind(unknown), now):
+        spare = self.junk(state)
+        unknown = next((g for g in state["gear"] if not g["identified"] and g not in spare), None)
+        if unknown and state["scrolls"] and self.first_time("identify", (self.entered, unknown["id"]), now):
             self.log("identify", name=unknown["name"], rarity=unknown["rarity"])
+            self.gambled = False
             return self.body.identify(unknown["id"])
         # What comes off is dropped, which the game allows nowhere in a town; and nobody changes in a fight.
         if state["area"]["town"] or any(m["distance"] < 30 for m in state["monsters"]):
@@ -476,18 +496,13 @@ class Agent:
         worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
         for item in state["gear"]:
             slot = None if item["slot"] else upgrade(item, worn, self.config["gear"])
-            if slot and self.first_time("gear", self.kind(item), now):
+            if slot and self.first_time("gear", kind(item), now):
                 self.log("equip", name=item["name"], rarity=item["rarity"], slot=slot, level=level,
                          instead_of=worn[slot]["name"] if slot in worn else None)
                 return self.body.equip(item["id"], slot)
-            # Nothing it would wear stays: the bag is small.
-            if not item["slot"] and not slot and (item["identified"] or not state["scrolls"]) and self.once(("drop", item["id"]), now, 30, lambda: self.body.drop(item["id"])):
+            # What is worth nothing to it or a vendor does not stay: the bag is small.
+            if item in spare and not self.sells(item) and self.once(("drop", item["id"]), now, 30, lambda: self.body.drop(item["id"])):
                 return
-
-    @staticmethod
-    def kind(item):
-        """What an item is whatever its id, which changes as it is moved."""
-        return item["name"], item["rarity"], tuple(sorted(item["stats"].items()))
 
     def first_time(self, kind, what, now):
         """Whether to try it. What the server did not take after three tries is left alone."""
@@ -603,9 +618,27 @@ class Agent:
             return not any(u["level"] == level for u in state["uncut"]) and next_gem([found], state["gems"], 0, self.config["gems"]) is not None
         worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
         if item["gear"] and not item["gear"]["identified"]:
-            return state["scrolls"] > sum(not g["identified"] for g in state["gear"]) and worth_a_scroll(item["gear"], worn, self.config["gear"])
-        return item["gear"] is not None and ("gear", self.kind(item["gear"])) not in self.refused and \
+            waiting = sum(not g["identified"] and worth_a_scroll(g, worn, self.config["gear"]) for g in state["gear"])
+            return state["scrolls"] > waiting and worth_a_scroll(item["gear"], worn, self.config["gear"])
+        return item["gear"] is not None and ("gear", kind(item["gear"])) not in self.refused and \
             upgrade(item["gear"], worn, self.config["gear"]) is not None
+
+    def sells(self, item):
+        """Whether it carries a thing it would not wear to the camp for the gold."""
+        return self.config["shop"]["enabled"] and hasattr(self.body, "sell") and item is not None and item["sells"] >= self.config["shop"]["sell_from"] > 0
+
+    def junk(self, state):
+        worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
+        return junk(state["gear"], worn, self.config["gear"], state["scrolls"], self.gambled, {what for name, what in self.refused if name == "gear"})
+
+    def make_room(self, state):
+        """The bag is full and something better lies there: the cheapest junk goes."""
+        spare = self.junk(state)
+        if not spare or state["area"]["town"]:
+            return False
+        self.left.add(kind(spare[0]))
+        self.body.drop(spare[0]["id"])
+        return True
 
     def loot(self, state, at, now):
         rules = self.config["loot"]
@@ -618,8 +651,13 @@ class Agent:
                 continue
             if quest:
                 pass
-            elif item["name"] in rules["skip"] or rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
+            elif item["name"] in rules["skip"]:
                 continue
+            elif rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
+                if item["distance"] > rules["within_to_sell"] or not item["fits"] or not self.sells(item["gear"]) or kind(item["gear"]) in self.left:
+                    continue
+            elif not item["fits"] and item["name"] not in rules["only"] and item["distance"] <= 5 and hasattr(self.body, "drop"):
+                self.once("room", now, 1.0, lambda: self.make_room(state))
             self.body.attack(False)
             first = self.ready_at.setdefault(f"loot{item['id']}", now)
             reached = self.ready_at.setdefault(f"reached{item['id']}", now) if item["distance"] <= 5 else now

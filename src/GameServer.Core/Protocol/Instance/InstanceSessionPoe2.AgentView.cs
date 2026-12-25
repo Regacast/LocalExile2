@@ -12,8 +12,9 @@ public sealed record AgentPlayer(string Name, int Level, uint Experience, uint G
 public sealed record AgentArea(string? Id, int Act, int Level, bool Town);
 public sealed record AgentMonster(uint Id, string Name, string Type, string Rarity, int Level, double Life, double MaximumLife,
     double X, double Y, double Distance, bool Aggro);
+/// <param name="Fits">Whether the bag has room for it.</param>
 public sealed record AgentItem(uint Id, string? Name, string? Class, string Rarity, int Stack, int X, int Y, double Distance,
-    AgentGear? Gear, bool Quest = false);
+    AgentGear? Gear, bool Quest = false, bool Fits = true);
 public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance);
 public sealed record AgentObject(uint Id, string Type, int X, int Y, double Distance);
 public sealed record AgentQuest(string Id, string Name, string Objective);
@@ -22,7 +23,7 @@ public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, Ag
     IReadOnlyList<AgentQuest> Quests, IReadOnlyList<AgentGear> Gear, AgentPassives? Passives, IReadOnlyList<AgentGem> Gems,
     IReadOnlyList<AgentUncut> Uncut, IReadOnlyList<AgentMinion> Minions, int Raisable, int Scrolls,
     IReadOnlyList<AgentLandmark> Landmarks, IReadOnlyList<string> QuestFlags, IReadOnlyList<AgentQuestItem> QuestItems, IReadOnlyList<string> Waypoints,
-    bool Talking, IReadOnlyList<AgentOffer>? Shop);
+    bool Talking, IReadOnlyList<AgentOffer>? Shop, int BagFree);
 
 /// <param name="Left">The grid cell of the first character of the first row (with <paramref name="Top"/>); a row is one y.</param>
 /// <param name="Rows">'.' a cell the player can walk on, '#' one it cannot.</param>
@@ -67,7 +68,7 @@ public sealed partial class InstanceSessionPoe2
                 var type = _itemTypesByHash.GetValueOrDefault(g.Value.Item.TypeHash);
                 return new AgentItem(g.Key, type?.Name, type?.ClassName, g.Value.Item.Rarity.ToString(), g.Value.Item.StackSize,
                     g.Value.GridX, g.Value.GridY, From(g.Value.GridX, g.Value.GridY), GearOf(g.Key, g.Value.Item, sheet),
-                    type is not null && _quests.QuestItemOf(type.Id) is not null);
+                    type is not null && _quests.QuestItemOf(type.Id) is not null, type is not null && _mainInventory.FreeCell(type.Width, type.Height) is not null);
             }).Where(i => i.Distance <= radius).OrderBy(i => i.Distance).ToArray();
 
             var flasks = _flasks.Items.OrderBy(f => f.X).Select(f =>
@@ -97,7 +98,7 @@ public sealed partial class InstanceSessionPoe2
                     .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))],
                 AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
-                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), [.. _waypoints.Order(StringComparer.Ordinal)], _talkingTo != 0, AgentShopView());
+                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), [.. _waypoints.Order(StringComparer.Ordinal)], _talkingTo != 0, AgentShopView(), AgentBagFree);
         }
     }
 

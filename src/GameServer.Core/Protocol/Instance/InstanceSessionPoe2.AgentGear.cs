@@ -11,8 +11,9 @@ public sealed record AgentPlace(string Slot, IReadOnlyList<string> TakesOff);
 /// socketed attack with it. The client refuses anything else; the server does not check.</param>
 /// <param name="Stats">What it gives, nothing before it is identified: hit and attack_seconds (a weapon), armour, evasion, energy_shield, block, flask_life,
 /// flask_mana, spell_hit and spell_seconds (its own spell), spirit, grants_minions, and its mods by Stats Id.</param>
+/// <param name="Sells">The gold a vendor pays for it, 0 when none takes it.</param>
 public sealed record AgentGear(uint Id, string? Slot, string Name, string? Class, string Rarity, int Level, bool Identified, bool Usable,
-    IReadOnlyDictionary<string, double> Stats, IReadOnlyList<AgentPlace> Places);
+    IReadOnlyDictionary<string, double> Stats, IReadOnlyList<AgentPlace> Places, int Sells);
 
 public sealed record AgentChoice(ushort Id, string Name, IReadOnlyDictionary<string, double> Stats);
 
@@ -42,6 +43,8 @@ public sealed partial class InstanceSessionPoe2
 
     /// <summary>The bag's inventory id.</summary>
     public uint AgentBag => _mainInventory.InventoryId;
+
+    int AgentBagFree => _mainInventory.Width * _mainInventory.Height - _mainInventory.Items.Sum(e => e.Width * e.Height);
 
     Poe2Items.ItemType? AgentScroll => _itemTypes.GetValueOrDefault(Poe2Currency.ScrollOfWisdom);
 
@@ -85,7 +88,8 @@ public sealed partial class InstanceSessionPoe2
         bool usable = Poe2ItemProperties.MeetsRequirements(item, type, _level, sheet.Strength, sheet.Dexterity, sheet.Intelligence, _modTable, uniques)
             && suits;
         return new(id, slot, type.Name, type.ClassName, item.Rarity.ToString(), item.RequiredLevel ?? type.DropLevel, item.Identified, usable,
-            item.Identified ? GearStats(item, type, uniques) : new Dictionary<string, double>(), places);
+            item.Identified ? GearStats(item, type, uniques) : new Dictionary<string, double>(), places,
+            item.HasUnresolvedSocket ? 0 : SellPrice(item, type));
     }
 
     IReadOnlyList<string> TakenOff(Poe2Items.ItemType type, string slot, (byte Row, byte X) at)

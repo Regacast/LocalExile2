@@ -3,7 +3,7 @@ import pathlib
 import tomllib
 import unittest
 
-from poe2agent.build import next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
+from poe2agent.build import junk, next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
 from poe2agent.nav import AreaMap
 from poe2agent.planner import Planner
 from poe2agent.player import Agent
@@ -15,9 +15,9 @@ SHOP = CONFIG["shop"]
 GEAR, PASSIVES, GEMS = CONFIG["gear"], CONFIG["passives"], CONFIG["gems"]
 
 
-def gear(name, slots, stats, slot=None, usable=True, id=1, rarity="Normal", identified=True):
+def gear(name, slots, stats, slot=None, usable=True, id=1, rarity="Normal", identified=True, sells=0):
     """slots: slot -> what it takes off there."""
-    return {"id": id, "slot": slot, "name": name, "class": None, "rarity": rarity, "level": 1, "identified": identified, "usable": usable, "stats": stats,
+    return {"id": id, "slot": slot, "name": name, "class": None, "rarity": rarity, "level": 1, "identified": identified, "usable": usable, "stats": stats, "sells": sells,
             "places": [{"slot": s, "takes_off": off} for s, off in slots.items()]}
 
 
@@ -80,6 +80,23 @@ class Shop(unittest.TestCase):
         self.assertEqual(self.buy([offer(1, 20, CAP), offer(2, 40, wand(20))], 100, (WAND, SCEPTRE, wand(20) | {"id": 8}, CAP | {"id": 9})), (None, 0))
 
 
+class Junk(unittest.TestCase):
+    def ids(self, *bag, scrolls=0, **more):
+        return [g["id"] for g in junk([WAND, SCEPTRE, *bag], {"weapon": WAND, "offhand": SCEPTRE}, GEAR, scrolls, **more)]
+
+    def test_what_she_wears_or_will_wear_is_no_junk(self):
+        old = gear("Old Wand", {"weapon": ["weapon"]}, {"spell_hit": 5, "spell_seconds": 0.75}, id=4, sells=9)
+        rag = gear("Rag", {"body": []}, {}, id=5, sells=6)
+        self.assertEqual(self.ids(old, rag, wand() | {"id": 6}, CAP | {"id": 7}), [5, 4])
+
+    def test_what_a_scroll_may_show_to_be_better_waits_for_it(self):
+        boots = gear("Boots", {"boots": []}, {}, id=4, rarity="Rare", identified=False, sells=50)
+        unseen_wand = gear("Withered Wand", {"weapon": ["weapon"]}, {}, id=5, identified=False, sells=40)
+        self.assertEqual(self.ids(boots, unseen_wand, scrolls=1), [5])
+        self.assertEqual(self.ids(boots, unseen_wand, scrolls=1, gambled=True), [])
+        self.assertEqual(self.ids(boots, unseen_wand, gambled=True), [5, 4])
+
+
 class Camp(unittest.TestCase):
     """The way round the camp's vendors, with a window that answers as the server's does."""
 
@@ -90,7 +107,7 @@ class Camp(unittest.TestCase):
         self.gold, self.level, self.open, self.clicked, self.bag = 100, 3, None, [], [WAND, SCEPTRE]
         self.stock = {"Magic": [offer(1, 60, wand()), offer(2, 20, wand(10))], "Weapons": [offer(3, 15, CAP)], "Gamble": []}
         body = self.world
-        body.buy, body.leave_shop, body.shop = self.buy, self.leave, self.click
+        body.buy, body.leave_shop, body.shop, body.sell = self.buy, self.leave, self.click, self.sell
         self.now = 0.0
 
     def click(self, vendor):
@@ -105,6 +122,11 @@ class Camp(unittest.TestCase):
         self.stock[self.open].remove(found)
         self.gold -= found["gold"]
         self.bag.append(found["gear"])
+
+    def sell(self, id):
+        found = next(g for g in self.bag if g["id"] == id and not g["slot"])
+        self.bag.remove(found)
+        self.gold += found["sells"]
 
     def state(self, town=True):
         base = self.world.state(1000)
@@ -135,6 +157,23 @@ class Camp(unittest.TestCase):
         self.level, self.gold = 4, 100
         self.assertFalse(self.round())
         self.assertEqual(self.clicked, ["Magic", "Gamble", "Weapons"] * 2)
+
+    def test_the_junk_is_sold_first_and_pays_for_the_wand(self):
+        self.gold = 0
+        self.bag += [gear(n, {"helmet": []}, {}, id=i, sells=p) for i, n, p in ((11, "Rag", 40), (12, "Bone", 25), (13, "Straw", 1))]
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.gold), (["Bone Wand"], 5))
+        self.assertEqual([v["gold"] for e, v in self.events if e == "sold"], [65])
+        self.assertIn(13, [g["id"] for g in self.bag])      # worth no click
+
+    def test_it_sells_at_a_vendor_it_has_seen_and_gives_up_on_one_that_takes_nothing(self):
+        self.agent.shops = {"Magic": 3, "Gamble": 3, "Weapons": 3}
+        self.bag.append(gear("Rag", {"helmet": []}, {}, id=11, sells=40))
+        self.assertFalse(self.round())
+        self.assertEqual((self.clicked, len(self.bag)), (["Magic"], 2 + len(self.bought())))
+        self.bag.append(gear("Rag", {"helmet": []}, {}, id=12, sells=40))
+        self.world.sell = lambda id: None
+        self.assertFalse(self.round(40))
 
     def test_it_comes_back_with_the_gold_for_the_wand_it_saves_for(self):
         self.stock["Magic"] = [offer(1, 200, wand())]
@@ -175,6 +214,11 @@ class Camp(unittest.TestCase):
         self.assertFalse(trip(now=100.0))           # it cannot get there: on with the quest
         self.agent.shops["Magic"], self.level = 4, 4
         self.assertFalse(trip())
+        self.bag.append(gear("Rag", {"helmet": []}, {}, id=11, sells=40))
+        self.assertFalse(trip())
+        self.assertTrue(trip(bag_free=5))           # no room for more: to the camp with it
+        self.bag.pop()
+        self.assertFalse(trip(bag_free=5))
         self.level, self.gold = 5, 300
         self.assertFalse(trip())
 
@@ -299,8 +343,8 @@ class Playing(unittest.TestCase):
         cap = gear("Cap", {"helmet": []}, {"energy_shield": 10}, id=5)
         world = World(passives={"points": 1, "nodes": [node(4739, {"spell_damage_+%": 10})]}, uncut=[Gems.uncut(1)], gear=[WAND, SCEPTRE, cap])
         self.play(world, 30)
-        self.assertEqual({d for d in world.did}, {("allocate", 4739, 0), ("cut", 9, "Contagion"), ("equip", 5, "helmet")})
-        self.assertEqual(len(world.did), 9)        # what does not work is tried three times
+        self.assertEqual({d for d in world.did}, {("allocate", 4739, 0), ("cut", 9, "Contagion"), ("equip", 5, "helmet"), ("drop", 5)})
+        self.assertEqual(len(world.did), 10)       # what does not work is tried three times, and what cannot be worn is junk
 
     def test_unknown_gear_is_identified_and_the_rest_is_dropped(self):
         unknown = gear("Unknown", {"boots": []}, {}, id=6, rarity="Rare", identified=False)
@@ -310,6 +354,35 @@ class Playing(unittest.TestCase):
         self.assertEqual(world.did[0], ("identify", 6))
         self.assertIn(("drop", 7), world.did)
         self.assertNotIn(("drop", 6), world.did)
+
+    def test_things_to_sell_are_picked_up_near_her_and_only_with_room(self):
+        def lying(item, away=6, **more):
+            world = World(gear=[WAND, SCEPTRE], scrolls=0)
+            world.walls, world.sell, clicks = set(), lambda id: None, []
+            x, y = int(world.x) + 26 + away, int(world.y)     # she tries the four keys first, which ends 26 cells further on
+            world.state = lambda radius=120, seen=world.state: (s := seen(radius)) | {"items": [
+                {"id": 900, "name": item["name"], "class": None, "rarity": item["rarity"], "stack": 1, "x": x, "y": y, "distance": world._far(x, y),
+                 "gear": item, "quest": False, "fits": True} | more]}
+            world.click = lambda *_: clicks.append(1)
+            self.play(world, 8)
+            return bool(clicks), world.did
+        rag = gear("Rag", {"body": []}, {}, rarity="Rare", identified=False, usable=False, sells=30)
+        self.assertEqual(lying(rag), (True, []))
+        self.assertEqual(lying(rag | {"sells": 2}), (False, []))
+        self.assertEqual(lying(rag, away=40), (False, []))
+        self.assertEqual(lying(rag, fits=False), (False, []))
+
+    def test_a_full_bag_gives_up_its_cheapest_junk_for_something_better(self):
+        cheap, dear = (gear(n, {"body": []}, {}, id=i, usable=False, sells=p) for n, i, p in (("Rag", 21, 8), ("Mail", 22, 60)))
+        world = World(gear=[WAND, SCEPTRE, dear, cheap])
+        world.walls, world.sell = set(), lambda id: None
+        x, y = int(world.x) + 3, int(world.y)
+        better, seen = gear("Cap", {"helmet": []}, {"energy_shield": 10}), world.state
+        world.state = lambda radius=120: seen(radius) | {"items": [
+            {"id": 900, "name": "Cap", "class": None, "rarity": "Normal", "stack": 1, "x": x, "y": y, "distance": world._far(x, y),
+             "gear": better, "quest": False, "fits": ("drop", 21) in world.did}]}
+        self.play(world, 6)
+        self.assertEqual([d for d in world.did if d[0] == "drop"], [("drop", 21)])
 
     def test_she_steps_back_from_a_pack_and_casts_on(self):
         world = World()

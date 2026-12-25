@@ -71,6 +71,20 @@ def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
     return next((f[2] for f in found if f[3] not in HANDS and f[2]["gold"] <= min(spare, gold * shop["share"])), None), saving
 
 
+def junk(gear, worn, rules, scrolls, gambled=False, refused=()):
+    """What the bag holds that it will not wear, the cheapest first. What a scroll may show to be better is no junk while there is one."""
+    def kept(item):
+        if not item["identified"]:
+            return scrolls and (worth_a_scroll(item, worn, rules) or gambled and any(p["slot"] in HANDS for p in item["places"]))
+        return upgrade(item, worn, rules) and kind(item) not in refused
+    return sorted((g for g in gear if not g["slot"] and not kept(g)), key=lambda g: g["sells"])
+
+
+def kind(item):
+    """What an item is whatever its id, which changes as it is moved."""
+    return item["name"], item["rarity"], tuple(sorted(item["stats"].items()))
+
+
 def worth_a_scroll(item, worn, rules):
     """Whether an unidentified item of its rarity is often better than what is worn."""
     hope = rules["unidentified"].get(item["rarity"], 0)

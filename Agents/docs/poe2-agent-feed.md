@@ -53,7 +53,7 @@ With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new charac
 | `passive: [node, choice]` | Spend a point; `choice` is 0 for a node without one |
 | `use: id` | Click a landmark. The Gateway follows the dialogue that opens to its end: every option that moves a quest on, then the first reward |
 | `shop: id` | Click an NPC that sells: its quest options first, then the vendor window. It closes 10 seconds after the last purchase |
-| `buy: id`, `leave: true` | Buy a line of the open window, or close it |
+| `buy: id`, `sell: id`, `leave: true` | Buy a line of the open window, sell a thing of the bag, or close it. Gear lists its price as `sells`, an item on the ground whether it `fits`, the state the bag's free cells as `bag_free` |
 | `use_item: id` | Use a quest item of the bag |
 | `travel: area` | From within 20 cells of the waypoint to an area whose waypoint is known |
 | `cut: id`, `gem: name` | Cut an uncut gem, or raise the socketed gem of that name to its level |

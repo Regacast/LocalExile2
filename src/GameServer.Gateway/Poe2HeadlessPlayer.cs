@@ -7,7 +7,7 @@ using GameServer.Core.World;
 internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null, double[]? Aim = null, int? Flask = null,
     int[]? Dodge = null, uint? PickUp = null, bool Respawn = false, uint? Equip = null, string? Slot = null, ushort[]? Passive = null,
     uint? Cut = null, string? Gem = null, uint? Identify = null, uint? Drop = null,
-    uint? Use = null, uint? UseItem = null, string? Travel = null, uint? Shop = null, uint? Buy = null, bool Leave = false)
+    uint? Use = null, uint? UseItem = null, string? Travel = null, uint? Shop = null, uint? Buy = null, uint? Sell = null, bool Leave = false)
 {
     const int Farthest = 1000;
 
@@ -79,7 +79,7 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             if (command.Flask is not null || command.Dodge is not null || command.PickUp is not null || command.Respawn
                 || command.Equip is not null || command.Passive is not null || command.Cut is not null || command.Identify is not null || command.Drop is not null
                 || command.Use is not null || command.UseItem is not null || command.Travel is not null
-                || command.Shop is not null || command.Buy is not null || command.Leave)
+                || command.Shop is not null || command.Buy is not null || command.Sell is not null || command.Leave)
             {
                 if (_once.Count >= 16) return "too many actions waiting";
                 _once.Enqueue(command);
@@ -160,6 +160,12 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             if (command.Buy is { } offer && session.AgentView(now, 0)?.Shop?.Any(o => o.Id == offer) == true)
             {
                 session.Handle(new LoginWriter().U16(InstanceNpcsPoe2.CtrlBuyId).U8(0).U32(offer).U8(0).ToArray(), now);
+                _shopUntil = now + LookAtShop;
+            }
+            // The same click on a thing in the bag sells it.
+            if (command.Sell is { } junk && !session.ShopItems.Contains(junk) && session.MainInventory.Any(e => e.Id == junk))
+            {
+                session.Handle(new LoginWriter().U16(InstanceNpcsPoe2.CtrlBuyId).U8(0).U32(junk).U8(0).ToArray(), now);
                 _shopUntil = now + LookAtShop;
             }
             if (command.Leave) _shopUntil = now;
