@@ -42,6 +42,7 @@ partial class Program
         var notes = new List<string>();
         var chests = Poe2Chests.InArea(id, objects, table, walkable, w, h, cells, clear, random, rooms, taken, notes,
             scatter: Poe2ChestScatter && cells > 0);
+        if (Poe2QuestObjectsOn && Poe2LaterActsOn) chests = [.. Poe2QuestObjects.WithQuestDrops(chests)];
         if (Poe2ChestRarity) chests = [.. chests.Select(c => c with { SendRarity = true })];
         foreach (var note in notes) Console.WriteLine($"[gateway] {remote} {id}: {note}");
         Console.WriteLine($"[gateway] {remote} {id}: {chests.Count} chests " +

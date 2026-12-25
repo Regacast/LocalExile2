@@ -338,9 +338,24 @@ public static class Poe2QuestObjects
     public static readonly IReadOnlyDictionary<string, QuestChest> Chests = new Dictionary<string, QuestChest>(StringComparer.OrdinalIgnoreCase)
     {
         [Lutebox] = new("Metadata/Items/QuestItems/Gallows/Act1/Lute", ["UnaLuteSeenLute"],
-            ["UnaLuteSeenLute", "UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
+            // Not UnaLuteSeenLute: with the lute left on the ground, the box of the next instance has it still (its own open
+            // state is UnaLuteQuestDeliveredLute's).
+            ["UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
         [BlacksmithChest] = new(BenchTools, [], ["CraftingBenchToolsHeld", BenchToolsUsed], false),
+        [FallenDekhara] = new(FinalLetter, [], ["SuicideNoteHeld", "SuicideNoteUnavailable", "SuicideNoteDelivered"], true),
     };
+
+    /// <summary>
+    /// Tradition's Toll: "Fallen Dekhara", the corpse Deshar's rooms place (four times over; it drops
+    /// nothing of its own), and the Final Letter that Shambrin gives a Book of Specialisation for. Her
+    /// tracker says "Check the base of each tower" and then "You found a recent corpse and a final letter". Ours, as no file
+    /// the server reads says it: that the corpse holds the letter, and that the first one opened does, whichever it is.
+    /// </summary>
+    public const string FallenDekhara = "Metadata/Chests/SpireCorpseChest", FinalLetter = "Metadata/Items/QuestItems/Gallows/Act2/SuicideNote";
+
+    /// <summary>The level's chests, with its item in each that is a quest's (one placed by a named point has it already).</summary>
+    public static IReadOnlyList<ChestObjectPoe2> WithQuestDrops(IReadOnlyList<ChestObjectPoe2> chests) =>
+        [.. chests.Select(c => c.QuestDrop is null && Chests.GetValueOrDefault(c.TypePath) is { } q ? c with { QuestDrop = q.Drop, QuestFlags = q.Flags, NoLoot = q.NoLoot } : c)];
 
     /// <summary>A quest chest of its chests.json type at a named point, opened when the character is past it.</summary>
     public static ChestObjectPoe2 ChestOf(Poe2Chests.ChestType type, int x, int y, float rotation, IReadOnlySet<string> flags, Random random)

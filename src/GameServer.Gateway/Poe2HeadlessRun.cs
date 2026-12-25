@@ -12,6 +12,9 @@ internal sealed record Poe2HeadlessCharacter(CharacterClass Class, uint Experien
 {
     // As the Gateway keeps it for a client's character: a stock outlives the visit to the camp.
     [JsonIgnore] public Poe2VendorStocks VendorStocks { get; } = new();
+    /// <summary>The quest items it left on the ground, per area instance. Not in the save: a run that goes on from it has new instances,
+    /// where what gave the item can give it again.</summary>
+    [JsonIgnore] public Dictionary<string, IReadOnlyList<GroundQuestItem>> QuestItemsLeft { get; } = [];
     public int Level => Math.Max(1, Poe2Experience.LevelStarts.Count(start => start <= Experience));
 }
 

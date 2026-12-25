@@ -916,7 +916,8 @@ partial class Program
         var notes = new List<string>();
         var exits = Poe2Areas.Exits(area, objects, notes, layout.Entrances, Poe2InAreaTags(layout), layout.RoomDestinations,
             Poe2LaterEntrancePoints(area, layout));
-        exits = [.. Poe2Act4Quests.WithWays(area, objects, exits), .. Poe2Lifts(area, layout, notes)];
+        exits = [.. Poe2Act4Quests.WithWays(area, objects, exits)];
+        exits = [.. exits, .. Poe2Lifts(area, layout, notes, exits)];
         foreach (var note in notes) Console.WriteLine($"[gateway] {remote} {id}: {note}");
         Console.WriteLine($"[gateway] {remote} {id}_seed{seed}: {objects.Count} objects ({layout.Source}), exits " +
             string.Join(", ", exits.Select(e => $"({e.GridX}, {e.GridY}) → " +

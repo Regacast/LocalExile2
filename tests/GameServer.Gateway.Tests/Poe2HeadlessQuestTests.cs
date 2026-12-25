@@ -107,7 +107,8 @@ public class Poe2HeadlessQuestTests
         player.Act(new(Use: obelisk.Id));
         Run(player, 2);
         var view = session.AgentView(now, 100)!;
-        Assert.False(Assert.Single(view.Landmarks).Ready);
+        Assert.False(Assert.Single(view.Landmarks, l => l.Kind == "use").Ready);
+        Assert.Single(view.Landmarks, l => l is { Kind: "item", Ready: true });
         var rune = Assert.Single(view.Items);
         Assert.True(rune.Quest);
 
