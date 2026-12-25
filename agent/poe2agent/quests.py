@@ -24,6 +24,9 @@ FREED = ("TreeOfSoulsMentorReleased",)
 STEPS = [
     Step("runes", "G1_5", "use", ("/QuestChestBase",), 4, (RUNES, ("TreeOfSoulsRedValeRunesForged",), FREED),
          "take the runes from the three obelisks of the Red Vale", main=True),
+    # The server gives the runes without him, but the quest is his too.
+    Step("rust_king", "G1_5", "boss", ("/TheRustKingBoss", "/TheRustKingBossCampaignSTANDALONE"), 5, (("TreeOfSoulsRedValeBossSlain",),),
+         "kill the Rust King in the Red Vale", needs=("TreeOfSoulsRedValeObeliskSeenThree",), bonus="experience only"),
     Step("spikes", "G1_town", "npc", ("/Renly", "/RenlyIntro"), 4, (("TreeOfSoulsRunesTakenFromRenly",), FREED),
          "have Renly forge the runes into spikes", main=True),
     Step("stakes", "G1_4", "use", ("/TreeOfSoulsNailStake1", "/TreeOfSoulsNailStake2", "/TreeOfSoulsNailStake3"), 4, (FREED,),
@@ -155,9 +158,9 @@ def goals(state, explored_out, memory, route, side=True, waiting=()):
         deaths = memory.get("quest_deaths", {}).get(step.id, (0, 0))[0]
         return (step.words + (". Needed to go on" if step.main else "") + (f". It gives {step.bonus}" if step.bonus else "")
                 + (f". You died at it {deaths} times" if deaths else ""))
-    ready = {f"quest:{s.id}": facts(s) for s in steps if needed_level(s, memory) <= level}
-    if ready:
-        return ready
+    ready = [s for s in steps if needed_level(s, memory) <= level]
+    if ready:       # what can be done here comes before the way elsewhere
+        return {f"quest:{s.id}": facts(s) for s in [s for s in ready if s.area == here["id"]] or ready}
     found = {}
     # Too weak for every one of them: the furthest area of the route that suits it.
     deaths, died_at = memory.get("deaths_by_area", {}), memory.get("died_at", {})

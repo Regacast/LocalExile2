@@ -33,10 +33,11 @@ The dataset must be in the repository's `data` folder. `[offline]` in `config.to
 
 ### Quests
 
-In `offline` Act 1's quests come first (`[quests]`), as steps in `poe2agent/quests.py`: the area, the place or boss, the level to start at, and what it gives. A step begun is finished before another, unless she dies at it or cannot go on. Too weak for all of them, she fights where the route suits her level. She takes waypoints back to the camp.
+In `offline` Act 1's quests come first (`[quests]`), as steps in `poe2agent/quests.py`: the area, the place or boss, the level to start at, and what it gives. What can be done in an area comes before the way elsewhere. A step begun is finished before another, unless she dies at it or cannot go on. Too weak for all of them, she fights where the route suits her level. She takes waypoints back to the camp.
 
 - **The way on:** the Red Vale's runes, Renly's spikes, the Hooded One, Una, the Grim Tangle's roots, Asinia and Draven for their keys, the memorial gate, Lachlann.
 - **Passive points for good:** the Crowbell in the Hunting Grounds and Una's lute in the Ogham Farmlands, 2 passive and 2 weapon set points each. The books are used at once.
+- **Also done:** the Rust King, who belongs to the Red Vale's quest but gives experience only. Not tried on real maps yet.
 - **Other rewards:** the Devourer (gold, a support gem), the King in the Mists (a charm), the Executioner (an uncut gem). Then Count Geonor.
 
 This dataset gives nothing lasting for Beira, Candlemass and the King in the Mists' skull, so she does not go out of her way for them. `side = false` leaves out all that the way on does not need.

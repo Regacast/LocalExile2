@@ -53,6 +53,13 @@ class Goals(unittest.TestCase):
         self.assertEqual(self.goals(), ["quest:runes"])
         self.assertEqual(self.goals(level=5), ["quest:runes", "quest:devourer"])
 
+    def test_the_red_vale_is_finished_before_it_leaves(self):
+        flags = [*quests.RUNES, "TreeOfSoulsRedValeObeliskSeenThree"]
+        there = {"area": "G1_5", "exits": ("G1_4",), "flags": flags}
+        self.assertEqual(self.goals(level=5, **there), ["quest:rust_king"])
+        self.assertEqual(self.goals(level=4, **there), ["quest:spikes"])       # too weak for him: on with the quest
+        self.assertEqual(self.goals(level=5, **there | {"flags": [*flags, "TreeOfSoulsRedValeBossSlain"]}), ["quest:spikes", "quest:devourer"])
+
     def test_too_weak_it_fights_where_the_route_would(self):
         self.assertEqual(self.goals(level=2), ["explore"])
         self.assertEqual(self.goals(area="G1_2", exits=("G1_town", "G1_4"), level=2), ["area:G1_4", "explore"])
