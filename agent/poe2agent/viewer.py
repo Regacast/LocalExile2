@@ -41,6 +41,10 @@ def in_words(event, values):
         return f"Quest step done: {values['name']}"
     if event == "book":
         return f"Used {values['name']}: passive points for good"
+    if event == "way_shut":
+        return f"Gave up the way to {name(values['to'])}: {values['why']}"
+    if event == "server_stopped":
+        return "The server stopped, starting it again from the save"
     if event == "llm_ignored":
         return "The AI gave no usable answer, so the built-in rules chose"
     if event == "goal_set":

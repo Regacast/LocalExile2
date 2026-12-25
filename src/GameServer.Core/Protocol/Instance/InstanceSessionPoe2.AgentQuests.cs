@@ -80,7 +80,7 @@ public sealed partial class InstanceSessionPoe2
             var o = _objects[i];
             if (o.IsNpc) { if (AgentShown(o)) Add(ServerObjectId(i), "npc", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentTalkOptions(i).Count > 0,
                 AgentBuyOption(o) is null ? null : Poe2Shops.VendorOf(o.TypePath).ToString()); }
-            else if (AgentWaypoint(o)) Add(ServerObjectId(i), "waypoint", "Waypoint", o.TypePath, o.GridX, o.GridY, true);
+            else if (o.IsWaypoint) Add(ServerObjectId(i), "waypoint", "Waypoint", o.TypePath, o.GridX, o.GridY, true);
             else if (QuestObjectsOn && Poe2QuestObjects.IsUseObject(o.TypePath)) Add(ServerObjectId(i), "use", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentUseReady(o));
             else if (string.Equals(o.TypePath, Poe2QuestObjects.GateBlocker, StringComparison.OrdinalIgnoreCase))
                 Add(ServerObjectId(i), "gate", Last(o.TypePath), o.TypePath, o.GridX, o.GridY,

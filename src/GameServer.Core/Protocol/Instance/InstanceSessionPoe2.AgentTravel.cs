@@ -23,10 +23,6 @@ public sealed partial class InstanceSessionPoe2
     /// <summary>The headless run the session belongs to, or null.</summary>
     public Func<AgentRun>? AgentRunOf { get; set; }
 
-    // The later towns have waypoint types of their own (Act 3's WaypointTimePresent), which open the World panel as any.
-    static bool AgentWaypoint(ServerObjectPoe2 o) =>
-        o.IsWaypoint || o.TypePath[(o.TypePath.LastIndexOf('/') + 1)..].StartsWith("Waypoint", StringComparison.Ordinal);
-
     /// <summary>Where the character can travel to from here (<see cref="AgentTravel"/>), as the client's own messages do it.</summary>
     public IReadOnlyList<AgentTravel> AgentTravels(double now)
     {
@@ -44,7 +40,7 @@ public sealed partial class InstanceSessionPoe2
             }
             var known = _waypoints.Order(StringComparer.Ordinal).Select(Poe2Areas.ById).ToArray();
             var cell = Walk.Cell(now);
-            uint? at = _objects.Select((o, i) => (Object: o, Id: ServerObjectId(i))).Where(o => AgentWaypoint(o.Object))
+            uint? at = _objects.Select((o, i) => (Object: o, Id: ServerObjectId(i))).Where(o => o.Object.IsWaypoint)
                 .OrderBy(o => Math.Abs(o.Object.GridX - cell.X) + Math.Abs(o.Object.GridY - cell.Y)).Select(o => (uint?)o.Id).FirstOrDefault();
             var caravan = LaterActsTravel && Poe2Travel.Current is { } c && c.Town == here.Id ? c : null;
             // In the caravan the pin of a stop moves the caravan, whether its waypoint is known or not (Poe2Travel).

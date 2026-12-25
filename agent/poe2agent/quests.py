@@ -11,6 +11,8 @@ CLOSED_UNTIL = {way: flag for act in ACTS for way, flag in act.CLOSED_UNTIL.item
 NAMES = {area: name for act in ACTS for area, name in act.NAMES.items()}
 ROUTE = [row for act in ACTS for row in act.ROUTE]
 AREA_COST = 400     # cells: about what crossing one more area takes
+PORTAL_COST = 500   # the cast and the way through the town, dearer than a waypoint near by
+ACT_WAYS = (("G1_town", "G2_1"), ("G2_town", "G3_1"), ("G3_town", "G4_town"), ("G4_town", "G5_1"), ("G5_town", "G6_town"))
 
 
 def finished(step, flags):
@@ -49,35 +51,83 @@ def needed_level(step, memory):
     return max(step.level, at + deaths // 3) if deaths >= 3 else step.level
 
 
+def _act(area):
+    """An area's act by its number, or 0."""
+    number = (area or "").split("_")[0][1:]
+    return int(number) if number.isdigit() else 0
+
+
 def _passable(a, b, flags):
+    """Whether the way between two areas is open: no quest closes it, and a way to another act once that act can be played."""
     flag = CLOSED_UNTIL.get((a, b)) or CLOSED_UNTIL.get((b, a))
-    return flag is None or flag in flags
+    if flag is not None and flag not in flags:
+        return False
+    return _act(a) == _act(b) or all(f in flags for f in act_of(max(a, b, key=_act)).OPEN)
 
 
-def hops_to(target, flags, without=None):
-    """How many areas each area is away from the target, on foot, through the ways that are open but not through one area."""
+def graph(rows=()):
+    """The areas next to each: as the acts' files have it, the server's own list for what they leave out, and the ways between acts."""
+    ways = [(a, b) for a, to in NEXT_TO.items() for b in to] + list(ACT_WAYS)
+    ways += [(row["id"], b) for row in rows for b in row["connections"]
+             if _act(row["id"]) != _act(b) or row["id"] not in NEXT_TO or b not in NEXT_TO]
+    found = {}
+    for a, b in ways:
+        if a != b:
+            found.setdefault(a, set()).add(b)
+            found.setdefault(b, set()).add(a)
+    return {area: tuple(sorted(to)) for area, to in found.items()}
+
+
+GRAPH = graph()
+
+
+def hops_to(target, flags, without=None, world=None, waypoints=(), closed=()):
+    """How many areas each area is away from the target through the ways that are open, on foot and by a town's World panel,
+    but not through one area or those the server could not make."""
+    world, towns = world or GRAPH, [act.TOWN for act in ACTS if act.TOWN in waypoints]
     hops, queue = {target: 0}, [(0, target)]
     while queue:
         far, here = heapq.heappop(queue)
-        for there in NEXT_TO.get(here, ()):
-            if there not in hops and there != without and _passable(here, there, flags):
+        for there in (*(a for a in world.get(here, ()) if _passable(here, a, flags)), *(towns if here in waypoints else ())):
+            if there not in hops and there != without and there not in closed:
                 hops[there] = far + 1
                 heapq.heappush(queue, (far + 1, there))
     return hops
 
 
+def travels(state):
+    """The ways to travel from here besides the exits, as the feed lists them."""
+    if "travel" in state:
+        return state["travel"]
+    waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint"), None)
+    return [{"area": a, "by": "waypoint", "at": waypoint["id"], "missing": []} for a in state["waypoints"] if a != state["area"]["id"]] if waypoint else []
+
+
 def way_to(state, target):
-    """The next move to another area: ("exit" or "waypoint", the area it leads to), or None without a way."""
-    flags, here = set(state["quest_flags"]), state["area"]["id"]
-    hops, ways = hops_to(target, flags, here), []       # never a way that leads back through here
+    """The next move to another area: (how, the area it leads to), or None without a way. How is "exit", or what the feed says
+    under "travel": "waypoint", "caravan", "town", "isle", "portal", "back"."""
+    flags, here, shut = set(state["quest_flags"]), state["area"]["id"], state.get("shut", ())
+    if target in state.get("closed", ()):
+        return None
+    # Never a way that leads back through here.
+    hops, ways = hops_to(target, flags, here, state.get("world"), state["waypoints"], state.get("closed", ())), []
     for exit_ in state["exits"]:
         there = exit_["destination"]
-        if there in hops and _passable(here, there, flags):
+        if there in hops and _passable(here, there, flags) and ("exit", there) not in shut:
             ways.append((exit_["distance"] + AREA_COST * hops[there], "exit", there))
-    waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint"), None)
-    if waypoint:
-        ways += [(waypoint["distance"] + AREA_COST * hops[a], "waypoint", a) for a in state["waypoints"] if a in hops and a != here]
-    return min(ways)[1:] if ways else None
+    places = {l["id"]: l.get("distance", 0) for l in state["landmarks"]}
+    for travel in travels(state):
+        there, by = travel["area"], travel["by"]
+        if there not in hops or (by, there) in shut or by in ("town", "caravan") and not _passable(here, there, flags):
+            continue
+        # A pin the game does not show yet is the last thing to try.
+        dearer = PORTAL_COST if by == "portal" else 5 * AREA_COST if travel["missing"] and by in ("town", "caravan") else 0
+        ways.append((places.get(travel["at"], 0) + dearer + AREA_COST * hops[there], by, there))
+    if ways:
+        return min(ways)[1:]
+    # The way on from here cannot be reached: out of the area and in again, to a new layout.
+    town = act_of(here).TOWN
+    return way_to(state, town) if shut and here != town and target != town else None
 
 
 def places(step, state):

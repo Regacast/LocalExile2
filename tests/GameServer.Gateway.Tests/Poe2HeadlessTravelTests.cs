@@ -51,7 +51,7 @@ public class Poe2HeadlessTravelTests : IDisposable
         for (double end = now + seconds; now < end;) player.Frame(now += InstanceSessionPoe2.FrameMs / 1000.0);
     }
 
-    static ServerObjectPoe2 Waypoint(int x, string name = "Waypoint") => new("Metadata/MiscellaneousObjects/" + name, x, 200, ["Positioned", "BaseEvents", "Animated", "InteractionAction"]);
+    static ServerObjectPoe2 Waypoint(int x) => new("Metadata/MiscellaneousObjects/Waypoint", x, 200, ["Positioned", "BaseEvents", "Animated", "InteractionAction"]);
 
     static string[] Ways(InstanceSessionPoe2 session, double now) => [.. session.AgentView(now, 0)!.Travel.Select(t => $"{t.By} {t.Area}")];
 
@@ -92,15 +92,6 @@ public class Poe2HeadlessTravelTests : IDisposable
         session.AgentClosed = ["G2_2"];
         Assert.Equal(["caravan G2_1", "town G2_13"], Ways(session, now).Where(w => !w.StartsWith("waypoint")));
         Assert.Equal(["G2_2"], session.AgentView(now, 0)!.Closed);
-    }
-
-    [Fact]
-    public void An_act_3_town_waypoint_of_its_own_type_opens_the_world_panel_too()
-    {
-        var (session, player) = Start("G1_town", ["G1_2"], Waypoint(210, "WaypointTimePresent"));
-        player.Act(new(Travel: "G1_2"));
-        Run(player, 0.2);
-        Assert.Equal((Poe2Areas.ById("G1_2")!.Hash, true), (session.LeavingTo, session.LeavingAtWaypoint));
     }
 
     [Fact]

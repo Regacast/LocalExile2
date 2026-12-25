@@ -31,6 +31,12 @@ The dataset must be in the repository's `data` folder. `[offline]` in `config.to
 
 `speed` in `[offline]` runs the game up to 10 times as fast; `--minutes` counts the game's minutes. 4 or 5 is known to work.
 
+### The later acts
+
+They are on when `data/poe2` has `monster-varieties-later.json`, `monster-packs-later.json` and `server-objects-later.json`, which `scripts/re/poe2/install_data.py --later-acts` makes (`[offline.server]`, `"auto"`). `--late-bosses` adds `bosses-late.json`, the later bosses' own moves. The log's `later_acts` line says whether they are on.
+
+She travels as the client does: waypoints, the Act 2 caravan's stops, Kingsmarch's islands, the towns' pins of the next act, and a town portal when the way back is long. A way she cannot reach is given up after a while: she leaves the area, which has another layout when she comes back. An area the server cannot make is tried with other seeds, then left out for a while.
+
 ### Quests
 
 In `offline` Act 1's quests come first (`[quests]`), as steps in `poe2agent/acts`, a file for each act: the area, the place or boss, the level to start at, and what it gives. What can be done in an area comes before the way elsewhere. A step begun is finished before another, unless she dies at it or cannot go on. Too weak for all of them, she fights where the route suits her level. She takes waypoints back to the camp.
@@ -90,4 +96,4 @@ It talks to NPCs for quests and to buy and sell (`offline`), does not craft, and
 
 ## Tests
 
-From this folder: `py -m unittest tests.test_agent tests.test_build tests.test_offline tests.test_quests tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
+From this folder: `py -m unittest tests.test_agent tests.test_build tests.test_offline tests.test_quests tests.test_travel tests.test_windows`. They use the stand-in world and an answer written by the server's own code.

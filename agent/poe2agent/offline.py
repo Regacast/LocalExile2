@@ -7,10 +7,13 @@ import subprocess
 import time
 import urllib.parse
 
+from . import quests
 from .feed import Feed, FeedError
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GATEWAY = ROOT / "src/GameServer.Gateway/bin/Release/net10.0/GameServer.Gateway.dll"
+# What scripts/re/poe2/install_data.py --later-acts makes: without it the towns past Act 1 are empty and so are their areas.
+LATER_DATA = [ROOT / "data/poe2" / name for name in ("monster-varieties-later.json", "monster-packs-later.json", "server-objects-later.json")]
 
 
 class OfflineWorld(Feed):
@@ -21,10 +24,13 @@ class OfflineWorld(Feed):
     def __init__(self, url, keys):
         super().__init__(url)
         self.keys, self.items, self.sent, self.heading, self.area = keys, [], {}, (0, 0), None
-        self.at = 0, 0
+        self.at, self.world = (0, 0), None
 
     def state(self, radius=120):
         state = super().state(radius)
+        if self.world is None:
+            self.world = quests.graph(self.areas())
+        state["world"] = self.world
         self.items, self.at = state["items"], (state["player"]["x"], state["player"]["y"])
         if state["area"]["id"] != self.area:
             self.area, self.sent = state["area"]["id"], {}      # a new area starts with nothing held
@@ -95,8 +101,15 @@ class OfflineWorld(Feed):
     def use_item(self, item):
         self._act(use_item=item)
 
-    def travel(self, area):
-        self._act(travel=area)
+    def travel(self, area, by=None):
+        self._act(travel=area, **({"by": by} if by else {}))
+
+    def fresh(self, area):
+        """The next visit to the area finds another layout, as a new instance does in the game."""
+        self._act(fresh=area)
+
+    def save(self):
+        self._act(save=True)
 
     def respawn(self):
         self._act(respawn=True)
@@ -108,6 +121,12 @@ class OfflineWorld(Feed):
         except FeedError:       # between two areas, or the server has stopped
             pass
         self.sent = {}
+
+
+def switches(settings, later=None):
+    """The server's switches for a run. "auto" is on when the data of the acts past the first is there."""
+    later = all(path.is_file() for path in LATER_DATA) if later is None else later
+    return {k: ("1" if later else "0") if v == "auto" else str(v) for k, v in settings.get("server", {}).items() if str(v) != ""}
 
 
 class Server:
@@ -124,7 +143,7 @@ class Server:
             pass
         if not GATEWAY.is_file():
             raise SystemExit("the server is not built: dotnet build GameServer.slnx -c Release")
-        environment = os.environ | {k: str(v) for k, v in self.settings.get("server", {}).items() if str(v) != ""}
+        environment = os.environ | switches(self.settings)
         environment |= {"Game_POE2_HEADLESS": "1", "Game_POE2_AGENT_FEED_PORT": str(urllib.parse.urlsplit(self.url).port),
                         "Game_POE2_HEADLESS_CLASS": self.settings["class"], "Game_POE2_HEADLESS_AREA": self.settings["area"],
                         "Game_POE2_HEADLESS_SPEED": str(self.settings.get("speed", 1))}
