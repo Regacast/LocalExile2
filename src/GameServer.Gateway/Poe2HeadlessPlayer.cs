@@ -8,6 +8,7 @@ internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null,
     int[]? Dodge = null, uint? PickUp = null, bool Respawn = false, uint? Equip = null, string? Slot = null, ushort[]? Passive = null,
     uint? Cut = null, string? Gem = null, uint? Identify = null, uint? Drop = null,
     uint? Use = null, uint? UseItem = null, string? Travel = null, uint? Shop = null, uint? Buy = null, uint? Sell = null, bool Leave = false,
+    string? By = null, string? Fresh = null, bool Save = false,
     uint? Socket = null, uint? Orb = null, uint? On = null, bool? Sprint = null)
 {
     const int Farthest = 1000;
@@ -23,6 +24,7 @@ internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null,
         : Socket is not null && string.IsNullOrEmpty(Gem) ? "socket: a support gem of the bag, with the socketed gem's name"
         : Orb is not null && On is null ? "orb: a currency orb of the bag, with the item it is used on"
         : Travel is { } to && Poe2Areas.ById(to) is null ? "travel: an area's id"
+        : Fresh is { } anew && Poe2Areas.ById(anew) is null ? "fresh: an area's id"
         : Passive is { } p && p.Length != 2 ? "passive: a node and its choice or 0"
         : null;
 
@@ -53,12 +55,17 @@ internal sealed partial class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
     bool _attacking;
     double _nextAttack, _walkAt, _nextTalk;
     // A dialogue is read at a line a third of a second; each option is chosen once in it.
-    const double ReadLine = 0.35, WaypointReach = 20;
+    const double ReadLine = 0.35;
     readonly HashSet<(uint Npc, int Option)> _said = [];
     // The vendor window opens for a "shop" click only, and closes by itself when nothing is bought for a while.
     const double LookAtShop = 10;
     bool _shopping;
     double _shopUntil;
+
+    /// <summary>Asked for a new layout of an area: the client's Ctrl click on its pin or exit, a new instance.</summary>
+    public Action<string>? OnFresh { get; init; }
+    /// <summary>Asked to write the character's save now.</summary>
+    public Action? OnSave { get; init; }
 
     public void Enter(double now)
     {
@@ -80,6 +87,7 @@ internal sealed partial class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
                 || command.Equip is not null || command.Passive is not null || command.Cut is not null || command.Identify is not null || command.Drop is not null
                 || command.Use is not null || command.UseItem is not null || command.Travel is not null
                 || command.Shop is not null || command.Buy is not null || command.Sell is not null || command.Leave
+                || command.Fresh is not null || command.Save
                 || command.Socket is not null || command.Orb is not null)
             {
                 if (_once.Count >= 16) return "too many actions waiting";
@@ -113,6 +121,7 @@ internal sealed partial class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             Talk(now);
             if (free) Walk(direction, now);
             Sprint(direction, free && !attacking, now);
+            TakePortal(now);
             foreach (var command in once) Once(command, now);
             if (attacking && free && now >= _nextAttack) Attack(aim, now);
         }
@@ -175,9 +184,9 @@ internal sealed partial class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
         }
         if (command.UseItem is { } questItem)
             session.Handle(new LoginWriter().U16(InstanceFlasksPoe2.UseFlaskId).U8(0).U32(session.AgentBag).U32(questItem).ToArray(), now);
-        // The World panel opens at a waypoint only.
-        if (command.Travel is { } to && session.AgentView(now, 0)?.Landmarks.FirstOrDefault(l => l.Kind == "waypoint" && l.Distance <= WaypointReach) is { } waypoint)
-            session.Handle(new LoginWriter().U16(InstanceWaypointsPoe2.TravelId).U8(0).U16(Poe2Areas.ById(to)!.Hash).U32(waypoint.Id).U8(0).ToArray(), now);
+        if (command.Travel is { } to) Travel(to, command.By, now);
+        if (command.Fresh is { } anew) OnFresh?.Invoke(anew);
+        if (command.Save) OnSave?.Invoke();
         if (command.Cut is { } uncut) Cut(uncut, command.Gem!, now);
         if (command.Socket is { } support) Socket(support, command.Gem!, now);
         if (command.Orb is { } orb) UseOrb(orb, command.On!.Value, now);
