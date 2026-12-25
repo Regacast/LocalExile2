@@ -6,11 +6,12 @@ ALL_FREE = ("A6NightmareNPCsRescued",)
 DORYANI_AFTER = "/DoryaniEndgameTown", "/DoryaniEndgameTownPostDivinity_", "/DoryaniEndgameAfterFirstMap", "/DoryaniEndgameNextToCorruptedNexus"
 
 
-def dream(area, name, title, boss, killed, rescued):
-    """One of the three: its boss, then the cocoon it guards."""
+def dream(area, name, title, boss, killed, rescued, last=False):
+    """One of the three: its boss, then the cocoon it guards. The last of the list leaves all three free (quests.flags_before)."""
+    free = ((rescued,), ALL_FREE) if last else (ALL_FREE, (rescued,))
     return [
-        Step(f"a6_{name}", area, "boss", (boss,), 60, ((rescued,), (killed,)), f"kill the nightmare in {title}", main=True, beside=True),
-        Step(f"a6_{name}_free", area, "gate", ("/" + rescued,), 1, ((rescued,),), f"free {name.title()} from the cocoon", needs=(killed,), main=True, beside=True),
+        Step(f"a6_{name}", area, "boss", (boss,), 60, (*free, (killed,)), f"kill the nightmare in {title}", main=True, beside=True),
+        Step(f"a6_{name}_free", area, "gate", ("/" + rescued,), 1, free, f"free {name.title()} from the cocoon", needs=(killed,), main=True, beside=True),
     ]
 
 
@@ -18,7 +19,7 @@ def dream(area, name, title, boss, killed, rescued):
 STEPS = [
     *dream("G6_2", "asala", "Asala's Dream", "/AsalaDreamBoss", "AsalasNightmareBossKilled", "AsalasNightmareRescued"),
     *dream("G6_3", "doryani", "Doryani's Dream", "/DreamDoryani", "DoryaniNightmareBossKilled", "DoryaniRedRealmRescued"),
-    *dream("G6_4", "tavakai", "Tavakai's Dream", "/TavakaiDreamBoss", "TavakaiNightmareBossKilled", "TavakaiNightmareRescued"),
+    *dream("G6_4", "tavakai", "Tavakai's Dream", "/TavakaiDreamBoss", "TavakaiNightmareBossKilled", "TavakaiNightmareRescued", last=True),
     Step("a6_growth", "G6_1", "npc", ("/HoodedMentorPathOfExileSummon",), 1, (("Act6OrianasDreamGrowthDestroyed",),),
          "tell the Hooded One in the Corrupted Expanse that all three are free: the way to Oriana's Dream opens", needs=ALL_FREE, main=True),
     Step("a6_oriana", "G6_5", "boss", ("/CountessDreamBoss",), 62, (("Act6OrianaBossDefeated",),),
@@ -28,7 +29,7 @@ STEPS = [
          "take the book Oriana drops", needs=("Act6OrianaBossDefeated",), bonus=POINTS),
     Step("a6_beast", "G6_6_2", "boss", ("/TheBeastPhase1", "/TheBeastPhase2_"), 64, (("Beast_Killed",),),
          "kill the Beast in both its forms in the Nexus of Nightmare: the end of the campaign", main=True),
-    Step("a6_doryani", "G6_6_2", "npc", ("/DoryaniEndgameTransition",), 1, (("DoryaniGoToZigguratEndgameSeen",),),
+    Step("a6_refuge", "G6_6_2", "npc", ("/DoryaniEndgameTransition",), 1, (("DoryaniGoToZigguratEndgameSeen",),),
          "speak to Doryani by the Beast: he opens the Ziggurat Refuge", needs=("Beast_Killed",), main=True),
     Step("a6_book", "G_Endgame_Town", "npc", DORYANI_AFTER, 1, (("BeastKilledSkillBookHeld",), ("BeastKilled-InterludeFinalSkillBookUsed",)),
          "take Doryani's book in the Ziggurat Refuge", needs=("DoryaniGoToZigguratEndgameSeen",), bonus=POINTS),

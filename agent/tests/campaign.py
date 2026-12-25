@@ -85,7 +85,7 @@ class Campaign(World):
         far = {"distance": 0.0, "fits": True, "quest": True, "gear": None}
         for exit_ in seen["exits"]:
             exit_["via"] = self.via(0)
-        return seen | {"area": {"id": self.area, "act": int(self.area[1]), "level": 4, "town": self.area in self.towns}, "travel": self.ways_on(),
+        return seen | {"area": {"id": self.area, "act": quests._act(self.area), "level": 4, "town": self.area in self.towns}, "travel": self.ways_on(),
                        "player": seen["player"] | {"level": 40}, "items": [far | i for i in seen["items"]],
                        "quest_items": [{"id": held, "name": held} for held in self.books if held in self.flags and self.books[held] not in self.flags]}
 
@@ -104,7 +104,7 @@ class Campaign(World):
         if self.floor == 0 and math.hypot(self.x, self.y) < 25:
             self.known.add(self.area)
         for mark in self.marks():
-            near = mark["distance"] < 8 and mark["floor"] == self.floor
+            near = mark["distance"] < (12 if mark["kind"] == "gate" else 8) and mark["floor"] == self.floor
             if mark["kind"] == "way" and mark["name"] == "Stairs" and mark["distance"] < 3:
                 return self.take(mark)
             if mark["kind"] in ("boss", "spot", "gate") and near and mark["ready"]:

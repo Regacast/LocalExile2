@@ -55,8 +55,8 @@ def finished(step, flags):
 
 
 def act_of(area):
-    """The act an area belongs to, by its number, as in G2_4_1."""
-    return next((act for act in ACTS if act.TOWN.split("_")[0] == (area or "").split("_")[0]), act1)
+    """The act an area belongs to, by its number, as in G2_4_1, or the one whose list has it: the Ziggurat Refuge has no number."""
+    return next((act for act in ACTS if act.TOWN.split("_")[0] == (area or "").split("_")[0] or area in act.NEXT_TO), act1)
 
 
 def opened(flags):
