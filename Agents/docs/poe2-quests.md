@@ -87,11 +87,11 @@ book, AscentToPower2's key, HornOfTheVastiri's key); CleanseTheSnakePit's three 
 | Quest (Quest row) | Status | Flags with no setter (not derivable unless noted) |
 |---|---|---|
 | Earning Passage (16, CaravanRescue) | works | none |
-| The Trail of Corruption (17, OpenTheDesertGates) | partial | the three Halani gates' opened / broken flags, LockedGateSeen, A2FoundryEntranceSeen, InSandstormTown, EndOfA2GoingWrongWay (the gate mechanisms are not served) |
+| The Trail of Corruption (17, OpenTheDesertGates) | partial | the three Halani gates' opened / broken flags, A2FoundryEntranceSeen, InSandstormTown, EndOfA2GoingWrongWay (the gate mechanisms are not served); LockedGateSeen comes with option 1 of the camp's Risu |
 | The City of Seven Waters (18, BurnTheWaterGoddess) | works | none ("Ignite the Goddess" needs `Game_POE2_QUEST_OBJECTS=1` too) |
 | A Theft of Ivory (19, StealTheMastodonTusks) | works | none |
 | A Crown of Stone (20, PryTheFlameRuby) | partial | TitanValleySealActivated (the Titan seals are not served) |
-| Tradition's Toll (23, FindTheSuicideNote) | works | none (the corpse object is not served: the note's source) |
+| Tradition's Toll (23, FindTheSuicideNote) | works | none. Deshar places four Fallen Dekhara (`Metadata/Chests/SpireCorpseChest`), which with `Game_POE2_QUEST_OBJECTS=1` and `Game_POE2_CHESTS=1` hold the final letter. Ours: that they do, and that the first one opened has it (the tracker: "Check the base of each tower", then "You found a recent corpse and a final letter") |
 | Ancient Vows (24, MysteriousRelics) | partial | OneMedallionHeld, OneMedallionUsed, MedallionUISeen (the medallion choice is not served) |
 | Ascent to Power (25, AscentToPower) | partial | the Salt Golem's seen / killed flags, the Sanctum relic altar and ascendancy device flags, HaveAscendancy (the Trial of the Sekhemas is not served) |
 | Legacy of the Vaal (26, SearchForTheVaalRepository) | partial | 19 flags: the time portal, the generators, the water level, Alva's summons, Aggorat's entrance (the objects are not served) |

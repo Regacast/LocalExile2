@@ -30,7 +30,7 @@ What its quests need:
 
 | Field | Meaning |
 | --- | --- |
-| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, the memorial gate, the waypoint and a town portal, with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags. An NPC that sells has `shop`: `Magic`, `Weapons` or `Gamble` in the camp |
+| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, the memorial gate, the waypoint, a town portal, the stairs and lifts within the area (`way`), a quest's item on the ground (`item`) and a place where one falls while the player is near (`spot`), with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags. `via` is the `way` to take first when the place is on another floor (an exit has it too). One that is clicked from afar, like the Water Goddess, is listed where one can stand. An NPC that sells has `shop`: `Magic`, `Weapons` or `Gamble` in the camp |
 | `quest_flags`, `waypoints` | The flags set, and the ids of the areas whose waypoint it has been at |
 | `travel` | Where the character can go from here besides the exits: `area`, `by`, `at` (the landmark to stand within 20 cells of, null for anywhere) and `missing` (quest flags without which the game does not show that pin yet) |
 | `closed` | Areas the server could not make, for 15 minutes; their exits are gone meanwhile |
@@ -66,7 +66,7 @@ With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new charac
 | `equip: id`, `slot: name` | Wear an item of the bag; what comes off falls to the ground. Not in a town |
 | `identify: id`, `drop: id` | Use a Scroll of Wisdom on an item of the bag, or drop it (not in a town) |
 | `passive: [node, choice]` | Spend a point; `choice` is 0 for a node without one |
-| `use: id` | Click a landmark. The Gateway follows the dialogue that opens to its end: every option that moves a quest on, then the first reward |
+| `use: id` | Click a landmark, but for a boss, a gate or a `spot`. The Gateway follows the dialogue that opens to its end: every option that moves a quest on, last the one that goes to the next act, then the first reward |
 | `shop: id` | Click an NPC that sells: its quest options first, then the vendor window. It closes 10 seconds after the last purchase |
 | `buy: id`, `sell: id`, `leave: true` | Buy a line of the open window, sell a thing of the bag, or close it. Gear lists its price as `sells`, an item on the ground whether it `fits`, the state the bag's free cells as `bag_free` |
 | `use_item: id` | Use a quest item of the bag |
