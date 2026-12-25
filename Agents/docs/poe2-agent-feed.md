@@ -12,6 +12,7 @@ $env:Game_POE2_AGENT_FEED_PORT = '8790'
 | --- | --- |
 | `GET /health` | `server` and `in_world` |
 | `GET /state?radius=100` | Area, player (life, mana, energy shield, flasks, skill bar), monsters, ground items, exits, objects, closed chests, quest objectives, gear, passives, gems and minions |
+| `GET /areas` | The areas the server has: `id`, `act`, `level`, `town` and `connections`, the areas next to it |
 | `GET /map?radius=40` | Rows of `.` (walkable) and `#` (blocked) round the player. `left` and `top` are the cell of the first character |
 
 Positions are grid cells and lists are sorted by distance from the player. `/state` lists what is within `radius` (at most 1000) except exits and `landmarks`, which are always listed. `/map` takes at most 150. Before a player is in the world both answer 503, and so does `/map` in an area without a walk map.
@@ -29,13 +30,27 @@ What its quests need:
 
 | Field | Meaning |
 | --- | --- |
-| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, the memorial gate and the waypoint, with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags. An NPC that sells has `shop`: `Magic`, `Weapons` or `Gamble` in the camp |
+| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, the memorial gate, the waypoint and a town portal, with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags. An NPC that sells has `shop`: `Magic`, `Weapons` or `Gamble` in the camp |
 | `quest_flags`, `waypoints` | The flags set, and the ids of the areas whose waypoint it has been at |
+| `travel` | Where the character can go from here besides the exits: `area`, `by`, `at` (the landmark to stand within 20 cells of, null for anywhere) and `missing` (quest flags without which the game does not show that pin yet) |
+| `closed` | Areas the server could not make, for 15 minutes; their exits are gone meanwhile |
+| `run` | Headless only: `deaths`, `seconds_by_act`, the `save` file and `test_start`, null for a campaign played from its beginning |
 | `quest_items` | Books in the bag that give passive points when used |
 | `talking` | A dialogue is open |
 | `shop` | The open vendor window's stock: `id`, `name`, `gold` and `gear` (null for what is not worn, and for a gamble); null without one |
 
 An item on the ground has `quest` true when a quest needs it.
+
+`by` in `travel` is one of:
+
+| Value | The way |
+| --- | --- |
+| `waypoint` | The World panel's pin of an area whose waypoint is known, from a waypoint (C→S `0x5b`) |
+| `caravan` | A stop of the Act 2 caravan, from inside it (`0x143`) |
+| `town` | A pin of one of a town's own connections: Act 4's islands from Kingsmarch, the Vastiri Outskirts from the first camp (`0x5b`) |
+| `isle` | Kingsmarch's pin, from anywhere on an island without a waypoint (`0x5b`) |
+| `portal` | A portal to the act's town, cast on the spot (`0xd0`, 1.5 seconds) and walked into |
+| `back` | The town's portal back to where the last one was cast |
 
 ## The player without a client
 
@@ -55,11 +70,21 @@ With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new charac
 | `shop: id` | Click an NPC that sells: its quest options first, then the vendor window. It closes 10 seconds after the last purchase |
 | `buy: id`, `sell: id`, `leave: true` | Buy a line of the open window, sell a thing of the bag, or close it. Gear lists its price as `sells`, an item on the ground whether it `fits`, the state the bag's free cells as `bag_free` |
 | `use_item: id` | Use a quest item of the bag |
-| `travel: area` | From within 20 cells of the waypoint to an area whose waypoint is known |
+| `travel: area`, `by: way` | Go to an area of `travel`; `by` picks one way when there are several |
+| `fresh: area` | The next visit to the area finds a new layout, as Ctrl and a click makes a new instance in the game |
+| `save: true` | Write the save now |
 | `cut: id`, `gem: name` | Cut an uncut gem, or raise the socketed gem of that name to its level |
 
-The Gateway turns these into the messages the client sends for the same keys, so the session's rules hold. `Game_POE2_HEADLESS_CLASS`, `Game_POE2_HEADLESS_AREA` and `Game_POE2_HEADLESS_SEED` choose the class (Witch), the first area (G1_town) and the layouts (random). `Game_POE2_HEADLESS_SPEED` (1 to 10) runs the game's clock faster. Nothing is saved. The code is `Program.Poe2Headless.cs` and `Poe2HeadlessPlayer.cs`.
+The Gateway turns these into the messages the client sends for the same keys, so the session's rules hold. `Game_POE2_HEADLESS_CLASS`, `Game_POE2_HEADLESS_AREA` and `Game_POE2_HEADLESS_SEED` choose the class (Witch), the first area (G1_town) and the layouts (random). `Game_POE2_HEADLESS_SPEED` (1 to 10) runs the game's clock faster.
+
+An area keeps its layout for the run. A seed that does not generate, or whose exits the ground does not join, gives way to another; an area no seed works for is closed for 15 minutes and the character goes back to where it came from, or to its act's town.
+
+`Game_POE2_HEADLESS_SAVE` names a JSON file for the character: experience, gold, items, flags, waypoints, passives, gems, skill slots, weapon set, area, deaths and time per act. It is written at every area change and every 30 seconds, to a temporary file that then replaces it; the version before stays as `.bak`. `Game_POE2_HEADLESS_RESUME=1` goes on from it. It is this character's own save and has nothing to do with the client's. Without the variable nothing is saved. `Game_POE2_HEADLESS_RESUME_IN_TOWN=1` starts in the act's town instead of the area it was saved in.
+
+For developers, `Game_POE2_HEADLESS_TEST_START=G3_town:33` with `Game_POE2_HEADLESS_TEST_FLAGS=A,B` makes a character for a later area with a level, gear and gems it did not earn (`Program.Poe2HeadlessTestStart.cs`). The log, the save and `run.test_start` say so.
+
+The code is `Program.Poe2Headless.cs`, `Poe2HeadlessPlayer.cs`, `Poe2HeadlessLayouts.cs`, `Poe2HeadlessRun.cs` and `InstanceSessionPoe2.AgentTravel.cs`.
 
 Names, quests and items come from the private dataset. Without it they are empty or fall back to type ids.
 
-Tests: `AgentViewPoe2Tests` (one compares every message sent with and without polling), `Poe2AgentFeedTests`, `Poe2HeadlessPlayerTests`, `Poe2HeadlessQuestTests` and `Poe2HeadlessShopTests`. Not yet checked with the graphical client.
+Tests: `AgentViewPoe2Tests` (one compares every message sent with and without polling), `Poe2AgentFeedTests`, `Poe2HeadlessPlayerTests`, `Poe2HeadlessQuestTests`, `Poe2HeadlessShopTests`, `Poe2HeadlessTravelTests` and `Poe2HeadlessRunTests`. Not yet checked with the graphical client.

@@ -70,11 +70,18 @@ class Agent:
         self.quests = config.get("quests", {}).get("enabled", False) and hasattr(body, "use")
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
         self.quest_since, self.idle_since, self.way = 0.0, None, None
+        self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
+
+    def start_over(self):
+        """The world it comes back to is another one: the server went on from its save, or it has lost its way."""
+        self.area, self.goal, self.way, self.level, self.alive = None, None, None, None, True
+        self.maps, self.ready_at, self.waiting = {}, {}, {}
 
     # ---- one step -------------------------------------------------------------------------------------------------
 
     def step(self, now):
         self.state = state = self.feed.state()
+        state["shut"] = self.shut
         player = state["player"]
         at = player["x"], player["y"]
         self.notice(state, now)
@@ -126,6 +133,8 @@ class Agent:
                 self.goal = None        # a quest goes on in the next area
             self.quest_since, self.idle_since, self.way = now, None, None
             self.sold, self.left = {}, set()
+            self.shut, self.no_way = set(), 0
+            state["shut"] = self.shut
             self.map = self.maps.setdefault(area, AreaMap())
             # Generated areas can come back with another layout, so the walls are read again.
             version = self.map.version
@@ -265,6 +274,10 @@ class Agent:
 
     def put_off(self, step, why, now, seconds):
         self.log("quest_put_off", name=step.words, why=why)
+        tries = self.memory.setdefault("put_off", {})
+        tries[step.id] = tries.get(step.id, 0) + 1
+        if tries[step.id] % 2 == 0 and step.area == self.area:
+            self.another_layout()       # its place may not be reached in this one
         self.waiting[step.id] = now + seconds
         self.goal, self.idle_since = None, None
 
@@ -298,7 +311,7 @@ class Agent:
         return True
 
     def journey(self, target, state, at, now):
-        """On to another area, by an exit or a waypoint."""
+        """On to another area, by an exit or as the feed says one can travel from here."""
         if target == self.area:
             self.goal = None
             return self.body.move(())
@@ -308,10 +321,42 @@ class Agent:
             return self.body.move(())
         how, where = self.way
         if how == "exit":
-            return self.leave_by(where, state, at, now)
-        waypoint = next(l for l in state["landmarks"] if l["kind"] == "waypoint")
-        if self.click(waypoint, at, now) and self.once("travel", now, 1.0, lambda: None):
-            self.body.travel(where)
+            place = next((e for e in state["exits"] if e["destination"] == where), None)
+            return self.leave_by(where, state, at, now) if place is None or not self.lost(place, at, now) else None
+        travel = next((t for t in quests.travels(state) if (t["by"], t["area"]) == (how, where)), None)
+        if travel is None:      # no longer: the portal is gone, or the server could not make that area
+            self.way = None
+            return self.body.move(())
+        place = next((l for l in state["landmarks"] if l["id"] == travel["at"]), None)
+        if self.lost(place, at, now):
+            return
+        if place is None:
+            self.body.move(())
+        elif not self.click(place, at, now):
+            return
+        go = (lambda: self.body.travel(where)) if how == "waypoint" else (lambda: self.body.travel(where, how))
+        self.once("travel", now, 8.0 if how == "portal" else 1.0, go)
+
+    def lost(self, place, at, now):
+        """Whether the way it takes leads nowhere: all is seen and there is no way to the place, or it takes for ever. Then it
+        is left, and the area gets another layout before the next visit."""
+        since = self.ready_at.setdefault(("way", self.entered, self.way), now)
+        if now < self.ready_at.get("lost", 0):
+            return False
+        self.ready_at["lost"] = now + 5
+        nowhere = place and distance(at, (place["x"], place["y"])) > 25 and self.map.unexplored(at) is None and not self.map.path(at, (place["x"], place["y"]), now)
+        self.no_way = self.no_way + 1 if nowhere else 0
+        if self.no_way < 3 and now - since < 3 * self.config["quests"]["patience"]:
+            return False
+        self.log("way_shut", area=self.area, by=self.way[0], to=self.way[1], why="there is no way to it" if self.no_way >= 3 else "it takes too long")
+        self.shut.add(self.way)
+        self.way, self.no_way = None, 0
+        self.another_layout()
+        return True
+
+    def another_layout(self):
+        if hasattr(self.body, "fresh"):
+            self.body.fresh(self.area)
 
     def visit_waypoint(self, state, at, now):
         """A waypoint it has not been at yet, when it is not too far: the way back to the camp and on again."""

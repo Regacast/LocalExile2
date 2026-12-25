@@ -11,6 +11,7 @@ import webbrowser
 from . import quests
 from .feed import Feed, FeedError
 from .guard import Blocked, Guard
+from .offline import test_start
 from .planner import Ollama, Planner
 from .player import Agent
 from .viewer import Viewer, in_words
@@ -21,9 +22,9 @@ HOME = pathlib.Path(__file__).resolve().parent.parent
 class RunLog:
     """One JSON line per event in agent/runs, and the same on the screen."""
 
-    def __init__(self, clock, folder=HOME / "runs"):
+    def __init__(self, clock, folder=HOME / "runs", kind="run"):
         folder.mkdir(exist_ok=True)
-        self.path, self.clock, self.start = folder / time.strftime("run-%Y%m%d-%H%M%S.jsonl"), clock, clock()
+        self.path, self.clock, self.start = folder / time.strftime(f"{kind}-%Y%m%d-%H%M%S.jsonl"), clock, clock()
         self.file = self.path.open("a", encoding="utf-8")
         self.latest = collections.deque(maxlen=12)      # for the map page
 
@@ -89,38 +90,53 @@ def open_view(config, browser):
     return view
 
 
-def offline(config, minutes, browser=False):
-    """The agent on this PC's server without the game's window: real areas and monsters, and the map page to watch."""
-    from .offline import OfflineWorld, Server
+def offline(config, minutes, browser=False, resume=None, test=None):
+    """The agent on this PC's server without the game's window: real areas and monsters, and the map page to watch.
+    resume: the save to go on from, "" for the newest campaign's, None for a new character. test: offline.test_start's, for a
+    test character put into a later area."""
+    from .offline import LATER_DATA, Keeper, OfflineWorld, Server, keep_memory, newest_save, recall, switches
+    save = None
+    if resume is not None:
+        save = pathlib.Path(resume).resolve() if resume else newest_save(HOME / "runs")
+        if save is None or not save.is_file():
+            sys.exit(f"no save to go on from: {save or HOME / 'runs'}")
     url, speed = config["feed"]["url"], min(10, max(1, config["offline"].get("speed", 1)))
     clock = lambda: time.monotonic() * speed        # the game's, as the server runs it
-    log = RunLog(clock)
+    log = RunLog(clock, kind="test" if test or save and save.name.startswith("test-") else "run")
+    save = save or log.path.with_suffix(".save.json")
+    log("later_acts", on=switches(config["offline"]).get("Game_POE2_LATER_ACTS") == "1", missing_data=[p.name for p in LATER_DATA if not p.is_file()])
     print("Starting the server. The first area takes a while.")
-    with Server(config["offline"], url, log.path.with_suffix(".server.log")) as server:
+    with Server(config["offline"], url, log.path.with_suffix(".server.log"), save, resume is not None, test) as server:
         world = OfflineWorld(url, config["keys"])
         agent, view = Agent(config, world, world, Planner(config["llm"], log, route=route(config)), log), open_view(config, browser)
+        memory = save.with_suffix(".memory.json")
+        if resume is not None:
+            agent.memory |= recall(memory)
+        log("resumed" if resume is not None else "started", save=str(save))
         print(f"Playing. Ctrl+C stops. Log: {log.path}")
-        began, end, waiting = clock(), clock() + minutes * 60 if minutes else float("inf"), False
+        marked = False
+        keeper, began, end, area = Keeper(server, agent, world, log), clock(), clock() + minutes * 60 if minutes else float("inf"), None
         try:
-            while clock() < end and server.running:
+            while clock() < end:
                 started = clock()
-                try:
-                    agent.step(started)
-                    waiting = False
-                except FeedError as why:        # the next area is being made
-                    if not waiting:
-                        log("waiting", why=str(why))
-                    waiting = True
-                    world.release()
+                keeper.step(started)
+                if not marked and agent.state:
+                    marked = True
+                    if given := quests.progress(agent.state)["test_start"]:
+                        log("TEST_START", not_a_campaign_run=given)
+                if agent.area != area:
+                    area = agent.area
+                    keep_memory(memory, agent.memory)
                 if view:
                     view.update(agent, started - began, log.latest)
                 time.sleep(max(0.0, 0.1 - (clock() - started)) / speed)
-            if not server.running:
-                print(f"The server stopped. Its log: {server.log_file}")
         except KeyboardInterrupt:
             pass
         finally:
+            keep_memory(memory, agent.memory)
+            world.leave()
             summary(log, agent)
+            print(f"To go on from here: py -m poe2agent offline --resume {save}")
             if view:
                 view.close()
 
@@ -148,7 +164,17 @@ def sim(config, minutes, browser=False):
 
 
 def summary(log, agent):
-    log("end", level=agent.level, areas=sorted(agent.memory["visits"]), kills=agent.memory["kills"], deaths=agent.memory["deaths"])
+    """The run's last line in the log, and the same to read."""
+    far = quests.progress(agent.state) if agent.state else {}
+    if far and far["deaths"] is None:       # only the headless server counts them for the whole campaign
+        far["deaths"] = agent.memory["deaths"]
+    log("end", **({"level": agent.level, "deaths": agent.memory["deaths"]} | far), areas=sorted(agent.memory["visits"]), kills=agent.memory["kills"])
+    if not far:
+        return
+    played = ", ".join(f"act {act}: {minutes // 60}:{minutes % 60:02} h" for act, minutes in far["minutes_by_act"].items())
+    if far["test_start"]:
+        print(f"*** TEST START, NOT A CAMPAIGN RUN: {far['test_start']} ***")
+    print(f"Act {far['act']}, level {far['level']}, {far['deaths']} deaths, {far['books']} of {far['books_in_all']} passive books." + (f" Played {played}." if played else ""))
 
 
 def check(config):
@@ -180,11 +206,25 @@ def main():
     parser.add_argument("--config", type=pathlib.Path, default=HOME / "config.toml")
     parser.add_argument("--no-llm", action="store_true")
     parser.add_argument("--no-browser", action="store_true", help="do not open the live map")
+    parser.add_argument("--resume", nargs="?", const="", metavar="SAVE",
+                        help="offline: go on from a save in agent/runs, or from the newest one of a campaign")
+    test = parser.add_argument_group("offline, for developers", "a test character put into a later area with things it did not earn; never a campaign run")
+    test.add_argument("--test-start", metavar="AREA:LEVEL", help="as G3_town:33, with the quests of the acts before done")
+    test.add_argument("--test-until", metavar="STEP", help="also that act's steps listed before this one (poe2agent/acts)")
+    test.add_argument("--test-flags", metavar="FLAG,FLAG", default="", help="more quest flags")
     given = parser.parse_args()
+    if given.test_start and given.resume is not None:
+        parser.error("--test-start makes a new character, --resume goes on with one")
+    if (given.test_until or given.test_flags) and not given.test_start:
+        parser.error("--test-until and --test-flags belong to --test-start")
+    try:
+        given.test = test_start(given.test_start, given.test_until, given.test_flags) if given.test_start else None
+    except ValueError as why:
+        parser.error(str(why))
     config = tomllib.loads(given.config.read_text(encoding="utf-8"))
     config["llm"]["enabled"] &= not given.no_llm
     browser = not given.no_browser
-    {"offline": lambda: offline(config, given.minutes, browser), "play": lambda: play(config, given.minutes),
+    {"offline": lambda: offline(config, given.minutes, browser, given.resume, given.test), "play": lambda: play(config, given.minutes),
      "sim": lambda: sim(config, given.minutes, browser), "check": lambda: check(config)}[given.mode]()
 
 
