@@ -122,7 +122,7 @@ scrolls = 2                       # Scrolls of Wisdom it keeps, to see what a ra
 save_up_to = 3                    # a weapon it cannot pay is saved for, up to so many times the gold it has
 share = 0.4                       # the most of its gold one thing that is not for the hands may take
 
-[passives]                        # a levelling guide's points first, then the best value for the points it takes
+[passives]                        # a levelling guide's points first, then the best value for the points it takes. Weapon set points are left: each costs a common point too, and she fights with one set
 enabled = true
 order = [                         # the Witch's, https://allthings.how/path-of-exile-2-witch-minion-leveling-build/
     4739, 44871, 18845, 30346, 1755, 41965, 51184,    # level 2 to 8: Spell Damage and Energy Shield in turn, Raw Power

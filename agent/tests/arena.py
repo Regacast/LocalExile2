@@ -1,7 +1,7 @@
 """How well the agent fights: the real server session with made-up packs (tests/GameServer.Gateway.Tests/Poe2HeadlessArena.cs),
 as fast as this machine can. Run it from anywhere, with other checkouts to compare with:
 
-    python agent/tests/arena.py [--seeds 3] [--strength 1.5] [--packs wolves,boss] [--log] [other checkout ...]
+    python agent/tests/arena.py [--seeds 3] [--strength 1.5] [--packs wolves,boss] [--log] [--set room=8] [other checkout ...]
 
 Build tests/GameServer.Gateway.Tests in Release first, in each checkout. For each pack it prints the deaths and the game
 seconds until all are dead. The monsters are guesses of the right size: the numbers compare two versions, nothing more."""
@@ -46,7 +46,7 @@ class Wire:
         self.process.wait(30)
 
 
-def play(root, packs, seeds, strength, show):
+def play(root, packs, seeds, strength, show, settings=()):
     """One checkout's results, a line of JSON for each fight."""
     sys.path.insert(0, str(root / "agent"))
     from poe2agent.offline import OfflineWorld
@@ -54,6 +54,9 @@ def play(root, packs, seeds, strength, show):
     from poe2agent.player import Agent
     config = tomllib.loads((root / "agent/config.toml").read_text(encoding="utf-8"))
     config["llm"]["enabled"] = config["quests"]["enabled"] = config["shop"]["enabled"] = False
+    for setting in settings:
+        name, value = setting.split("=")
+        config["fight"]["caster"][name] = float(value)
     wire = Wire(root)
 
     class World(OfflineWorld):
@@ -106,13 +109,14 @@ def main():
     parser.add_argument("--strength", type=float, default=1.5, help="the monsters' life and damage, times this")
     parser.add_argument("--packs", default=",".join(PACKS))
     parser.add_argument("--log", action="store_true")
+    parser.add_argument("--set", action="append", default=[], help="another value for a setting of [fight.caster], as cast_every=1.5")
     parser.add_argument("--play", type=pathlib.Path, help=argparse.SUPPRESS)
     given = parser.parse_args()
     packs = given.packs.split(",")
     if given.play:
-        return play(given.play, packs, given.seeds, given.strength, given.log)
+        return play(given.play, packs, given.seeds, given.strength, given.log, given.set)
     began, roots = time.monotonic(), [pathlib.Path(__file__).resolve().parents[2], *(o.resolve() for o in given.others)]
-    runs = {(root, pack): subprocess.Popen([sys.executable, __file__, "--play", root, "--packs", pack, "--seeds", str(given.seeds), "--strength", str(given.strength)] + ["--log"] * given.log,
+    runs = {(root, pack): subprocess.Popen([sys.executable, __file__, "--play", root, "--packs", pack, "--seeds", str(given.seeds), "--strength", str(given.strength)] + ["--log"] * given.log + [f"--set={s}" for s in given.set],
                                            stdout=subprocess.PIPE, text=True) for root in roots for pack in packs}
     for (root, pack), run in runs.items():
         rows = [json.loads(line) for line in run.communicate()[0].splitlines()]
