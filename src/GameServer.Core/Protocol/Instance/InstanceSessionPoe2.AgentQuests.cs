@@ -99,6 +99,7 @@ public sealed partial class InstanceSessionPoe2
         for (int i = 0; i < _chests.Length; i++)
             if (_chests[i] is { Opened: false, QuestDrop: { } drop } c)
                 Add(ChestId(i), "chest", Last(c.TypePath), c.TypePath, c.GridX, c.GridY, !HadQuestItem(drop));
+        found.AddRange(AgentAct3Places(from));
         if (AgentPortal(from) is { } portal) found.Add(portal);
         return [.. found.OrderBy(l => l.Distance)];
     }
