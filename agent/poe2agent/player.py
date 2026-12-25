@@ -70,6 +70,7 @@ class Agent:
         self.quests = config.get("quests", {}).get("enabled", False) and hasattr(body, "use")
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
         self.quest_since, self.idle_since, self.way, self.last_at = 0.0, None, None, None
+        self.taking, self.ways_taken = None, set()      # the stairs it went by to look at another floor
         self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
 
     def start_over(self):
@@ -96,6 +97,8 @@ class Agent:
             self.map.look_again()
         if self.last_at and distance(at, self.last_at) > 30:
             self.path = []          # stairs, a lift or a portal: the way it was on is somewhere else
+            self.ways_taken.add(self.taking)
+            self.taking = None
         self.last_at = at
         if self.map.wants(at):
             self.map.add(self.feed.map())
@@ -301,10 +304,12 @@ class Agent:
             return self.put_off(step, "it takes too long", now, 300)
         ready = quests.places(step, state) or [l for l in state["landmarks"] if l["kind"] == "item"]     # what a boss dropped and it left there
         if not ready:
+            there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
+            if state.get("fair") and not there and self.look_round(at, now):
+                return
             # Una is on her way, or a boss's item is still to be picked up.
             self.idle_since = self.idle_since or now
             if now - self.idle_since > 20:
-                there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
                 return self.put_off(step, "its place is there but not ready" if there else "its place is not in this area", now, 120)
             return self.body.move(())
         self.idle_since, place = None, ready[0]
@@ -313,6 +318,22 @@ class Agent:
         if step.kind in ("boss", "gate", "spot") and place["kind"] != "item":
             return self.go(at, (place["x"], place["y"]), now, near=4 if step.kind == "boss" else 10)
         self.click(place, at, now)
+
+    def look_round(self, at, now):
+        """Fair play: the place is not known yet, so it looks for it. False once all is seen, by every stair and lift it came upon too."""
+        if self.map.unexplored(at) is None:
+            new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]
+            if not new:
+                return False
+            way = min(new, key=lambda l: l.get("via") is not None)      # one on this floor first, else the way to its floor
+            way = way.get("via") or way["id"]
+            self.taking, self.idle_since, self.ready_at["looked"] = (self.entered, way), None, now
+            return self.by_way({"via": way}, self.state, at, now)
+        goal, passed = self.goal, now - self.ready_at.get("looked", now)
+        self.explore(at, now)
+        self.goal, self.idle_since, self.ready_at["looked"] = goal, None, now
+        self.quest_since += min(passed, 1)      # patience is for the quest itself
+        return True
 
     def click(self, place, at, now):
         """Walks up to a place and clicks it. True once it has clicked."""
@@ -339,6 +360,14 @@ class Agent:
             self.goal = None
             return self.body.move(())
         how, where = self.way
+        if how == "look":
+            if any(e["destination"] == where for e in state["exits"]):
+                self.way = None
+            elif not self.look_round(at, now):
+                self.log("way_shut", area=self.area, by=how, to=where, why="all is seen and there is no way out to it")
+                self.shut.add(self.way)
+                self.way = None
+            return
         if how == "exit":
             place = next((e for e in state["exits"] if e["destination"] == where), None)
             return self.leave_by(where, state, at, now) if place is None or not self.lost(place, at, now) else None

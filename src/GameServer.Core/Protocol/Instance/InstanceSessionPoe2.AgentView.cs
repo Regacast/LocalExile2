@@ -28,6 +28,8 @@ public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, Ag
     public IReadOnlyList<AgentTravel> Travel { get; init; } = [];
     public IReadOnlyCollection<string> Closed { get; init; } = [];
     public AgentRun? Run { get; init; }
+    /// <summary>Only what a player would know is told (<see cref="AgentSight"/>).</summary>
+    public bool Fair { get; init; }
 }
 
 /// <param name="Left">The grid cell of the first character of the first row (with <paramref name="Top"/>); a row is one y.</param>
@@ -89,7 +91,7 @@ public sealed partial class InstanceSessionPoe2
             var player = new AgentPlayer(_player.Name, _level, _experience, _gold, _playerLife > 0, at.X, at.Y, Walk.Walking,
                 new(_playerLife, _maximumLife), new(_playerMana, _maximumMana), new(_playerEnergyShield, _maximumEnergyShield), flasks, skills);
 
-            return new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
+            AgentSnapshot all = new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
                 // Where the exit is taken: a gate set into a cliff is taken from the walkable cell nearest to it.
                 [.. _exits.Select((e, i) => (Exit: e, Index: i, At: (_exitTriggers ??= [.. _exits.Select(ExitTrigger)])[i])).Where(e => e.Exit.InAreaTarget is null)
                     .Select(e => new AgentExit(ExitId(e.Index), Poe2Areas.ByHash(e.Exit.DestinationHash16)?.Id, e.At.X, e.At.Y, From(e.At.X, e.At.Y), AgentVia(now, e.At.X, e.At.Y)))
@@ -105,6 +107,7 @@ public sealed partial class InstanceSessionPoe2
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
                 AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), AgentWaypoints(), _talkingTo != 0, AgentShopView(), AgentBagFree)
                 { Travel = AgentTravels(now), Closed = AgentClosed, Run = AgentRunOf?.Invoke() };
+            return AgentSight is { } sight ? Fair(all, sight) : all;
         }
     }
 
@@ -114,6 +117,7 @@ public sealed partial class InstanceSessionPoe2
         lock (_lock)
         {
             if (!InWorld || _playerWalkable is not { } walkable) return null;
+            radius = Math.Min(radius, AgentSight?.View ?? radius);
             var (x, y) = Walk.Cell(now);
             int size = 2 * radius + 1;
             return new(x - radius, y - radius, x, y, [.. Enumerable.Range(y - radius, size).Select(row =>

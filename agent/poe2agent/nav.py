@@ -21,11 +21,11 @@ class AreaMap:
         self.blocked = {}       # node -> until when it is avoided (the agent got stuck there)
         self.visited = set()
         self.unreachable = set()
-        self.centre = None
+        self.centre, self.margin = None, 50
         self.version = 0        # counts the readings, for the map page
 
     def wants(self, at):
-        return self.centre is None or distance(self.centre, at) > 50
+        return self.centre is None or distance(self.centre, at) > self.margin
 
     def look_again(self):
         """The walls may have changed: reads them anew, and tries again where there was no way."""
@@ -49,7 +49,7 @@ class AreaMap:
                     if all(open_cell(x + dx * k, y + dy * k) and open_cell(x + dx * k, y) and open_cell(x, y + dy * k)
                            for k in range(1, STEP + 1))
                 ] if here else []
-        self.centre = (view["player_x"], view["player_y"])
+        self.centre, self.margin = (view["player_x"], view["player_y"]), width / 6     # what is seen ahead stays wide enough to plan on
         self.version += 1
 
     def picture(self):

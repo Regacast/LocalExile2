@@ -282,6 +282,9 @@ public static class Poe2QuestObjects
     public static readonly IReadOnlyDictionary<string, string> AppearFlags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         // The Tree of Souls' Una is a summon point's ally since 2026-12-03 (Summons): the click creates her.
+        // The captured Doryani in the Act 3 camp, whose talk opens the way to Act 4 and needs no flag of its own. Inferred: the
+        // tracker has it after his defeat (DoryaniPresentRuinedUtzaalSeen).
+        ["Metadata/NPC/Four_Act3/DoryaniZigguratEncampment"] = "DoryaniDefeated",
     };
 
     /// <summary>Whether a click on the type is a quest object's use (not a dialogue).</summary>
@@ -343,6 +346,8 @@ public static class Poe2QuestObjects
             ["UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
         [BlacksmithChest] = new(BenchTools, [], ["CraftingBenchToolsHeld", BenchToolsUsed], false),
         [FallenDekhara] = new(FinalLetter, [], ["SuicideNoteHeld", "SuicideNoteUnavailable", "SuicideNoteDelivered"], true),
+        [Poe2Act3Quests.VenomChest] = new(Poe2Act3Quests.Venom, [], ["CrazySnakeLadyPotionAcquired", "CrazySnakeLadyPotionDelivered"], false),
+        [Poe2Act3Quests.DaggerChest] = new(Poe2Act3Quests.Dagger, ["AggoratPastSacrificeTableSeen"], ["AggoratDaggerHeld", "AggoratDaggerUsed"], true),
     };
 
     /// <summary>
@@ -371,8 +376,8 @@ public static class Poe2QuestObjects
 
     /// <summary>A place that sets flags once the player comes within <paramref name="Radius"/> cells holding every
     /// <paramref name="Requires"/> flag and no <paramref name="Excludes"/> one, and drops <paramref name="Drop"/> there
-    /// (an item type, unless the character has had it).</summary>
-    public sealed record Trigger(int X, int Y, int Radius, string[] Requires, string[] Excludes, string[] Sets, string? Drop = null);
+    /// (an item type, unless the character has had it). <paramref name="Type"/> is the level object it stands for.</summary>
+    public sealed record Trigger(int X, int Y, int Radius, string[] Requires, string[] Excludes, string[] Sets, string? Drop = null, string? Type = null);
 
     /// <summary>The memorial gate's trigger at each of its blockers.</summary>
     public static IEnumerable<Trigger> GateTriggers(IReadOnlyList<Poe2Areas.PlacedObject> objects) =>

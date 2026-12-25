@@ -69,6 +69,8 @@ public class Act2And3QuestsPoe2TestsDoryani
         public string[] Flags => [.. Session.QuestFlags.Where(f => !f.StartsWith("Visited-")).Order()];
         public int[] Awake => [.. Enumerable.Range(1, 4).Where(i => !Session.IsDormant(i) && Session.MonsterLife(i) > 0)];
 
+        public string[] BossPlaces => [.. Session.AgentView(_now, 0)!.Landmarks.Where(l => l.Kind == "boss").Select(l => l.Type)];
+
         public void Until(Func<bool> done, double limit = 15)
         {
             for (double end = _now + limit; !done();) { Assert.True(_now < end, $"not reached by {_now}"); Run(0.05); }
@@ -117,6 +119,7 @@ public class Act2And3QuestsPoe2TestsDoryani
         var visit = new Visit();
         visit.Until(() => visit.Session.BossFighting(0));
         Assert.Equal([Seen], visit.Flags);
+        Assert.Equal([Human], visit.BossPlaces);
 
         // The first phase, interrupted: he is whole again, his mech stays away, and nothing is credited.
         visit.Hurt(0, HumanLife / 4);
@@ -129,6 +132,7 @@ public class Act2And3QuestsPoe2TestsDoryani
         visit.Kill(0);
         Assert.Equal([Seen], visit.Flags);                      // the human phase alone is no kill
         int mech = Assert.Single(visit.Awake);
+        Assert.Equal([Mech], visit.BossPlaces);                 // the agent's feed goes on from him to his machine
 
         // Nor is the mech's fight, interrupted; the same one stands there again, whole.
         visit.Until(() => visit.Session.BossFighting(mech));

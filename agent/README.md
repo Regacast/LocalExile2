@@ -37,6 +37,12 @@ The dataset must be in the repository's `data` folder. `[offline]` in `config.to
 
 `speed` in `[offline]` runs the game up to 10 times as fast; `--minutes` counts the game's minutes. 4 or 5 is known to work.
 
+### Fair play
+
+By default the server tells the player only what a person at the game would know: monsters, items and chests on the screen with no wall between, the ground as far as the screen, exits and quest places once she has been near them (a camp's from the start), her own things, and of the quest markers those the quest log, her items or her own deeds show. She has to look for the way, so a run takes longer. How far the screen reaches (70 cells) is an estimate.
+
+`Game_POE2_AGENT_FAIR = "0"` in `[offline.server]` tells her all the server knows. That is for finding faults, not for judging how far she gets.
+
 ### The later acts
 
 They are on when `data/poe2` has `monster-varieties-later.json`, `monster-packs-later.json` and `server-objects-later.json`, which `scripts/re/poe2/install_data.py --later-acts` makes (`[offline.server]`, `"auto"`). `--late-bosses` adds `bosses-late.json`, the later bosses' own moves. The log's `later_acts` line says whether they are on.

@@ -321,7 +321,7 @@ public sealed class Poe2HeadlessAct5Tests : IDisposable
         Assert.All(ways, w => Assert.Equal(nexus.Hash, w.DestinationHash16));
         Assert.True(ways[0].GridX < 150 && ways[0].InAreaTarget!.Value.X > 155);
         Assert.True(ways[1].GridX > 155 && ways[1].InAreaTarget!.Value.X < 150);
-        Assert.True(Math.Abs(ways[0].GridX - ways[1].GridX) >= 14 || Math.Abs(ways[0].GridY - ways[1].GridY) >= 14);
+        Assert.True(Math.Abs(ways[0].GridX - ways[1].GridX) >= 34 || Math.Abs(ways[0].GridY - ways[1].GridY) >= 34);
 
         // Without such a point: the far end, out of the boss's way. A level with all its ways is left alone.
         var far = Poe2HeadlessWays.Add(nexus, exits, (x, y) => y is > 0 and < 199 && x is > 0 and < 299, 300, 200, (20, 20), new Dictionary<string, (int, int)>(), [(280, 180)], log.Add);
@@ -349,7 +349,11 @@ public sealed class Poe2HeadlessAct5Tests : IDisposable
             await Task.Delay(20);
             if (feed?.State(400) is not { Leaving: false } state) continue;
             if (state.Area.Id == "G5_16") there = state;
-            else if (state.Exits.FirstOrDefault() is { } exit) feed.Act!(new(Move: [Math.Sign(exit.X - state.Player.X), Math.Abs(exit.Y - state.Player.Y) < 2 ? 0 : Math.Sign(exit.Y - state.Player.Y)]));
+            else    // to the door, which fair play tells of only once it is near
+            {
+                double dx = 330 - state.Player.X, dy = 200 - state.Player.Y;
+                feed.Act!(new(Move: [Math.Abs(dx) < 2 ? 0 : Math.Sign(dx), Math.Abs(dy) < 2 ? 0 : Math.Sign(dy)]));
+            }
         }
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => play);

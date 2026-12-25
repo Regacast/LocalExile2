@@ -49,7 +49,7 @@ internal static class Poe2HeadlessWays
     /// <summary>The walkable ground that can be reached, part by part, and the ways between its parts.</summary>
     public sealed class Ground
     {
-        const int Beside = 8, Near = 12, Apart = 14, Off = 40;    // cells; an exit is taken within 6 of it
+        const int Beside = 8, Near = 12, Apart = 34, Off = 40;    // cells; an exit is taken within 6 of it, and the agent knows by the length of the leap that it took a way
         static readonly (int X, int Y)[] Steps = [(1, 0), (-1, 0), (0, 1), (0, -1)];
         readonly Func<int, int, bool> _open;
         readonly int _width, _height;
@@ -111,7 +111,7 @@ internal static class Poe2HeadlessWays
         {
             var seen = new HashSet<(int, int)> { from };
             var queue = new Queue<(int X, int Y)>([from]);
-            while (queue.TryDequeue(out var c) && seen.Count < 5000)
+            while (queue.TryDequeue(out var c) && seen.Count < 20000)
             {
                 if (Math.Max(Math.Abs(c.X - to.X), Math.Abs(c.Y - to.Y)) >= Apart) return c;
                 foreach (var (dx, dy) in Steps)

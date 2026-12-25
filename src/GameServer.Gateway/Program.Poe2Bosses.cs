@@ -21,7 +21,7 @@ partial class Program
     static readonly Poe2BossKills Poe2KilledBosses = new();
 
     /// <summary>The room point an area's boss stands at (PoE1's Gateway uses the same, Agents/docs/protocol/12-quests.md §6).</summary>
-    const string MapBossPoint = "mapboss";
+    internal const string MapBossPoint = "mapboss";
 
     static void Poe2BossDied(string remote, string key, string boss)
     {
