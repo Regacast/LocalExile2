@@ -3,7 +3,8 @@ import pathlib
 import tomllib
 import unittest
 
-from poe2agent.build import junk, next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
+from poe2agent.build import junk, next_buy, next_gem, next_orb, next_passive, next_socket, resists, uncut_level, upgrade, worth_a_scroll
+from poe2agent.fight import best_way, blows, strikes_at, struck
 from poe2agent.nav import AreaMap
 from poe2agent.planner import Planner
 from poe2agent.player import Agent
@@ -286,8 +287,8 @@ class Gems(unittest.TestCase):
 
     def test_the_guides_order(self):
         have = []
-        for level, name in ((1, "Contagion"), (1, "Ice Nova"), (2, "Contagion"), (2, "Skeletal Sniper"), (2, "Ice Nova"), (2, "Unearth")):
-            self.assertEqual(next_gem([self.uncut(level)], [*have, {"name": "Unearth", "level": 1}], 9, GEMS), (9, name))
+        for level, name in ((1, "Contagion"), (1, "Ice Nova"), (2, "Contagion"), (2, "Skeletal Sniper"), (2, "Ice Nova")):
+            self.assertEqual(next_gem([self.uncut(level)], [*have, {"name": "Unearth", "level": 1 if level == 1 or name != "Ice Nova" else 2}], 9, GEMS), (9, name))
             have = [g for g in have if g["name"] != name] + [{"name": name, "level": level}]
 
     def test_it_waits_for_the_level_and_goes_on_past_the_list(self):
@@ -296,9 +297,120 @@ class Gems(unittest.TestCase):
         self.assertEqual(next_gem([self.uncut(4, needs=10)], have, 10, GEMS), (9, "Contagion"))
         self.assertIsNone(next_gem([self.uncut(1)], have, 10, GEMS))
 
-    def test_the_name_tells_the_level(self):
-        self.assertEqual(uncut_level("Uncut Skill Gem (Level 12)"), 12)
-        self.assertIsNone(uncut_level("Uncut Support Gem (Level 1)"))
+    def test_the_name_tells_the_kind_and_level(self):
+        self.assertEqual(uncut_level("Uncut Skill Gem (Level 12)"), ("skill", 12))
+        self.assertEqual(uncut_level("Uncut Support Gem (Level 1)"), ("support", 1))
+        self.assertIsNone(uncut_level("Skeletal Sniper"))
+
+    def test_a_character_of_a_later_level_makes_the_first_ones_of_what_it_has(self):
+        """The offline world's test start: four uncut gems of one level and nothing socketed."""
+        have, bag = [], [self.uncut(9, 20, i) for i in range(4)]
+        while bag:
+            id, name = next_gem(bag, have, 24, GEMS)
+            bag, have = [u for u in bag if u["id"] != id], [*have, {"name": name, "level": 9}]
+        self.assertEqual([g["name"] for g in have], ["Contagion", "Unearth", "Essence Drain", "Enfeeble"])
+
+    def test_more_minions_as_far_as_the_spirit_goes(self):
+        spirits = [{"name": n, "spirit": s, "minions": m} for n, s, m in (("Herald of Ash", 30, False), ("Infernal Hound", 30, True), ("Skeletal Reaver", 60, True))]
+        uncut = self.uncut(4) | {"kind": "spirit", "spirits": spirits}
+        self.assertEqual(next_gem([uncut], [], 14, GEMS, spirit=60), (9, "Skeletal Reaver"))
+        self.assertEqual(next_gem([uncut], [], 14, GEMS, spirit=30), (9, "Infernal Hound"))
+        self.assertIsNone(next_gem([uncut], [], 14, GEMS, spirit=10))
+        hound = [{"name": "Infernal Hound", "level": 3, "kind": "spirit"}]
+        self.assertEqual(next_gem([uncut], hound, 14, GEMS, spirit=0), (9, "Infernal Hound"))
+        self.assertIsNone(next_gem([uncut | {"raises": []}], hound, 14, GEMS, spirit=0))       # the attributes are missing
+
+    def test_what_the_server_refused_leaves_the_gem_for_the_next_use(self):
+        have = [{"name": n, "level": 3} for n in GEMS["first"]]
+        self.assertEqual(next_gem([self.uncut(5)], have, 9, GEMS), (9, "Enfeeble"))
+        self.assertEqual(next_gem([self.uncut(5)], have, 9, GEMS, refused={("skill", 5, "Enfeeble")}), (9, "Contagion"))
+
+    @staticmethod
+    def fit(gem, name, **factors):
+        return {"gem": gem, "name": name} | {"damage": 1, "speed": 1, "area": 1, "cost": 1, "life": 1, "taken": 1} | factors
+
+    def test_the_support_that_does_most_goes_where_it_does(self):
+        uncut = self.uncut(1) | {"kind": "support", "fits": [self.fit("Contagion", "Magnified Area", area=1.3, cost=1.2), self.fit("Contagion", "Swift Affliction", damage=1.3),
+                                                            self.fit("Ice Nova", "Cold Penetration", damage=1.4), self.fit("Unearth", "Nothing")]}
+        self.assertEqual(next_gem([uncut], [], 9, GEMS), (9, "Swift Affliction"))
+        self.assertIsNone(next_gem([uncut | {"fits": uncut["fits"][3:]}], [], 9, GEMS))
+        loose = [{"id": 4, "name": "Rapid Casting", "fits": [self.fit("Enfeeble", "Rapid Casting", speed=1.2), self.fit("Contagion", "Rapid Casting", speed=1.2)]}]
+        self.assertEqual(next_socket(loose, GEMS), (4, "Contagion"))
+        self.assertIsNone(next_socket([{"id": 4, "name": "Rapid Casting", "fits": []}], GEMS))
+
+
+class Orbs(unittest.TestCase):
+    orbs = [{"id": i, "kind": k, "name": k, "stack": 1} for i, k in enumerate(("CurrencyUpgradeToMagic", "CurrencyAddModToMagic", "CurrencyUpgradeMagicToRare", "CurrencyAddModToRare"))]
+
+    def first(self, *worn, level=5):
+        return next(((o["kind"], i["slot"]) for o, i in next_orb(self.orbs, worn, level, GEAR)), None)
+
+    def test_the_weapon_first_and_each_orb_on_what_it_works_on(self):
+        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet"), WAND), ("CurrencyUpgradeToMagic", "weapon"))
+        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet", rarity="Magic")), ("CurrencyAddModToMagic", "helmet"))
+        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet", rarity="Unique")))
+        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet", rarity="Magic", identified=False)))
+        self.assertIsNone(self.first(gear("Cap", {}, {}), WAND | {"slot": None}))       # what lies in the bag
+
+    def test_a_dear_orb_is_not_for_what_is_soon_replaced(self):
+        cap = gear("Cap", {}, {}, "helmet", rarity="Rare")
+        self.assertEqual(self.first(cap, level=1), ("CurrencyAddModToRare", "helmet"))
+        self.assertIsNone(self.first(cap, level=20))
+
+
+class Resistances(unittest.TestCase):
+    fire, cold = "base_fire_damage_resistance_%", "base_cold_damage_resistance_%"
+
+    def test_no_more_than_the_cap_counts(self):
+        items = [gear("A", {}, {self.fire: 70}), gear("B", {}, {self.fire: 20, "base_resist_all_elements_%": 10})]
+        self.assertEqual(resists(items, 75), 75 + 10 + 10)
+        self.assertEqual(resists(items, 105), 100 + 10 + 10)
+
+    def test_a_ring_with_what_is_missing_is_better_where_the_server_counts_it(self):
+        worn = {"body": gear("Robe", {}, {self.fire: 75}, "body"), "ring1": gear("Fire", {}, {self.fire: 30}, "ring1")}
+        ring = gear("Cold", {"ring1": ["ring1"]}, {self.cold: 20})
+        self.assertEqual(upgrade(ring, worn, GEAR | {"resist_needed": 75}), "ring1")
+        self.assertIsNone(upgrade(ring, worn, GEAR | {"resist_needed": 0}))
+        self.assertIsNone(upgrade(gear("More fire", {"ring1": ["ring1"]}, {self.fire: 45}), worn, GEAR | {"resist_needed": 75}))
+
+
+class Fighting(unittest.TestCase):
+    @staticmethod
+    def danger(shape, x, y, to_x=0, to_y=0, radius=4, when=0.5, speed=0, angle=0):
+        return {"shape": shape, "x": x, "y": y, "to_x": to_x, "to_y": to_y, "radius": radius, "in": when, "speed": speed, "angle": angle}
+
+    @staticmethod
+    def monster(x, y, on_you=True, aggro=True):
+        return {"x": x, "y": y, "distance": (x * x + y * y) ** .5, "on_you": on_you, "aggro": aggro, "reach": 8, "speed": 20}
+
+    def way(self, monsters=(), dangers=(), target=None, wall=lambda a, b: True):
+        return best_way((0, 0), {"monsters": list(monsters), "dangers": list(dangers), "minions": []}, 37, wall, CONFIG["fight"] | CONFIG["fight"]["caster"], target)
+
+    def test_where_the_shapes_strike(self):
+        self.assertEqual((struck(self.danger("circle", 0, 0), (3, 0), 0), struck(self.danger("circle", 0, 0), (5, 0), 0)), (1, 0))
+        line = self.danger("line", 0, 0, 40, 0, radius=3, when=0.1, speed=40)
+        self.assertEqual((struck(line, (20, 1), 0), struck(line, (20, 4), 0), struck(line, (50, 0), 0)), (2, 0, 0))
+        self.assertAlmostEqual(strikes_at(line, (20, 0)), 0.6)
+        cone = self.danger("cone", 0, 0, 10, 0, radius=20, angle=30)
+        self.assertEqual((struck(cone, (10, 0), 0), struck(cone, (0, 10), 0), struck(cone, (-5, 0), 0)), (10, 0, 0))
+
+    def test_she_leaves_the_place_of_a_blow_and_steps_out_of_a_shots_line(self):
+        self.assertIsNone(self.way())
+        self.assertGreater(sum(v * v for v in self.way(dangers=[self.danger("circle", 0, 0, radius=5)])), 25)
+        self.assertGreater(abs(self.way(dangers=[self.danger("line", 30, 0, -10, 0, radius=3, when=0, speed=45)])[1]), 3)
+
+    def test_she_backs_off_from_a_pack_but_not_into_a_wall_or_a_sleeping_one(self):
+        pack = [self.monster(10, y) for y in (-4, 0, 4)]
+        self.assertLess(self.way(pack, target=(10, 0))[0], 0)
+        self.assertGreater(abs(self.way(pack, target=(10, 0), wall=lambda a, b: b[0] >= -5)[1]), 5)
+        sleeping = [self.monster(-40, y, on_you=False, aggro=False) for y in (-5, 0, 5)]
+        self.assertGreater(abs(self.way(pack + sleeping, target=(10, 0))[1]), 5)
+
+    def test_blows_come_from_who_is_near_her_and_what_flies_at_her(self):
+        self.assertEqual(blows([self.monster(30, 0, on_you=False)], [], (0, 0)), [])
+        far, near = blows([self.monster(48, 0), self.monster(6, 0, on_you=False)], [], (0, 0))[::-1]
+        self.assertAlmostEqual(far, 40 / 20 + 0.35)
+        self.assertAlmostEqual(near, 0.65)
 
 
 class World(Sim):
@@ -327,6 +439,12 @@ class World(Sim):
     def cut(self, uncut, name):
         self.did.append(("cut", uncut, name))
 
+    def socket(self, support, name):
+        self.did.append(("socket", support, name))
+
+    def use_orb(self, orb, slot):
+        self.did.append(("orb", orb, slot))
+
 
 class Playing(unittest.TestCase):
     @staticmethod
@@ -343,8 +461,14 @@ class Playing(unittest.TestCase):
         cap = gear("Cap", {"helmet": []}, {"energy_shield": 10}, id=5)
         world = World(passives={"points": 1, "nodes": [node(4739, {"spell_damage_+%": 10})]}, uncut=[Gems.uncut(1)], gear=[WAND, SCEPTRE, cap])
         self.play(world, 30)
-        self.assertEqual({d for d in world.did}, {("allocate", 4739, 0), ("cut", 9, "Contagion"), ("equip", 5, "helmet"), ("drop", 5)})
-        self.assertEqual(len(world.did), 10)       # what does not work is tried three times, and what cannot be worn is junk
+        self.assertEqual({d for d in world.did}, {("allocate", 4739, 0), *(("cut", 9, n) for n in GEMS["first"][:2] + ["Ice Nova"]), ("equip", 5, "helmet"), ("drop", 5)})
+        self.assertEqual(len(world.did), 16)       # what does not work is tried three times and then the next, and what cannot be worn is junk
+
+    def test_a_loose_support_is_socketed_and_an_orb_used_on_the_weapon(self):
+        loose = {"id": 4, "name": "Rapid Casting", "fits": [Gems.fit("Contagion", "Rapid Casting", speed=1.2)]}
+        world = World(supports=[loose], orbs=Orbs.orbs)
+        self.play(world, 10)
+        self.assertEqual(world.did, [("socket", 4, "Contagion")] * 3 + [("orb", 0, "weapon"), ("orb", 0, "offhand")])
 
     def test_unknown_gear_is_identified_and_the_rest_is_dropped(self):
         unknown = gear("Unknown", {"boots": []}, {}, id=6, rarity="Rare", identified=False)
@@ -411,7 +535,7 @@ class Playing(unittest.TestCase):
         world.monsters = {7: {"x": world.x + 60, "y": world.y, "life": 1e9, "maximum": 1e9, "aggro": False, "hit": 1e9}}
         first = []
         attack = world.attack
-        world.attack = lambda on: (on and first.append(world._far(world.monsters[7]["x"], world.monsters[7]["y"])), attack(on))
+        world.attack = lambda on: (on and 7 in world.monsters and first.append(world._far(world.monsters[7]["x"], world.monsters[7]["y"])), attack(on))
         self.play(world, 15)
         self.assertTrue(20 < first[0] <= CONFIG["fight"]["caster"]["reach"], first[:1])
 

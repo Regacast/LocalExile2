@@ -86,7 +86,7 @@ def best_way(at, state, speed, open_way, rules, target=None, last=None):
                 far -= m["speed"] * length / speed * 0.5
             if m["reach"] < 25 and far < m["reach"] + rules["room"]:
                 total += (m["reach"] + rules["room"] - far) / rules["room"] * (1.0 if m["on_you"] else 0.5)
-            elif not m["aggro"] and far < rules["asleep"]:
+            if not m["aggro"] and far < rules["asleep"]:
                 total += (rules["asleep"] - far) / rules["asleep"] * 2
         if target:
             far = math.dist(end, target)

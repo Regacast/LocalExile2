@@ -102,43 +102,54 @@ def worth_a_scroll(item, worn, rules):
         hope - sum(worth(worn[s]["stats"], rules["weights"]) for s in place["takes_off"] if s in worn) >= rules["at_least"] for place in item["places"])
 
 
-def next_gem(uncut, gems, level, rules, spirit=0):
-    """The uncut gem to use now and the name of the gem to make or raise with it, or None. spirit: what is free of it."""
+def next_gem(uncut, gems, level, rules, spirit=0, refused=()):
+    """The uncut gem to use now and the name of the gem to make or raise with it, or None. spirit: what is free of it;
+    refused: (kind, level, name) of what the server did not take."""
     if not rules["enabled"]:
         return None
-    have = {g["name"]: g["level"] for g in gems}
     ready = sorted((u for u in uncut if u["required_level"] <= level), key=lambda u: u["level"])
+    return next(((u["id"], name) for u, name in cuts(ready, gems, rules, spirit) if gem_key(u, name) not in refused), None)
+
+
+def gem_key(uncut, name):
+    return uncut.get("kind", "skill"), uncut["level"], name
+
+
+def cuts(ready, gems, rules, spirit):
+    """Every use of the uncut gems, the best first. ready: the worst first."""
+    have = {g["name"]: g["level"] for g in gems}
     skills = [u for u in ready if u.get("kind", "skill") == "skill"]
 
     def raises(gem, name):
         """A gem she has not the attributes for would lie dead in its slot."""
         return gem.get("raises") is None or name in gem["raises"]
     for name, wanted in rules["order"]:
-        match = next((u for u in skills if u["level"] == wanted and (name not in have or raises(u, name))), None)
-        if match and have.get(name, 0) < wanted:
-            return match["id"], name
-    for uncut_gem in reversed(ready):
-        if uncut_gem.get("kind") == "spirit" or all(name in have for name in rules["first"]):
-            new = persistent(uncut_gem, have, rules, spirit)
-            if new:
-                return uncut_gem["id"], new
-    for name, wanted in rules["later"]:         # new ones, once the first are there
-        match = next((u for u in reversed(skills) if u["level"] >= wanted), None)
-        if match and name not in have and all(n in have for n in rules["first"]):
-            return match["id"], name
+        if have.get(name, 0) < wanted:
+            yield from ((u, name) for u in skills if u["level"] == wanted and (name not in have or raises(u, name)))
+    # The first ones are made of better gems too when they are missing.
+    least = {name: level for name, level in reversed(rules["order"])}
+    for name in rules["first"]:
+        if name not in have:
+            yield from ((u, name) for u in reversed(skills) if u["level"] >= least[name])
+    settled = all(name in have for name in rules["first"])
+    for u in reversed(ready):
+        if settled or u.get("kind") == "spirit":
+            yield from ((u, name) for name in persistent(u, have, rules, spirit))
+    for name, wanted in rules["later"] if settled else ():
+        if name not in have:
+            yield from ((u, name) for u in reversed(skills) if u["level"] >= wanted)
     # Past the guide's list a better gem still raises what is there, the most used first.
     kinds = {g["name"]: g.get("kind", "skill") for g in gems}
     for name in dict.fromkeys([*rules["raise"], *have]):
-        match = next((u for u in reversed(ready) if name in have and u.get("kind", "skill") == kinds[name] and u["level"] > have[name] and raises(u, name)), None)
-        if match:
-            return match["id"], name
-    return next_support(uncut, rules)
+        if name in have:
+            yield from ((u, name) for u in reversed(ready) if u.get("kind", "skill") == kinds[name] and u["level"] > have[name] and raises(u, name))
+    yield from supports_to_cut(ready, rules["supports"])
 
 
 def persistent(uncut, have, rules, spirit):
-    """The best persistent skill of minions an uncut gem can become that the free Spirit is enough for."""
+    """The persistent skills of minions an uncut gem can become that the free Spirit is enough for, the best first."""
     fits = {s["name"] for s in uncut.get("spirits") or () if s["minions"] and s["spirit"] <= spirit and s["name"] not in have}
-    return next((name for name in rules["persistent"] if name in fits), None)
+    return [name for name in rules["persistent"] if name in fits]
 
 
 def support_value(fit, rules):
@@ -147,21 +158,17 @@ def support_value(fit, rules):
     return rules["gems"].get(fit["gem"], rules["gems"]["other"]) * sum(rules[what] * math.log(max(0.01, factor)) for what, factor in gains.items())
 
 
-def best_fit(fits, rules):
-    best = max(fits or (), key=lambda f: support_value(f, rules), default=None)
-    return best if best and support_value(best, rules) > rules["at_least"] else None
+def supports_to_cut(ready, rules):
+    """The uncut support gems with what each can become, the most useful first."""
+    found = [(support_value(f, rules), u, f["name"]) for u in ready if u.get("kind") == "support" for f in u.get("fits") or ()]
+    return [(u, name) for value, u, name in sorted(found, key=lambda f: -f[0]) if value > rules["at_least"]]
 
 
-def next_support(uncut, rules):
-    """The uncut support gem to use now and the support to cut from it, or None."""
-    found = [(best_fit(u["fits"], rules["supports"]), u["id"]) for u in uncut if u.get("kind") == "support"]
-    found = [(support_value(f, rules["supports"]), i, f["name"]) for f, i in found if f]
-    return max(found)[1:] if found else None
-
-
-def next_socket(loose, rules):
+def next_socket(loose, rules, refused=()):
     """The support gem of the bag to socket and the name of the gem it goes into, or None."""
-    return next(((s["id"], fit["gem"]) for s in loose if (fit := best_fit(s["fits"], rules["supports"]))), None) if rules["enabled"] else None
+    fits = [(support_value(f, rules["supports"]), s["id"], f["gem"]) for s in loose for f in s["fits"] if (s["name"], f["gem"]) not in refused]
+    best = max(fits, key=lambda f: f[0], default=None)
+    return best[1:] if rules["enabled"] and best and best[0] > rules["supports"]["at_least"] else None
 
 
 def next_orb(orbs, gear, level, rules):

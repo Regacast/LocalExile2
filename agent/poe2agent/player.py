@@ -2,7 +2,7 @@
 import math
 
 from . import quests
-from .build import junk, kind, next_buy, next_gem, next_orb, next_passive, next_socket, uncut_level, upgrade, worth_a_scroll
+from .build import gem_key, junk, kind, next_buy, next_gem, next_orb, next_passive, next_socket, uncut_level, upgrade, worth_a_scroll
 from .fight import best_way, blows
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
@@ -545,16 +545,19 @@ class Agent:
             if self.first_time("passive", passive[0], now):
                 self.log("passive", name=name, level=level)
                 return self.body.allocate(*passive)
-        socket = next_socket(state.get("supports", ()), self.config["gems"])
-        if socket and self.first_time("socket", socket, now):
-            self.log("socket", support=next(s["name"] for s in state["supports"] if s["id"] == socket[0]), gem=socket[1], level=level)
-            return self.body.socket(*socket)
+        socket = next_socket(state.get("supports", ()), self.config["gems"], {what for name, what in self.refused if name == "socket"})
+        if socket:
+            support = next(s["name"] for s in state["supports"] if s["id"] == socket[0])
+            if self.first_time("socket", (support, socket[1]), now):
+                self.log("socket", support=support, gem=socket[1], level=level)
+                return self.body.socket(*socket)
         spirit = state["player"].get("spirit", {"current": 0})["current"]
-        refused = {what[0] for kind, what in self.refused if kind == "gem"}
-        gem = next_gem([u for u in state["uncut"] if u["id"] not in refused and not (socket and u.get("kind") == "support")], state["gems"], level, self.config["gems"], spirit)
-        if gem and self.first_time("gem", gem, now):
-            self.log("gem", name=gem[1], gem_level=next(u["level"] for u in state["uncut"] if u["id"] == gem[0]), level=level)
-            return self.body.cut(*gem)
+        gem = next_gem(state["uncut"], state["gems"], level, self.config["gems"], spirit, {what for name, what in self.refused if name == "gem"})
+        if gem:
+            uncut = next(u for u in state["uncut"] if u["id"] == gem[0])
+            if self.first_time("gem", gem_key(uncut, gem[1]), now):
+                self.log("gem", name=gem[1], gem_level=uncut["level"], level=level)
+                return self.body.cut(*gem)
         spare = self.junk(state)
         unknown = next((g for g in state["gear"] if not g["identified"] and g not in spare), None)
         if unknown and state["scrolls"] and self.first_time("identify", (self.entered, unknown["id"]), now):
@@ -707,7 +710,7 @@ class Agent:
         if item["name"] in self.config["gear"]["orb_names"]:
             return True
         uncut = uncut_level(item["name"])
-        if uncut:
+        if uncut and self.config["gems"]["enabled"]:
             return self.wants_uncut(*uncut, item["id"], state)
         worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
         if item["gear"] and not item["gear"]["identified"]:

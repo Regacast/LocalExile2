@@ -69,15 +69,15 @@ class Sim:
                 "energy_shield": {"current": 0, "maximum": 0},
                 "flasks": [{"slot": i + 1, "name": n, "charges": c, "maximum_charges": 30, "charges_per_use": 10}
                            for i, (n, c) in enumerate(zip(("Lesser Life Flask", "Lesser Mana Flask"), self.charges))],
-                "skills": []},
+                "skills": [], "spirit": {"current": 0, "maximum": 0}, "busy": 0, "resists": None},
             "monsters": near([{"id": i, "name": "Sim Zombie", "type": "Sim", "rarity": "Normal", "level": AREAS[self.area][0],
                                "life": m["life"], "maximum_life": m["maximum"], "x": m["x"], "y": m["y"],
-                               "distance": self._far(m["x"], m["y"]), "aggro": m["aggro"]} for i, m in self.monsters.items()]),
+                               "distance": self._far(m["x"], m["y"]), "aggro": m["aggro"], "on_you": m["aggro"], "reach": 5, "speed": 20, "cursed": False} for i, m in self.monsters.items()]),
             "items": near([{"id": i, "name": n, "class": None, "rarity": "Normal", "stack": 1, "x": x, "y": y,
                             "distance": self._far(x, y), "gear": None, "quest": False, "fits": True} for i, (n, x, y) in self.items.items()]),
             "exits": [{"id": k, "destination": to, "x": x, "y": y, "distance": self._far(x, y)}
                       for k, (to, (x, y)) in enumerate(self.exits)],
-            "objects": [], "chests": [], "quests": [], "gear": [], "passives": None, "gems": [], "uncut": [], "minions": [], "raisable": 0, "scrolls": 0,
+            "objects": [], "chests": [], "quests": [], "gear": [], "passives": None, "gems": [], "uncut": [], "supports": [], "orbs": [], "dangers": [], "minions": [], "raisable": 0, "scrolls": 0,
                 "landmarks": [], "quest_flags": [], "quest_items": [], "waypoints": [], "talking": False, "shop": None, "bag_free": 60}
 
     def map(self, radius=150):
