@@ -42,7 +42,7 @@ class Order(unittest.TestCase):
     def test_every_step_is_somewhere_it_can_get_to(self):
         flags = set(quests.CLOSED_UNTIL.values())
         for step in quests.STEPS:
-            self.assertIn("G1_town", quests.hops_to(step.area, flags), step.id)
+            self.assertIn(quests.act_of(step.area).TOWN, quests.hops_to(step.area, flags), step.id)
         self.assertNotIn("G1_7", quests.hops_to("G1_town", set()))
 
 
