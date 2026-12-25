@@ -81,10 +81,11 @@ public static class Poe2Act4Quests
     /// <summary>The flags a boss of this variety sets when its fight starts (none for any other monster).</summary>
     public static IReadOnlyList<string> SeenFlags(string? variety) => variety is not null && Bosses.TryGetValue(variety, out var b) ? b.Seen : [];
 
-    /// <summary>The flags a boss of this variety sets when it dies, for a character with these flags.</summary>
+    /// <summary>The flags a boss of this variety sets when it dies, for a character with these flags: its fight's too, for one
+    /// killed before it began.</summary>
     public static IReadOnlyList<string> KillFlags(string? variety, IReadOnlySet<string> held) =>
         Array.Find(Pieces, p => string.Equals(p.Boss, variety, StringComparison.OrdinalIgnoreCase)) is { } piece ? [.. PieceFlags(piece, held)]
-        : variety is not null && Bosses.TryGetValue(variety, out var b) ? b.Kill : [];
+        : variety is not null && Bosses.TryGetValue(variety, out var b) ? [.. b.Seen, .. b.Kill] : [];
 
     /// <summary>The quest item each boss drops: the tracker asks to pick it up right after the kill (the Verisium Ingots, the Shark
     /// Fin, the Silver Coin, whose item type is BlankTattoo4).</summary>

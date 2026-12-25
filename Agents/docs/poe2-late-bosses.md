@@ -21,12 +21,12 @@ Seed 1. "Usable move" is the first of the first phase.
 | Area | Boss Id (under `Metadata/Monsters/`) | Script, moves per phase | Usable move | Without `bosses-late.json` | Placement | Result |
 |---|---|---|---|---|---|---|
 | `G4_7` (Act 4) | `Bird2/MutantBird2NOUltimatum` | late: 19, 20, 23 | `EAAMutantBirdVomitPeck` | 29 moves | `mapboss` | created |
-| `G4_4_2` (Act 4) | `YamaBoss/YamaBoss` | late: 6, 9, 12, 14 | `MeleeAtAnimationSpeedChaos` | 18 moves | `mapboss` | **not created**: its components include `InteractionAction`, `NPC` and `MinimapIcon` |
+| `G4_4_2` (Act 4) | `YamaBoss/YamaBoss` | late: 6, 9, 12, 14 | `MeleeAtAnimationSpeedChaos` | 18 moves | `mapboss` | created (his `InteractionAction`, `NPC` and `MinimapIcon` as a monster-shaped NPC's) |
 | `G6_2` (interlude) | `Asala/AsalaDreamBoss` | late: 16 | `MAASAsalaSwordCombo` | 29 moves | `mapboss` | created |
 | `G3_10` (trial) | `Ultimatum/ChimeraUltimatumBoss__` | late: 12 | `GAChimeraBossGroundslam` | 24 moves | **none**: the room's point is `mapboss4` | not placed, like the area's other three bosses |
 | `MapUberBoss_Monolith` (pinnacle) | `AtlasBosses/DemonClawBoss/DemonClawBoss` | late: 12, 22 | `MPSDemonClawBossFireball` | 49 moves | `mapboss` | **not created**: no variety record |
 
-Of the other bosses, `SirenMonster/SirenBoss` (`G4_3_2`) and `RitualWendigo/RitualWendigoBoss` (`MapUberBoss_Ritual`) also have
+Of the other bosses, `SirenMonster/SirenBoss` (`G4_3_2`, a `TriggerableBlockage`) and `RitualWendigo/RitualWendigoBoss` (`MapUberBoss_Ritual`) also have
 components the server does not write. "Created" means that the server can build the monster object, not that the fight was played.
 
 ## Missing records
@@ -54,7 +54,7 @@ These areas have a boss point under another name and no icon, so nothing is plac
 | `force:mapboss` | `ExpeditionSubArea_MedvedBoss` |
 
 `G4_11_2` (`mapbossWG`), `G4_3_2` and `G6_3` (`force:mapboss`) place their boss at the icon. `G4_11_2` has one place for three
-listed bosses, the stages of one fight. What the suffixes, the numbers and `force:` mean is not known, so the server does not
+listed bosses, the stages of one fight: each comes where the one before died (`Poe2Act4Quests.NextForms`, inferred). What the suffixes, the numbers and `force:` mean is not known, so the server does not
 use these points yet. Some seeds of some areas cannot be generated at all
 ([level generation](re/011-level-generation.md#seeds-that-stop-the-generator)).
 
