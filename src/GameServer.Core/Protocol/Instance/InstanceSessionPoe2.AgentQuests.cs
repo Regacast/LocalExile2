@@ -3,7 +3,7 @@ using GameServer.Core.World;
 namespace GameServer.Core.Protocol.Instance;
 
 /// <summary>A place of the area a quest or a route needs, wherever it is, as the exits are listed: <paramref name="Kind"/>
-/// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate" or "waypoint".</summary>
+/// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate", "waypoint" or "portal".</summary>
 /// <param name="Ready">Whether there is something to do there now, with the character's quest flags.</param>
 /// <param name="Shop">What an NPC sells now, a name of <see cref="Poe2Shops.Vendor"/>; null for one that sells nothing.</param>
 public sealed record AgentLandmark(uint Id, string Kind, string Name, string Type, int X, int Y, double Distance, bool Ready, string? Shop = null);
@@ -90,6 +90,7 @@ public sealed partial class InstanceSessionPoe2
         for (int i = 0; i < _chests.Length; i++)
             if (_chests[i] is { Opened: false, QuestDrop: not null } c)
                 Add(ChestId(i), "chest", Last(c.TypePath), c.TypePath, c.GridX, c.GridY, true);
+        if (AgentPortal(from) is { } portal) found.Add(portal);
         return [.. found.OrderBy(l => l.Distance)];
     }
 

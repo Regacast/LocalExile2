@@ -4,11 +4,13 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using GameServer.Core.Protocol.Instance;
+using GameServer.Core.World;
 
 // An HTTP feed of the local session for an agent on this PC, off unless Game_POE2_AGENT_FEED_PORT is set:
 //   GET /health             the server's name and whether a player is in the world
 //   GET /state?radius=100   the player, monsters, ground items, exits, objects, chests and quests
 //   GET /map?radius=40      the walkable cells round the player
+//   GET /areas              the areas the server has and which are next to each
 //   POST /act               the headless player's input (Game_POE2_HEADLESS=1, Program.Poe2Headless.cs); no other session has it
 // It listens on 127.0.0.1 only, and a session with a client is read-only here. A plain TcpListener, as the Gateway's
 // own: HttpListener can need a URL reservation on Windows.
@@ -162,8 +164,11 @@ internal sealed class Poe2AgentFeed : IAsyncDisposable
                 case "/map":
                     answer = source?.Map(Math.Min(asked ?? DefaultMapRadius, MaximumMapRadius));
                     break;
+                case "/areas":
+                    answer = Poe2Areas.Act1.Concat(Poe2Areas.LaterActs).Select(a => new { a.Id, a.Act, a.Level, a.Town, connections = a.Connections.Distinct().ToArray() }).ToArray();
+                    break;
                 default:
-                    return (404, Error("GET /health, /state or /map"));
+                    return (404, Error("GET /health, /state, /map or /areas"));
             }
             return answer is null ? (503, Error(parts[0] == "/map" ? "no player in the world, or no walk map for the area" : "no player in the world")) : (200, JsonSerializer.SerializeToUtf8Bytes(answer, answer.GetType(), Json));
         }
