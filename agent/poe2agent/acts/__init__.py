@@ -30,4 +30,4 @@ POINTS = "2 passive points and 2 weapon set points for good"
 def past(steps, last, flag):
     """The steps with the main ones up to one of them also done by a flag: whoever has it is past the way there."""
     upto = [s.id for s in steps].index(last)
-    return [s._replace(done=(*s.done, (flag,))) if s.main and k <= upto else s for k, s in enumerate(steps)]
+    return [s._replace(done=((flag,), *s.done)) if s.main and k <= upto else s for k, s in enumerate(steps)]

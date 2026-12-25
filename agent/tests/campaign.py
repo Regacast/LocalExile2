@@ -23,16 +23,24 @@ class Place:
 class Campaign(World):
     def __init__(self, places, towns, area, flags, *, waypoints=(), entering=None, floors=None, books=None):
         self.places, self.towns, self.entering, self.floors, self.books = places, towns, entering or {}, floors or {}, books or {}
-        self.gone, self.stood, self.visits = set(), {}, []
+        self.gone, self.stood, self.visits, self.travels_made = set(), {}, [], []
         self.AREAS = {a: self.around(a) for a in {*quests.NEXT_TO, *(b for to in quests.NEXT_TO.values() for b in to)}}
         super().__init__()
         self.flags, self.known, self.now = set(flags), {area, *waypoints}, 0.0
         self.enter(area, (0, 0))
 
     def around(self, area):
-        """The exits in a circle, on the ground floor, but for the caravan's stops: those are the waypoint's."""
-        to = [b for b in quests.NEXT_TO.get(area, ()) if area not in self.towns[1:] and b not in self.towns[1:] and {area, b} != {"G1_town", "G2_1"}]
+        """The exits in a circle, on the ground floor. The caravan has none: it goes to its stops itself."""
+        to = [b for b in quests.NEXT_TO.get(area, ()) if area not in self.towns[1:] and {area, b} != {"G1_town", "G2_1"} and (b not in self.towns[1:] or area == "G2_1")]
         return {b: self.ring(k, len(to), 60) for k, b in enumerate(to)}, []
+
+    def ways_on(self):
+        """As the server lists them: the waypoints that were seen, and the caravan's stops, whether the story is there or not."""
+        ways = [{"area": a, "by": "waypoint", "at": f"{self.area}/way", "missing": []} for a in sorted(self.known) if a != self.area]
+        if self.area == "G2_town":
+            ways = [w for w in ways if w["area"] not in quests.NEXT_TO[self.area]]
+            ways += [{"area": a, "by": "caravan", "at": None, "missing": [] if quests._passable(self.area, a, self.flags) else ["?"]} for a in quests.NEXT_TO[self.area] if a[:2] == "G2"]
+        return ways
 
     @staticmethod
     def ring(k, of, far):
@@ -43,7 +51,6 @@ class Campaign(World):
         self.floor = 0
         self.flags |= {f"Visited-{area}", *self.entering.get(area, ())}
         self.visits.append(area)
-        self.fell = {}
 
     def allowed(self, rule):
         needs, unless, _ = rule
@@ -78,7 +85,7 @@ class Campaign(World):
         far = {"distance": 0.0, "fits": True, "quest": True, "gear": None}
         for exit_ in seen["exits"]:
             exit_["via"] = self.via(0)
-        return seen | {"area": {"id": self.area, "act": int(self.area[1]), "level": 4, "town": self.area in self.towns},
+        return seen | {"area": {"id": self.area, "act": int(self.area[1]), "level": 4, "town": self.area in self.towns}, "travel": self.ways_on(),
                        "player": seen["player"] | {"level": 40}, "items": [far | i for i in seen["items"]],
                        "quest_items": [{"id": held, "name": held} for held in self.books if held in self.flags and self.books[held] not in self.flags]}
 
@@ -155,9 +162,10 @@ class Campaign(World):
     def use_item(self, held):
         self.flags.add(self.books[held])
 
-    def travel(self, area, how=None):
-        if area in self.known and self.floor == 0 and math.hypot(self.x, self.y) < 20:
-            self.travels.append((self.area, area))
+    def travel(self, area, how="waypoint"):
+        way = next((w for w in self.ways_on() if (w["area"], w["by"]) == (area, how)), None)
+        if way and (way["at"] is None or self.floor == 0 and math.hypot(self.x, self.y) < 20):
+            self.travels_made.append((self.area, how, area, way["missing"]))
             self.enter(area, (5, 5))
 
 

@@ -43,24 +43,17 @@ BOOKS = {"SerpentClanCasterBossDropHeld": "SerpentClanCasterBossDropUsed", "Fina
 ENTERING = {"G2_town": (act2.UNLOCKED,), "G2_8": ("SandstormHornUsed",), "G2_12": ("GiantSkeletonSnakeBossDefeated",), "G3_1": ("TravelledToAct3",)}
 
 
-class Caravan(Campaign):
-    """In the caravan every stop whose way is open is there to travel to, and from the outskirts the caravan's door."""
-
-    def state(self):
-        if self.area == "G2_town" or self.area == "G2_1" and act2.UNLOCKED in self.flags:
-            self.known |= {b for b in act2.NEXT_TO[self.area] if b[:2] == "G2" and quests._passable(self.area, b, self.flags)}
-        return super().state()
-
-
 class Act2(unittest.TestCase):
     def test_it_is_played_from_the_outskirts_to_the_jungle(self):
-        world = Caravan(PLACES, ("G1_town", "G2_town"), "G2_1", CAME, entering=ENTERING, books=BOOKS)
+        world = Campaign(PLACES, ("G1_town", "G2_town"), "G2_1", CAME, entering=ENTERING, books=BOOKS)
         done, log = play(world, "Visited-G3_1", 3600)
         self.assertEqual(world.area, "G3_1", [v for e, v in log if e == "quest_put_off"])
         self.assertEqual(sorted({s.id for s in act2.STEPS} - set(done)), [])
         main = [s.id for s in act2.STEPS if s.main]
         self.assertEqual(sorted((i for i in done if i in main), key=main.index), [i for i in done if i in main])
         self.assertLessEqual(set(BOOKS.values()), world.flags)
+        self.assertIn("caravan", {how for _, how, _, _ in world.travels_made})
+        self.assertEqual([t for t in world.travels_made if t[3]], [])       # never to a stop the client does not show yet
 
     def test_every_point_for_good_is_in_the_list(self):
         self.assertEqual({flag for s in act2.STEPS if s.bonus == acts.POINTS for group in s.done for flag in group if flag.endswith("Used")}, set(BOOKS.values()))
@@ -69,7 +62,14 @@ class Act2(unittest.TestCase):
         def main(*flags):
             return next(s.id for s in quests.open_steps({*CAME, act2.UNLOCKED, *flags}) if s.main)
         self.assertEqual(main("SandstormHornUsed"), "torgul")
-        self.assertEqual(main("RisuRevealedTraitorsPassage", act2.KING_FLED, act2.HORN_WANTED, "ZarkaA2TusksReceived", "FlameRubyHeld"), "goddess")
+        self.assertEqual(main("RisuRevealedTraitorsPassage", act2.KING_FLED, "DesertSandstormSeen", act2.HORN_WANTED, "ZarkaA2TusksReceived", "FlameRubyHeld"), "goddess")
+
+    def test_a_test_start_can_begin_with_any_main_step(self):
+        for step in act2.STEPS:
+            if step.main:
+                flags = set(quests.flags_before(step.area, step.id))
+                self.assertEqual(next((s.id for s in quests.open_steps(flags) if s.main), None), step.id)
+                self.assertIn("G2_1" if step.area == "G2_1" else "G2_town", quests.hops_to(step.area, flags), step.id)
 
     def test_the_stops_open_with_the_story(self):
         flags = {*CAME, act2.UNLOCKED}
