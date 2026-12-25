@@ -53,6 +53,7 @@ public sealed partial class InstanceSessionPoe2
         return new BossScriptPoe2
         {
             Adds = [.. plan.Adds],
+            NextVariety = Poe2Act4Quests.NextForms.GetValueOrDefault(b.Id),
             Phases = [.. plan.Phases.Select(p => new BossPhasePoe2(p.Name, p.EnterBelow)
             {
                 Moves = [.. p.Moves.Select(MoveOf).OfType<BossMovePoe2>()],

@@ -65,13 +65,13 @@ def opened(flags):
 
 
 def open_steps(flags, side=True):
-    """The steps whose turn it is: the first main one not done, and every other one that can be done."""
+    """The steps whose turn it is: the first main one not done with those beside it, and every other one that can be done."""
     found, main = [], False
     for step in (step for act in opened(flags) for step in act.STEPS):
         if finished(step, flags) or not all(f in flags for f in step.needs):
             continue
         if step.main:
-            if main:
+            if main and not step.beside:
                 continue
             main = True
         elif not side:

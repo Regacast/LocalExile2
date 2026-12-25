@@ -155,7 +155,8 @@ public static class Poe2LaterQuests
 
     /// <summary>The flags with the ones they imply (<see cref="Implied"/>), in order, without repeats.</summary>
     public static IReadOnlyList<string> WithImplied(IEnumerable<string> flags) =>
-        [.. flags.SelectMany(f => Implied.TryGetValue(f, out var more) ? [f, .. more] : new[] { f }).Distinct(StringComparer.Ordinal)];
+        [.. flags.SelectMany(f => Implied.TryGetValue(f, out var more) || Poe2Act4Quests.Implied.TryGetValue(f, out more) ? [f, .. more] : new[] { f })
+            .Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// Quest items handed over by a dialogue flag although they have no "used" flag (QuestItems: the Hammer of Kamasa) or

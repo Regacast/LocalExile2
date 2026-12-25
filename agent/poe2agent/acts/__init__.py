@@ -22,6 +22,7 @@ class Step(NamedTuple):
     needs: tuple = ()   # flags without which it cannot be done yet
     main: bool = False  # the way through the act is closed until it is done; the main steps come one after the other
     bonus: str = ""     # what stays with the character
+    beside: bool = False    # a main step that can be done before the main one above it
 
 
 POINTS = "2 passive points and 2 weapon set points for good"
