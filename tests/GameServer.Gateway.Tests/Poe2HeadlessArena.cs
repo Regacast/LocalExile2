@@ -18,7 +18,7 @@ public class Poe2HeadlessArena
     const double Frame = InstanceSessionPoe2.FrameMs / 1000.0;
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    sealed record Request(string Op, string? Pack = null, int Seed = 1, double Strength = 1, double Seconds = 0, int Radius = 100, Poe2AgentCommand? Command = null);
+    sealed record Request(string Op, string? Pack = null, int Seed = 1, double Strength = 1, double Seconds = 0, int Radius = 100, Poe2AgentCommand? Command = null, bool Fair = true);
 
     sealed record Kind(uint Life, int Damage, int AttackMs, int Reach, int Speed, int Aggro, bool Shoots = false, MonsterRarity Rarity = MonsterRarity.Normal);
 
@@ -131,7 +131,16 @@ public class Poe2HeadlessArena
             object? answer = null;
             switch (ask.Op)
             {
-                case "start": ((session, player), now) = (Start(ask.Pack!, ask.Seed, ask.Strength), 0); break;
+                case "start":
+                    ((session, player), now) = (Start(ask.Pack!, ask.Seed, ask.Strength), 0);
+                    session.AgentSight = ask.Fair ? new() : null;
+                    break;
+                case "left":
+                    var sight = session.AgentSight;
+                    (session.AgentSight, answer) = (null, null);
+                    answer = session.AgentView(now, 1000)!.Monsters.Count;
+                    session.AgentSight = sight;
+                    break;
                 case "state": answer = session.AgentView(now, ask.Radius); break;
                 case "map": answer = session.AgentMapView(now, ask.Radius); break;
                 case "act": answer = player.Act(ask.Command!); break;

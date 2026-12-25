@@ -21,7 +21,7 @@ partial class Program
     static readonly Poe2BossKills Poe2KilledBosses = new();
 
     /// <summary>The room point an area's boss stands at (PoE1's Gateway uses the same, Agents/docs/protocol/12-quests.md §6).</summary>
-    const string MapBossPoint = "mapboss";
+    internal const string MapBossPoint = "mapboss";
 
     static void Poe2BossDied(string remote, string key, string boss)
     {
@@ -62,29 +62,36 @@ partial class Program
         if (!Poe2Bosses.Enabled || Poe2BossTable.Value.Count == 0) return monsters;
         var result = new List<Poe2Monster>(monsters.Count);
         var dormant = new List<Poe2Monster>();
+        // A monster kept back: one of a script's adds, a fight's next form, or a boss a quest wakes.
+        bool KeepBack(string variety, Poe2Monster at, bool unique, string whose)
+        {
+            var notes = new List<string>();
+            var made = Poe2Monsters.InArea([new(variety, null, null, at.Object.GridX, at.Object.GridY, 0)], Poe2Varieties.Value,
+                at.Level, Poe2MonsterLevels.Value, notes).FirstOrDefault();
+            foreach (var note in notes) Console.WriteLine($"[gateway] {remote} {area}: boss add {note}");
+            if (made is null) { Console.WriteLine($"[gateway] {remote} {area}: {variety} not in {Poe2Monsters.DefaultPath}: {whose} cannot summon it"); return false; }
+            if (unique && Poe2MonsterMods.Value.Affixes.Count > 0)
+                made = Poe2MonsterRarity.With(made, Poe2MonsterRarity.Roll(Poe2MonsterMods.Value, made.VarietyId, made.Level, MonsterRarity.Unique, random));
+            if (Poe2BossTable.Value.Find(variety) is { } nextBoss && Poe2Bosses.SkillsFor(nextBoss, made.Level, made.Attack) is { Count: > 0 } own)
+                made = made with { Object = made.Object with { Skills = own } };
+            dormant.Add(made with { Dormant = true });
+            return true;
+        }
         foreach (var m in monsters)
         {
             if (Poe2BossTable.Value.Find(m.VarietyId) is not { } boss) { result.Add(m); continue; }
             var skills = Poe2Bosses.SkillsFor(boss, m.Level, m.Attack);
             result.Add(skills.Count == 0 ? m : m with { Object = m.Object with { Skills = skills } });
             var script = InstanceSessionPoe2.BossScripts.Find(boss.Id) ?? BossScriptPoe2.FromData(boss);
-            var extra = script.Adds.Select(a => (a.Variety, a.Count, Unique: false)).ToList();
-            if (script.NextVariety is { } next) extra.Add((next, 1, true));
-            foreach (var (variety, count, unique) in extra)
-                for (int n = 0; n < count; n++)
-                {
-                    var notes = new List<string>();
-                    var made = Poe2Monsters.InArea([new(variety, null, null, m.Object.GridX, m.Object.GridY, 0)], Poe2Varieties.Value,
-                        m.Level, Poe2MonsterLevels.Value, notes).FirstOrDefault();
-                    foreach (var note in notes) Console.WriteLine($"[gateway] {remote} {area}: boss add {note}");
-                    if (made is null) { Console.WriteLine($"[gateway] {remote} {area}: {variety} not in {Poe2Monsters.DefaultPath}: {boss.Name} cannot summon it"); break; }
-                    if (unique && Poe2MonsterMods.Value.Affixes.Count > 0)
-                        made = Poe2MonsterRarity.With(made, Poe2MonsterRarity.Roll(Poe2MonsterMods.Value, made.VarietyId, made.Level, MonsterRarity.Unique, random));
-                    if (Poe2BossTable.Value.Find(variety) is { } nextBoss && Poe2Bosses.SkillsFor(nextBoss, made.Level, made.Attack) is { Count: > 0 } own)
-                        made = made with { Object = made.Object with { Skills = own } };
-                    dormant.Add(made with { Dormant = true });
-                }
+            foreach (var add in script.Adds)
+                for (int n = 0; n < add.Count; n++)
+                    if (!KeepBack(add.Variety, m, false, boss.Name)) break;
+            // Every form to come: Tavakai has three.
+            for (var next = script.NextVariety; next is not null && KeepBack(next, m, true, boss.Name);)
+                next = (InstanceSessionPoe2.BossScripts.Find(next) ?? (Poe2BossTable.Value.Find(next) is { } form ? BossScriptPoe2.FromData(form) : null))?.NextVariety;
         }
+        if (Poe2LaterActsOn && monsters.Count > 0)
+            foreach (string waiting in Poe2Act4Quests.KeptBack(area)) KeepBack(waiting, monsters[0] with { Level = level }, true, "the quest");
         if (dormant.Count > 0) Console.WriteLine($"[gateway] {remote} {area}: {dormant.Count} boss adds kept back");
         return [.. result, .. dormant];
     }

@@ -1,5 +1,5 @@
 """Act 1, Ogham."""
-from . import POINTS, Step
+from . import POINTS, Step, past
 
 TOWN, OPEN = "G1_town", ()
 RUNES = tuple(f"TreeOfSoulsRedValeRunesPickedUp{k}" for k in (1, 2, 3))
@@ -32,6 +32,9 @@ STEPS = [
          "open the Cemetery's memorial gate", main=True),
     Step("lachlann", "G1_7", "boss", ("/BitterGuyBoss",), 8, (("BitterGuyDestroyed",),),
          "kill Lachlann in the Cemetery", main=True),
+    # Again, if it was left there: the way on is open without it.
+    Step("ring_left", "G1_7", "boss", ("/BitterGuyBoss",), 8, (("RingOfTheCountHeld",), ("RingOfTheCountUsed",), ("UnaFindTheSeedSeen",)),
+         "get the Count's ring from Lachlann", needs=("BitterGuyDestroyed",)),
     Step("ring", "G1_town", "npc", ("/UnaHoodedOneInjured", "/HoodedMentorInjured"), 1, (("UnaFindTheSeedSeen",),),
          "wake the Hooded One with the Count's ring", needs=("RingOfTheCountHeld",)),
     Step("ring_talk", "G1_town", "npc", ("/UnaHoodedOneInjured", "/HoodedMentorInjured"), 1, (("UnaFindTheSeedSeen",),),
@@ -57,15 +60,19 @@ STEPS = [
          "take Leitis's reward", needs=("ExecutionerFemaleNPCIntroduction",), bonus="a level 5 uncut skill gem"),
     Step("geonor", "G1_15", "boss", ("/BaronBossHumanForm", "/BaronBossCorruptedWolfForm"), 14, (("IronCountKilled",),),
          "kill Count Geonor in Ogham Manor, the end of Act 1", needs=("BitterGuyDestroyed",), main=True),
+    # Not a main step: the World panel goes there too, once the Count is dead.
+    Step("east", "G1_town", "npc", ("/HoodedMentorAfterIronCount", "/HoodedMentor"), 1, (("TravelledToPlainsOfVastiri",), ("Visited-G2_1",)),
+         "travel east with the Hooded One", needs=("IronCountKilled",)),
 ]
+STEPS = past(STEPS, "geonor", "IronCountKilled")
 
 NEXT_TO = {
-    "G1_town": ("G1_2",), "G1_2": ("G1_town", "G1_3", "G1_4"), "G1_3": ("G1_2",), "G1_4": ("G1_2", "G1_5", "G1_6"), "G1_5": ("G1_4",),
+    "G1_town": ("G1_2", "G2_1"), "G1_2": ("G1_town", "G1_3", "G1_4"), "G1_3": ("G1_2",), "G1_4": ("G1_2", "G1_5", "G1_6"), "G1_5": ("G1_4",),
     "G1_6": ("G1_4", "G1_7"), "G1_7": ("G1_6", "G1_8", "G1_9", "G1_11"), "G1_8": ("G1_7",), "G1_9": ("G1_7",),
     "G1_11": ("G1_7", "G1_12", "G1_13_1"), "G1_12": ("G1_11",), "G1_13_1": ("G1_11", "G1_13_2"), "G1_13_2": ("G1_13_1", "G1_14"),
     "G1_14": ("G1_13_2", "G1_15"), "G1_15": ("G1_14",),
 }
-CLOSED_UNTIL = {("G1_6", "G1_7"): "GrimTangleRootsUnblocked", ("G1_7", "G1_11"): "BitterGuyDestroyed"}
+CLOSED_UNTIL = {("G1_6", "G1_7"): "GrimTangleRootsUnblocked", ("G1_7", "G1_11"): "BitterGuyDestroyed", ("G1_town", "G2_1"): "IronCountKilled"}
 ROUTE = [
     ("G1_2", 1),
     ("G1_4", 2),

@@ -282,6 +282,9 @@ public static class Poe2QuestObjects
     public static readonly IReadOnlyDictionary<string, string> AppearFlags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         // The Tree of Souls' Una is a summon point's ally since 2026-12-03 (Summons): the click creates her.
+        // The captured Doryani in the Act 3 camp, whose talk opens the way to Act 4 and needs no flag of its own. Inferred: the
+        // tracker has it after his defeat (DoryaniPresentRuinedUtzaalSeen).
+        ["Metadata/NPC/Four_Act3/DoryaniZigguratEncampment"] = "DoryaniDefeated",
     };
 
     /// <summary>Whether a click on the type is a quest object's use (not a dialogue).</summary>
@@ -338,9 +341,26 @@ public static class Poe2QuestObjects
     public static readonly IReadOnlyDictionary<string, QuestChest> Chests = new Dictionary<string, QuestChest>(StringComparer.OrdinalIgnoreCase)
     {
         [Lutebox] = new("Metadata/Items/QuestItems/Gallows/Act1/Lute", ["UnaLuteSeenLute"],
-            ["UnaLuteSeenLute", "UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
+            // Not UnaLuteSeenLute: with the lute left on the ground, the box of the next instance has it still (its own open
+            // state is UnaLuteQuestDeliveredLute's).
+            ["UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
         [BlacksmithChest] = new(BenchTools, [], ["CraftingBenchToolsHeld", BenchToolsUsed], false),
+        [FallenDekhara] = new(FinalLetter, [], ["SuicideNoteHeld", "SuicideNoteUnavailable", "SuicideNoteDelivered"], true),
+        [Poe2Act3Quests.VenomChest] = new(Poe2Act3Quests.Venom, [], ["CrazySnakeLadyPotionAcquired", "CrazySnakeLadyPotionDelivered"], false),
+        [Poe2Act3Quests.DaggerChest] = new(Poe2Act3Quests.Dagger, ["AggoratPastSacrificeTableSeen"], ["AggoratDaggerHeld", "AggoratDaggerUsed"], true),
     };
+
+    /// <summary>
+    /// Tradition's Toll: "Fallen Dekhara", the corpse Deshar's rooms place (four times over; it drops
+    /// nothing of its own), and the Final Letter that Shambrin gives a Book of Specialisation for. Her
+    /// tracker says "Check the base of each tower" and then "You found a recent corpse and a final letter". Ours, as no file
+    /// the server reads says it: that the corpse holds the letter, and that the first one opened does, whichever it is.
+    /// </summary>
+    public const string FallenDekhara = "Metadata/Chests/SpireCorpseChest", FinalLetter = "Metadata/Items/QuestItems/Gallows/Act2/SuicideNote";
+
+    /// <summary>The level's chests, with its item in each that is a quest's (one placed by a named point has it already).</summary>
+    public static IReadOnlyList<ChestObjectPoe2> WithQuestDrops(IReadOnlyList<ChestObjectPoe2> chests) =>
+        [.. chests.Select(c => c.QuestDrop is null && Chests.GetValueOrDefault(c.TypePath) is { } q ? c with { QuestDrop = q.Drop, QuestFlags = q.Flags, NoLoot = q.NoLoot } : c)];
 
     /// <summary>A quest chest of its chests.json type at a named point, opened when the character is past it.</summary>
     public static ChestObjectPoe2 ChestOf(Poe2Chests.ChestType type, int x, int y, float rotation, IReadOnlySet<string> flags, Random random)
@@ -356,8 +376,8 @@ public static class Poe2QuestObjects
 
     /// <summary>A place that sets flags once the player comes within <paramref name="Radius"/> cells holding every
     /// <paramref name="Requires"/> flag and no <paramref name="Excludes"/> one, and drops <paramref name="Drop"/> there
-    /// (an item type, unless the character has had it).</summary>
-    public sealed record Trigger(int X, int Y, int Radius, string[] Requires, string[] Excludes, string[] Sets, string? Drop = null);
+    /// (an item type, unless the character has had it). <paramref name="Type"/> is the level object it stands for.</summary>
+    public sealed record Trigger(int X, int Y, int Radius, string[] Requires, string[] Excludes, string[] Sets, string? Drop = null, string? Type = null);
 
     /// <summary>The memorial gate's trigger at each of its blockers.</summary>
     public static IEnumerable<Trigger> GateTriggers(IReadOnlyList<Poe2Areas.PlacedObject> objects) =>

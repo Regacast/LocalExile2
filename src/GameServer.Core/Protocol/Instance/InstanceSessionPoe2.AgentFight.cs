@@ -8,7 +8,11 @@ namespace GameServer.Core.Protocol.Instance;
 /// <param name="In">The seconds until it strikes there; 0 for one that does so all the time. A line that flies strikes later the farther along it one stands.</param>
 /// <param name="Speed">Cells a second for a line that flies, 0 for one that strikes everywhere at once.</param>
 /// <param name="Angle">Half a cone's opening, in degrees.</param>
-public sealed record AgentDanger(string Shape, double X, double Y, double ToX, double ToY, double Radius, double In, double Speed = 0, double Angle = 0);
+public sealed record AgentDanger(string Shape, double X, double Y, double ToX, double ToY, double Radius, double In, double Speed = 0, double Angle = 0)
+{
+    // Whose it is, for fair play: a move is known by who is seen to make it.
+    internal (string Type, double X, double Y)? By { get; init; }
+}
 
 public sealed partial class InstanceSessionPoe2
 {
@@ -22,12 +26,12 @@ public sealed partial class InstanceSessionPoe2
         {
             if (!MonsterAliveInWorld(i)) continue;
             var s = _monsterStates[i];
-            if (_bosses.TryGetValue(i, out var boss)) { if (boss.Fighting) found.AddRange(BossDangers(i, boss, now)); continue; }
+            if (_bosses.TryGetValue(i, out var boss)) { if (boss.Fighting) found.AddRange(BossDangers(i, boss, now).Select(d => d with { By = Who(i) })); continue; }
             if (s.Hit is not double at || s.SwingTarget is not null && !s.Throw) continue;
             double wait = Math.Max(0, at - now);
-            if (!s.Throw) found.Add(Circle(s.SwingFrom.X, s.SwingFrom.Y, MonsterReach(i) + DodgeSlack, wait));
+            if (!s.Throw) found.Add(Circle(s.SwingFrom.X, s.SwingFrom.Y, MonsterReach(i) + DodgeSlack, wait) with { By = Who(i) });
             else if (_monsters[i].Ranged is { Projectile: { } shot } thrown)
-                found.Add(Flight(s.SwingFrom.X, s.SwingFrom.Y, s.AimAt.X - s.SwingFrom.X, s.AimAt.Y - s.SwingFrom.Y, thrown.Reach + ShotOvershootCells, shot.Width, wait, shot.CellsPerSecond));
+                found.Add(Flight(s.SwingFrom.X, s.SwingFrom.Y, s.AimAt.X - s.SwingFrom.X, s.AimAt.Y - s.SwingFrom.Y, thrown.Reach + ShotOvershootCells, shot.Width, wait, shot.CellsPerSecond) with { By = Who(i) });
         }
         foreach (var shot in _monsterShots)
         {
@@ -43,6 +47,12 @@ public sealed partial class InstanceSessionPoe2
         }
         found.AddRange(_grounds.Where(g => g.Spec.Hostile).Select(g => Circle(g.Spec.Centre.X, g.Spec.Centre.Y, g.Spec.RadiusCells, 0)));
         return found;
+
+        (string, double, double) Who(int i)
+        {
+            var cell = _monsterStates[i].Walk.KnownCell(now);
+            return (_monsters[i].VarietyId, cell.X, cell.Y);
+        }
     }
 
     private static AgentDanger Circle(double x, double y, double radius, double wait) => new("circle", Math.Round(x, 1), Math.Round(y, 1), Math.Round(x, 1), Math.Round(y, 1),

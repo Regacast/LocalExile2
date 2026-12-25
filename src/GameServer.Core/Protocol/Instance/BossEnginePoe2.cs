@@ -233,7 +233,7 @@ public sealed record BossScriptPoe2
                 moves.Add(BossMovePoe2.Circle(s.Id, radius, delaySeconds: 0, cooldown: cooldown, maxCells: 30));
             }
         }
-        return new BossScriptPoe2 { Phases = [new BossPhasePoe2("data") { Moves = moves }] };
+        return new BossScriptPoe2 { Phases = [new BossPhasePoe2("data") { Moves = moves }], NextVariety = Poe2Act4Quests.NextForms.GetValueOrDefault(boss.Id) };
     }
 }
 

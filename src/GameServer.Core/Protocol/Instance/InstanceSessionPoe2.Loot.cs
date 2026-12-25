@@ -67,6 +67,7 @@ public sealed partial class InstanceSessionPoe2
         var drops = Poe2Drops.Roll(new Poe2DropTables(_itemTypes, _gemTable, _modTable, Uniques), context, _random).ToList();
         // An Act 1 boss's quest item (wave 71), once: not while the character carries one or after using it.
         if ((Poe2Drops.BossQuestItem(_itemTypes, m.VarietyId, HadQuestItem) ?? LaterBossQuestItem(m.VarietyId)) is { } quest) drops.Add(quest);   // wave 103: Act 2/3's
+        if (LaterActsQuests && Poe2Act3Quests.AlsoDrops.TryGetValue(m.VarietyId, out var also) && !HadQuestItem(also) && _itemTypes.TryGetValue(also, out var kept)) drops.Add(Poe2Items.Create(kept));
         if (drops.Count == 0) yield break;
         var at = MonsterCell(monster, now);
         foreach (var drop in drops)

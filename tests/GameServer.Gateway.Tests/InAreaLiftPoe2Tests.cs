@@ -4,6 +4,7 @@ using GameServer.Data.Terrain.Generation;
 namespace GameServer.Gateway.Tests;
 
 // The lifts of a generated level reach the area's exits, and no other in-area teleport does.
+[Collection("Private campaign")]
 public class InAreaLiftPoe2Tests : IDisposable
 {
     readonly string _folder = Directory.CreateTempSubdirectory("poe2lift").FullName;
@@ -48,5 +49,23 @@ public class InAreaLiftPoe2Tests : IDisposable
 
         Assert.Empty(Program.Poe2Lifts(manor, layout, notes));
         Assert.Equal(["lift at (1, 1) in r/a.arm: no ClientStrings row for \"NoSuchString\", not created"], notes);
+    }
+
+    // Without a client to draw them, every pair counts: an arena on ground of its own is out of reach without its teleport.
+    [Fact]
+    public async Task Without_a_client_every_paired_teleport_is_served_but_the_stairs_once()
+    {
+        var area = Poe2Areas.ById("G1_11")!;
+        var layout = await Levels(Teleport("Metadata/MiscellaneousObjects/AreaTransition_Animate", null, null),
+            Teleport("Metadata/MiscellaneousObjects/AreaTransition", null, null, disabled: true) with { X = 2 }).Load(area.Id, 1);
+        bool before = Program.Poe2AllTeleports;
+        try
+        {
+            Program.Poe2AllTeleports = true;
+            var ways = Program.Poe2Lifts(area, layout, []).ToArray();
+            Assert.Equal([(1, false), (2, true)], ways.Select(w => (w.GridX, w.Lift!.Disabled)));
+            Assert.Equal(2, Assert.Single(Program.Poe2Lifts(area, layout, [], [new(1, 1, area.Hash, InAreaTarget: (3, 2))])).GridX);
+        }
+        finally { Program.Poe2AllTeleports = before; }
     }
 }

@@ -42,6 +42,7 @@ partial class Program
         {
             await using var feed = Poe2AgentFeed.StartFromEnvironment(stop.Token);
             if (feed is null) return 1;
+            MonsterObjectPoe2.WithoutClient = Poe2AllTeleports = true;
             await PlayPoe2Headless(run, seeds, LoadPoe2Layout, Poe2AgentFeed.Attach, stop.Token);
         }
         catch (OperationCanceledException) { }
@@ -89,6 +90,8 @@ partial class Program
     internal static async Task PlayPoe2Headless(Poe2HeadlessRun run, Random seeds, Func<string, uint, Task<ServerLevelsPoe2.AreaData>> load,
         Action<Poe2AgentFeed.Source> show, CancellationToken stop)
     {
+        var sights = new Dictionary<(ushort Area, ulong Instance), AgentSight>();   // what she has seen of each area
+        var kinds = new AgentKinds();                                              // and of the monsters
         var layouts = new Poe2HeadlessLayouts(seeds, load, (area, seed, layout) => Poe2Layout("headless", area.Hash, seed, layout).Exits);
         // A save can name an area this server no longer serves.
         ushort area = (Poe2Areas.ById(run.Area) ?? Poe2Areas.ById("G1_town")!).Hash;
@@ -105,8 +108,10 @@ partial class Program
         while (true)
         {
             Poe2HeadlessArea? entered = null;
+            (ushort, ulong) here = default;
             if (await layouts.Get(area) is { } made)
             {
+                here = (area, made.Instance);
                 // A portal back leads into its own instance; when that is gone, to the area's usual way in.
                 if (came is { At: not null } && through != made.Instance) came = new(came.From);
                 if (came is not null) Poe2Areas.CameFrom[++ticket] = came;
@@ -124,6 +129,7 @@ partial class Program
             }
             var session = visit.Session;
             session.AgentRunOf = run.View;
+            session.AgentSight = Poe2AgentSight() is { } view ? sights.TryGetValue(here, out var seen) ? seen : sights[here] = view with { Kinds = kinds } : null;
             int act = Poe2Areas.ByHash(area)?.Act ?? 1;
             void Save()
             {
@@ -245,7 +251,7 @@ partial class Program
             BossTable = Poe2Bosses.Enabled ? Poe2BossTable.Value : Poe2Bosses.Empty,
             OnBossKilled = boss => Poe2BossDied(remote, key, boss),
             QuestObjectsOn = Poe2QuestObjectsOn, QuestTriggers = Poe2QuestTriggers(remote, area, objects, layout),
-            RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks,
+            RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks, LeftQuestItems = character.QuestItemsLeft.GetValueOrDefault(key) ?? [],
             QuestTravel = Environment.GetEnvironmentVariable("Game_POE2_QUEST_TRAVEL") == "1",
             RequireMiller = Poe2CampaignStart && Poe2Bosses.Enabled, Benches = Poe2Benches.Enabled,
             TownPortalOn = Poe2TownPortalOn, TownPortalCast = Poe2TownPortalCast, TownPortalType = Poe2TownPortalType,
@@ -261,6 +267,10 @@ partial class Program
         {
             Experience = session.Experience, Gold = session.Gold, Items = session.SavedItems, QuestFlags = session.QuestFlags,
             Waypoints = session.Waypoints, Passives = session.Passives, Gems = session.Gems, SkillSlots = slots, WeaponSet = session.WeaponSet,
-        }, () => Poe2LeaveInstance(visit, session));
+        }, () =>
+        {
+            Poe2LeaveInstance(visit, session);
+            character.QuestItemsLeft[key] = session.QuestItemsLeft;
+        });
     }
 }

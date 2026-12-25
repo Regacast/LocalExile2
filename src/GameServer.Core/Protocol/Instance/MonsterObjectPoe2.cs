@@ -32,6 +32,11 @@ public sealed record MonsterObjectPoe2(int GridX, int GridY, uint Life, IReadOnl
     /// <summary>Components a type may add after the base list that this blob can write.</summary>
     static readonly HashSet<string> Extras = ["Transitionable", "StateMachine", "DiesAfterTime"];
 
+    /// <summary>What Yama the White adds after his fight's states (Act 4), written as a monster-shaped NPC's
+    /// (<see cref="ServerObjectPoe2.Blob"/>): only the three together, as there. Not seen live on a boss, so only with
+    /// <see cref="AllowNoDataExtras"/>.</summary>
+    static readonly HashSet<string> NpcExtras = ["InteractionAction", "NPC", "MinimapIcon"];
+
     /// <summary>
     /// Components without creation data that boss types add (wave 75), written as nothing:
     /// <list type="bullet">
@@ -55,12 +60,17 @@ public sealed record MonsterObjectPoe2(int GridX, int GridY, uint Life, IReadOnl
     /// <summary>Accept <see cref="NoDataExtras"/> (set by the Gateway from <c>Game_POE2_BOSSES=1</c>).</summary>
     public static bool AllowNoDataExtras { get; set; } = World.Poe2Bosses.Enabled;
 
+    /// <summary>Accept every component after the base list, unwritten: for the headless player only (Game_POE2_HEADLESS), where
+    /// no client reads the blob. A few bosses the campaign needs have a component this blob cannot write for a real client: Jamanra
+    /// in the Halani Gates (NPC), Ekbab in the Bone Pits (Brackets), the Crowbell (SectorEvents). Without them their acts stop.</summary>
+    public static bool WithoutClient { get; set; }
+
     /// <summary>The registered type path of a variety at a level (1..100).</summary>
     public static string TypePath(string varietyId, byte level) => $"{varietyId}@{level}";
 
     public static bool CanSerialize(IReadOnlyList<string> components) =>
         components.Count >= BaseComponents.Length && components.Take(BaseComponents.Length).SequenceEqual(BaseComponents) &&
-        components.Skip(BaseComponents.Length).All(c => Extras.Contains(c) || AllowNoDataExtras && NoDataExtras.Contains(c));
+        components.Skip(BaseComponents.Length).All(c => WithoutClient || Extras.Contains(c) || AllowNoDataExtras && (NoDataExtras.Contains(c) || NpcExtras.Contains(c) && NpcExtras.IsSubsetOf(components)));
 
     /// <summary>The StateMachine's shared state values (in <see cref="SharedStates"/> order; missing ones are 0), as the
     /// creation blob and <see cref="StateMachineData"/> send them (wave 75: a boss's <c>introsequence</c>).</summary>
@@ -157,6 +167,9 @@ public sealed record MonsterObjectPoe2(int GridX, int GridY, uint Life, IReadOnl
                 // 0x141dfa4a0 (as PoE1): u8 shared-state count, u8 shared-timer count, then per shared state a compact
                 // value and a u8 (0x02 keeps the sent value), per timer a u32 and a u8. Every state starts at 0.
                 case "StateMachine": WriteStateMachine(w); break;
+                case "InteractionAction": w.U8(0); break;
+                case "NPC": w.U8(1).U8(0xff); break;
+                case "MinimapIcon": w.U8(0x02); break;
                 // BaseEvents, Pathfinding, Monster, Functions, DiesAfterTime: no data (DiesAfterTime as PoE1's, whose
                 // reader is a bare ret; a summoned minion has it).
             }

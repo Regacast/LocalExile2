@@ -470,6 +470,8 @@ public class Act1QuestObjectsPoe2Tests
     {
         var box = Poe2QuestObjects.ChestOf(LuteboxType, 210, 200, 0, new HashSet<string>(), new Random(1));
         Assert.False(box.Opened);
+        // Seen but left on the ground: a new instance's box has the lute still.
+        Assert.False(Poe2QuestObjects.ChestOf(LuteboxType, 210, 200, 0, new HashSet<string> { "UnaLuteSeenLute" }, new Random(1)).Opened);
         Assert.True(Poe2QuestObjects.ChestOf(LuteboxType, 210, 200, 0, new HashSet<string> { "UnaLuteQuestHaveLute" }, new Random(1)).Opened);
 
         var session = Session([], [], [box]);

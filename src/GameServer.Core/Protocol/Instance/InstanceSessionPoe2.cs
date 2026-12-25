@@ -968,6 +968,7 @@ public sealed partial class InstanceSessionPoe2
             sent.AddRange(QuestTriggerTick(now));   // wave 102
             sent.AddRange(SummonTick(now));         // a summoned ally out of its portal
             sent.AddRange(EssenceTick(now));        // the Water Goddess' Essence, once she has burned
+            sent.AddRange(NightmareTick(now));      // Freya Hartlin's nightmare in Journey's End
             sent.AddRange(BarkTick(now));   // the server's NPC barks (S→C 0x1f2)
             sent.AddRange(MerchantSalesTick());   // wave 109: the local buyer's offline sales
             sent.AddRange(MonsterTick(now));
@@ -1024,6 +1025,7 @@ public sealed partial class InstanceSessionPoe2
         }
         if (CampLocked && near.DestinationHash16 == Poe2Areas.ById("G1_town")!.Hash) return null;
         if (HubLocked(near.DestinationHash16)) return null;
+        if (Act4WayClosed(near.DestinationHash16)) { _awayFromExits = false; return null; }
         (LeavingBy, LeavingTo) = (near, near.DestinationHash16);
         return InstanceProtocolPoe2.ChangeArea(near.DestinationHash16);
     }

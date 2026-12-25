@@ -46,7 +46,7 @@ class Wire:
         self.process.wait(30)
 
 
-def play(root, packs, seeds, strength, show, settings=()):
+def play(root, packs, seeds, strength, show, settings=(), fair=True):
     """One checkout's results, a line of JSON for each fight."""
     sys.path.insert(0, str(root / "agent"))
     from poe2agent.offline import OfflineWorld
@@ -71,7 +71,7 @@ def play(root, packs, seeds, strength, show, settings=()):
 
     for pack in packs:
         for seed in range(1, seeds + 1):
-            wire.ask("start", pack=pack, seed=seed, strength=strength)
+            wire.ask("start", pack=pack, seed=seed, strength=strength, fair=fair)
             now, lowest = 0.0, 1.0
 
             def log(what, **more):
@@ -97,7 +97,9 @@ def play(root, packs, seeds, strength, show, settings=()):
                 if agent.map.unexplored((player["x"], player["y"])) is None:
                     agent.map.visited.clear()
                 if round(now * 10) % 10 == 0:
-                    left = len(wire.ask("state", radius=1000)["monsters"])
+                    left = wire.ask("left")
+                    if left is None:        # a checkout from before fair play
+                        left = len(wire.ask("state", radius=1000)["monsters"])
             print(json.dumps({"pack": pack, "seed": seed, "seconds": round(now), "deaths": agent.memory["deaths"], "left": left, "lowest": round(lowest, 2)}), flush=True)
     wire.close()
 
@@ -109,14 +111,15 @@ def main():
     parser.add_argument("--strength", type=float, default=1.5, help="the monsters' life and damage, times this")
     parser.add_argument("--packs", default=",".join(PACKS))
     parser.add_argument("--log", action="store_true")
+    parser.add_argument("--unfair", action="store_true", help="tell her all the server knows, not only what is on the screen")
     parser.add_argument("--set", action="append", default=[], help="another value for a setting of [fight.caster], as cast_every=1.5")
     parser.add_argument("--play", type=pathlib.Path, help=argparse.SUPPRESS)
     given = parser.parse_args()
     packs = given.packs.split(",")
     if given.play:
-        return play(given.play, packs, given.seeds, given.strength, given.log, given.set)
+        return play(given.play, packs, given.seeds, given.strength, given.log, given.set, not given.unfair)
     began, roots = time.monotonic(), [pathlib.Path(__file__).resolve().parents[2], *(o.resolve() for o in given.others)]
-    runs = {(root, pack): subprocess.Popen([sys.executable, __file__, "--play", root, "--packs", pack, "--seeds", str(given.seeds), "--strength", str(given.strength)] + ["--log"] * given.log + [f"--set={s}" for s in given.set],
+    runs = {(root, pack): subprocess.Popen([sys.executable, __file__, "--play", root, "--packs", pack, "--seeds", str(given.seeds), "--strength", str(given.strength)] + ["--log"] * given.log + ["--unfair"] * given.unfair + [f"--set={s}" for s in given.set],
                                            stdout=subprocess.PIPE, text=True) for root in roots for pack in packs}
     for (root, pack), run in runs.items():
         rows = [json.loads(line) for line in run.communicate()[0].splitlines()]

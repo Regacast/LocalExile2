@@ -184,6 +184,8 @@ area = "G1_town"                  # where the new character starts; G1_1 is the 
 
 [offline.server]                  # the server's own settings for these runs; empty: not set
 Game_POE2_BUILD = "1.0"
+Game_POE2_AGENT_FAIR = "1"        # fair play: the agent is told only what a player would know; "0": all the server knows
+Game_POE2_AGENT_VIEW = "70"       # how many cells far she sees then, about half a screen
 Game_POE2_BUNDLES = ""            # the game's Bundles2 folder, when Steam is not in its usual place
 Game_POE2_LEVEL_CHECK = "0"
 Game_POE2_LATER_ACTS = "auto"     # the acts past the first; "auto": when their data is there (README, "The later acts")

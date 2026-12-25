@@ -72,13 +72,13 @@ class Agent:
         self.trail = []         # where it has walked in this area, for the way back
         self.quests = config.get("quests", {}).get("enabled", False) and hasattr(body, "use")
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
-        self.quest_since, self.idle_since, self.way = 0.0, None, None
+        self.quest_since, self.idle_since, self.way, self.last_at = 0.0, None, None, None
         self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
 
     def start_over(self):
         """The world it comes back to is another one: the server went on from its save, or it has lost its way."""
         self.area, self.goal, self.way, self.level, self.alive = None, None, None, None, True
-        self.maps, self.ready_at, self.waiting = {}, {}, {}
+        self.maps, self.ready_at, self.waiting, self.last_at = {}, {}, {}, None
 
     # ---- one step -------------------------------------------------------------------------------------------------
 
@@ -103,6 +103,9 @@ class Agent:
         if state.get("quest_flags") != self.flags:      # a quest may have opened a way: what it knew of the walls may be old
             self.flags = state.get("quest_flags")
             self.map.look_again()
+        if self.last_at and distance(at, self.last_at) > 30:
+            self.path = []          # stairs, a lift or a portal: the way it was on is somewhere else
+        self.last_at = at
         if self.map.wants(at):
             self.map.add(self.feed.map())
             self.path_at = float("-inf")
@@ -266,8 +269,19 @@ class Agent:
             return self.journey(self.goal[5:], state, at, now)
         self.leave_by(self.goal[5:], state, at, now)
 
+    def by_way(self, place, state, at, now):
+        """Takes the stairs or the lift first when a place is on another floor. True while it does."""
+        way = next((l for l in state["landmarks"] if l["id"] == place.get("via")), None)
+        if way is None:
+            return False
+        if way["name"] == "Lift" or not self.step_off(at, [way], now):      # stairs work again once it has been away from them
+            self.click(way, at, now)
+        return True
+
     def leave_by(self, where, state, at, now):
         exits = [e for e in state["exits"] if e["destination"] == where]
+        if exits and self.by_way(exits[0], state, at, now):
+            return
         if self.step_off(at, exits, now):
             return
         if not exits:
@@ -300,23 +314,40 @@ class Agent:
         """Does the quest's step in this area: goes to its place and fights, clicks or talks there."""
         if now - self.quest_since > self.config["quests"]["patience"]:
             return self.put_off(step, "it takes too long", now, 300)
-        ready = quests.places(step, state)
+        ready = quests.places(step, state) or [l for l in state["landmarks"] if l["kind"] == "item"]     # what a boss dropped and it left there
         if not ready:
+            there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
+            if state.get("fair") and not there and self.look_round(at, now):
+                return
             # Una is on her way, or a boss's item is still to be picked up.
             self.idle_since = self.idle_since or now
             if now - self.idle_since > 20:
-                there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
                 return self.put_off(step, "its place is there but not ready" if there else "its place is not in this area", now, 120)
             return self.body.move(())
         self.idle_since, place = None, ready[0]
-        if step.kind in ("boss", "gate"):
-            return self.go(at, (place["x"], place["y"]), now, near=10 if step.kind == "gate" else 4)
+        if self.by_way(place, state, at, now):
+            return
+        if step.kind in ("boss", "gate", "spot") and place["kind"] != "item":
+            return self.go(at, (place["x"], place["y"]), now, near=4 if step.kind == "boss" else 10)
         self.click(place, at, now)
+
+    def look_round(self, at, now):
+        """Fair play: the place is not known yet, so it looks for it. False once all is seen."""
+        if self.map.unexplored(at) is None:
+            return False
+        goal, passed = self.goal, now - self.ready_at.get("looked", now)
+        self.explore(at, now)
+        self.goal, self.idle_since, self.ready_at["looked"] = goal, None, now
+        self.quest_since += min(passed, 1)      # patience is for the quest itself
+        return True
 
     def click(self, place, at, now):
         """Walks up to a place and clicks it. True once it has clicked."""
         far = distance(at, (place["x"], place["y"]))
-        beside = self.ready_at.setdefault(("beside", self.area, place["id"]), now) if far <= 25 else now
+        key = "beside", self.entered, place["id"]
+        beside = self.ready_at.setdefault(key, now) if far <= 25 else now
+        if far > 25:
+            self.ready_at.pop(key, None)        # it counts anew the next time it comes here
         if far > 7 and now - beside < 6:     # some stand in a wall: the last cells are the click's own
             self.go(at, (place["x"], place["y"]), now, near=5)
             return False
@@ -335,6 +366,14 @@ class Agent:
             self.goal = None
             return self.body.move(())
         how, where = self.way
+        if how == "look":
+            if any(e["destination"] == where for e in state["exits"]):
+                self.way = None
+            elif not self.look_round(at, now):
+                self.log("way_shut", area=self.area, by=how, to=where, why="all is seen and there is no way out to it")
+                self.shut.add(self.way)
+                self.way = None
+            return
         if how == "exit":
             place = next((e for e in state["exits"] if e["destination"] == where), None)
             return self.leave_by(where, state, at, now) if place is None or not self.lost(place, at, now) else None
@@ -347,7 +386,7 @@ class Agent:
             return
         if place is None:
             self.body.move(())
-        elif not self.click(place, at, now):
+        elif self.by_way(place, state, at, now) or not self.click(place, at, now):
             return
         go = (lambda: self.body.travel(where)) if how == "waypoint" else (lambda: self.body.travel(where, how))
         self.once("travel", now, 8.0 if how == "portal" else 1.0, go)
@@ -377,7 +416,7 @@ class Agent:
         """A waypoint it has not been at yet, when it is not too far: the way back to the camp and on again."""
         if not self.quests or state["area"]["town"] or self.area in state["waypoints"] or now - self.entered > 120:
             return False
-        waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint"), None)
+        waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint" and not l.get("via")), None)
         if waypoint is None or waypoint["distance"] > self.config["quests"]["waypoint_within"]:
             return False
         self.go(at, (waypoint["x"], waypoint["y"]), now, near=8)
@@ -424,7 +463,7 @@ class Agent:
         full = state["bag_free"] < rules["return_full"] and sale > 0
         if not full and (state["player"]["gold"] + sale < rules["return_with"] or self.shops.get(rules["vendors"][0], 0) >= level):
             return False
-        waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint"), None)
+        waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint" and not l.get("via")), None)
         since = self.ready_at.setdefault(("trip", self.area, level, self.sales), now)
         if waypoint is None or waypoint["distance"] > self.config["quests"]["waypoint_within"] or now - since > 90:
             return False
@@ -754,7 +793,8 @@ class Agent:
             if item["distance"] > (120 if quest else within) or self.skipped_loot.get(item["id"], 0) > now:
                 continue
             if quest:
-                pass
+                if not item.get("fits", True) and item["distance"] <= 5 and hasattr(self.body, "drop"):
+                    self.once("room", now, 1.0, lambda: self.make_room(state))
             elif item["name"] in rules["skip"]:
                 continue
             elif rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):

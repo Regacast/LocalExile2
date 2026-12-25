@@ -220,6 +220,8 @@ the generated level (1.0, seeds 1-12) has no `mapboss` point and no boss icon. I
 
 ## The Crowbell (G1_11, level 10)
 
+A client's session does not place him: his type has a SectorEvents component this server cannot write. The headless server does (`MonsterObjectPoe2.WithoutClient`), as no client reads the object.
+
 | Skill | Data | Delivery | Server | Status |
 |---|---|---|---|---|
 | Melee swipes, slashes, combos (and the bell's) | `melee` | action | melee | built |

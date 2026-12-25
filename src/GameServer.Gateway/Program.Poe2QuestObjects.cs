@@ -50,6 +50,7 @@ partial class Program
         var added = new List<Poe2Areas.PlacedObject>(layout.QuestTiles);
         if (Poe2AreaId(hash) == "G1_1" && RiverbankGuide(layout, objects, flags) is { } guide) added.Add(guide);
         added.AddRange(Poe2QuestObjects.SummonedAllies(objects));
+        if (Poe2LaterActsOn) added.AddRange(Poe2Act4Quests.PlacedNpcs(objects));
         if (added.Count > 0)
             Console.WriteLine($"[gateway] {remote} {Poe2AreaId(hash)}: quest objects " + string.Join(", ", added.Select(o => $"{o.Type.Split('/')[^1]} ({o.X}, {o.Y})")));
         return added.Count == 0 ? objects : [.. objects, .. added];
@@ -121,7 +122,8 @@ partial class Program
     {
         var triggers = new List<Poe2QuestObjects.Trigger>();
         string id = Poe2AreaId(hash);
-        if (Poe2QuestObjectsOn) triggers.AddRange(Poe2QuestObjects.GateTriggers(objects));
+        if (Poe2QuestObjectsOn) triggers.AddRange([.. Poe2QuestObjects.GateTriggers(objects), .. Poe2Act3Quests.Triggers(objects)]);
+        if (Poe2LaterActsOn) triggers.AddRange(Poe2Act4Quests.EntranceTriggers(objects));
         if (Poe2QuestKillsOn && !Poe2Bosses.Enabled && id.StartsWith("G1_", StringComparison.Ordinal))
         {
             // Only the bosses with kill flags: Count Geonor has none, his room's trigger is the Putrid Wolf's.

@@ -34,7 +34,7 @@ public sealed class RealWorldPoe2TestsLateBosses(ITestOutputHelper output, Local
     /// one, with the boss room's minimap icon.</summary>
     [LocalWorldTheory]
     [InlineData("G4_7", M + "Bird2/MutantBird2NOUltimatum", "mapboss", true, Made.Yes)]
-    [InlineData("G4_4_2", M + "YamaBoss/YamaBoss", "mapboss", true, Made.UnwrittenComponent)]
+    [InlineData("G4_4_2", M + "YamaBoss/YamaBoss", "mapboss", true, Made.Yes)]
     [InlineData("G6_2", M + "Asala/AsalaDreamBoss", "mapboss", true, Made.Yes)]
     [InlineData("G3_10", M + "Ultimatum/ChimeraUltimatumBoss__", "mapboss4", false, Made.Yes)]
     [InlineData("MapUberBoss_Monolith", M + "AtlasBosses/DemonClawBoss/DemonClawBoss", "mapboss", true, Made.NoVariety)]

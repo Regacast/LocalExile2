@@ -15,14 +15,14 @@ public sealed record AgentPlayer(string Name, int Level, uint Experience, uint G
     AgentPool Spirit, double Busy, bool Resists);
 public sealed record AgentArea(string? Id, int Act, int Level, bool Town);
 /// <param name="OnYou">It goes for the player, not for a minion.</param>
-/// <param name="Reach">The cells it strikes from.</param>
-/// <param name="Speed">Cells a second.</param>
+/// <param name="Reach">The cells it strikes from. In fair play a guess until one of its kind was seen to strike.</param>
+/// <param name="Speed">Cells a second. In fair play a guess until one of its kind was seen to come.</param>
 public sealed record AgentMonster(uint Id, string Name, string Type, string Rarity, int Level, double Life, double MaximumLife,
     double X, double Y, double Distance, bool Aggro, bool OnYou, double Reach, double Speed, bool Cursed);
 /// <param name="Fits">Whether the bag has room for it.</param>
 public sealed record AgentItem(uint Id, string? Name, string? Class, string Rarity, int Stack, int X, int Y, double Distance,
     AgentGear? Gear, bool Quest = false, bool Fits = true);
-public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance);
+public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance, uint? Via = null);
 public sealed record AgentObject(uint Id, string Type, int X, int Y, double Distance);
 public sealed record AgentQuest(string Id, string Name, string Objective);
 public sealed partial record AgentSnapshot(double Time, bool Leaving, AgentArea Area, AgentPlayer Player, IReadOnlyList<AgentMonster> Monsters,
@@ -35,6 +35,8 @@ public sealed partial record AgentSnapshot(double Time, bool Leaving, AgentArea 
     public IReadOnlyList<AgentTravel> Travel { get; init; } = [];
     public IReadOnlyCollection<string> Closed { get; init; } = [];
     public AgentRun? Run { get; init; }
+    /// <summary>Only what a player would know is told (<see cref="AgentSight"/>).</summary>
+    public bool Fair { get; init; }
 }
 
 /// <param name="Left">The grid cell of the first character of the first row (with <paramref name="Top"/>); a row is one y.</param>
@@ -97,10 +99,10 @@ public sealed partial class InstanceSessionPoe2
                 new(_playerLife, _maximumLife), new(_playerMana, _maximumMana), new(_playerEnergyShield, _maximumEnergyShield), flasks, skills,
                 new(Math.Max(0, SpiritMaximumUnlocked() - SpiritReserved), SpiritMaximumUnlocked()), Math.Round(Math.Max(0, _attackFreeAt - now), 2), CombatRules);
 
-            return new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
+            AgentSnapshot all = new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
                 // Where the exit is taken: a gate set into a cliff is taken from the walkable cell nearest to it.
                 [.. _exits.Select((e, i) => (Exit: e, Index: i, At: (_exitTriggers ??= [.. _exits.Select(ExitTrigger)])[i])).Where(e => e.Exit.InAreaTarget is null)
-                    .Select(e => new AgentExit(ExitId(e.Index), Poe2Areas.ByHash(e.Exit.DestinationHash16)?.Id, e.At.X, e.At.Y, From(e.At.X, e.At.Y)))
+                    .Select(e => new AgentExit(ExitId(e.Index), Poe2Areas.ByHash(e.Exit.DestinationHash16)?.Id, e.At.X, e.At.Y, From(e.At.X, e.At.Y), AgentVia(now, e.At.X, e.At.Y)))
                     .OrderBy(e => e.Distance)],
                 [.. _objects.Select((o, i) => new AgentObject(ServerObjectId(i), o.TypePath, o.GridX, o.GridY, From(o.GridX, o.GridY)))
                     .Where(o => o.Distance <= radius).OrderBy(o => o.Distance)],
@@ -113,6 +115,7 @@ public sealed partial class InstanceSessionPoe2
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
                 AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), [.. _waypoints.Order(StringComparer.Ordinal)], _talkingTo != 0, AgentShopView(), AgentBagFree)
                 { Travel = AgentTravels(now), Closed = AgentClosed, Run = AgentRunOf?.Invoke(), Supports = AgentCutsView().Loose, Orbs = AgentOrbsView(), Dangers = AgentDangers(now) };
+            return AgentSight is { } sight ? Fair(all, sight) : all;
         }
     }
 
@@ -122,6 +125,7 @@ public sealed partial class InstanceSessionPoe2
         lock (_lock)
         {
             if (!InWorld || _playerWalkable is not { } walkable) return null;
+            radius = Math.Min(radius, AgentSight?.View ?? radius);
             var (x, y) = Walk.Cell(now);
             int size = 2 * radius + 1;
             return new(x - radius, y - radius, x, y, [.. Enumerable.Range(y - radius, size).Select(row =>

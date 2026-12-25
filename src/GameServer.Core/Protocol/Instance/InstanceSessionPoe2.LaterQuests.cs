@@ -14,15 +14,18 @@ public sealed partial class InstanceSessionPoe2
     private bool LaterActsQuests => LaterActsTravel;
 
     private IEnumerable<string> LaterBossSeenFlags(int monster) =>
-        LaterActsQuests ? Poe2LaterQuests.SeenFlags(_monsters[monster].VarietyId) : [];
+        LaterActsQuests ? [.. Poe2LaterQuests.SeenFlags(_monsters[monster].VarietyId), .. Poe2Act4Quests.SeenFlags(_monsters[monster].VarietyId)] : [];
 
     private IEnumerable<string> LaterBossKillFlags(int monster) =>
-        LaterActsQuests ? Poe2LaterQuests.KillFlags(_monsters[monster].VarietyId) : [];
+        LaterActsQuests ? [.. Poe2LaterQuests.KillFlags(_monsters[monster].VarietyId), .. Poe2Act4Quests.KillFlags(_monsters[monster].VarietyId, _questFlags)] : [];
+
+    private static string? LaterBossItemId(string varietyId) =>
+        Poe2LaterQuests.BossQuestItems.GetValueOrDefault(varietyId) ?? Poe2Act4Quests.BossQuestItems.GetValueOrDefault(varietyId);
 
     // An Act 2/3 boss's quest item, once (as Act 1's, Poe2Drops.BossQuestItem).
     private Item? LaterBossQuestItem(string varietyId) =>
-        LaterActsQuests && Poe2LaterQuests.BossQuestItems.TryGetValue(varietyId, out var id) && _itemTypes.TryGetValue(id, out var type)
-            && !HadQuestItem(id) && !Poe2LaterQuests.HandedOver.Any(h => h.Value == id && _questFlags.Contains(h.Key)) ? Poe2Items.Create(type) : null;
+        LaterActsQuests && LaterBossItemId(varietyId) is { } id && _itemTypes.TryGetValue(id, out var type)
+            && !HadQuestItem(id) && !Poe2LaterQuests.HandedOver.Concat(Poe2Act4Quests.HandedOver).Any(h => h.Value == id && _questFlags.Contains(h.Key)) ? Poe2Items.Create(type) : null;
 
     // The flags being set with the ones they imply (Zarka's ZarkaA2RubyReceived uses the Flame Ruby ...).
     private IEnumerable<string> WithLaterImplied(IEnumerable<string> flags) =>
@@ -35,7 +38,7 @@ public sealed partial class InstanceSessionPoe2
         if (!LaterActsQuests) return sent;
         foreach (string flag in added)
         {
-            if (!Poe2LaterQuests.HandedOver.TryGetValue(flag, out var itemId) || !_itemTypes.TryGetValue(itemId, out var type)) continue;
+            if ((Poe2LaterQuests.HandedOver.GetValueOrDefault(flag) ?? Poe2Act4Quests.HandedOver.GetValueOrDefault(flag)) is not { } itemId || !_itemTypes.TryGetValue(itemId, out var type)) continue;
             foreach (var entry in _mainInventory.Items.Where(e => e.Item.TypeHash == type.Hash).ToList())
                 if (_mainInventory.Remove(entry.Id) is { } removed) sent.Add(removed);
             if (_quests.QuestItemOf(itemId) is { } quest) _questFlags.Remove(quest.Held);
