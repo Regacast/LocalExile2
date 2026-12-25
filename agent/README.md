@@ -2,7 +2,7 @@
 
 Plays LocalExile2 on the same PC. Ordinary code walks, fights, drinks flasks and picks up loot about ten times a second. A small local LLM (through [Ollama](https://ollama.com)) chooses the goals: keep exploring, or walk to one of the exits. It uses no paid service and sends nothing off the PC.
 
-It needs Windows, Python 3.11 or newer (nothing to install with pip), the server with its [state feed](../Agents/docs/poe2-agent-feed.md) on, and Ollama.
+It needs Python 3.11 or newer (nothing to install with pip), the built server with its data, and Ollama. `play` also needs Windows and the game's client.
 
 ## Set up
 
@@ -17,7 +17,17 @@ py -m poe2agent sim
 
 In the game: turn on WASD movement, use windowed fullscreen, and set the graphics low enough to leave about 3 GB of GPU memory for the LLM. Put your attack on Q or change `config.toml`.
 
-## Play
+## Play without the game's client
+
+```powershell
+py -m poe2agent offline --minutes 60
+```
+
+This starts the server itself, puts a new level 1 character in Clearfell Encampment and plays it. Areas, monsters, loot and quests are the server's, made from the private dataset; no client, login or game window is used. A page opens with a live map: the known walls, the character and its path, monsters, loot and exits, with level, kills, deaths and the LLM's reason. It is at `http://127.0.0.1:8791/`, only on this PC. Ctrl+C stops everything. Nothing is saved between runs.
+
+The dataset must be in the repository's `data` folder. `[offline]` in `config.toml` sets the class, the first area and the server's switches.
+
+## Play the game's client
 
 ```powershell
 py -m poe2agent play --minutes 60
@@ -39,8 +49,8 @@ Before every key press the agent checks that the window in front is a game conne
 
 ## Limits
 
-It does not choose passives, gems or gear, talk to NPCs, or know boss attacks. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
+It does not choose passives, gems or gear, talk to NPCs, or know boss attacks. `offline` uses the weapon's basic attack only. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
 
 ## Tests
 
-From this folder: `py -m unittest tests.test_agent tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
+From this folder: `py -m unittest tests.test_agent tests.test_offline tests.test_windows`. They use the stand-in world and an answer written by the server's own code.

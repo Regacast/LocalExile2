@@ -103,6 +103,7 @@ class Planner:
 
     def __init__(self, settings, log, ask=None):
         self.settings, self.log = settings, log
+        self.reason = ""        # the LLM's for its last goal
         self._ask = ask or (Ollama(settings).ask if settings["enabled"] else None)
         self._thread, self._result, self._asked_at, self._failures = None, None, float("-inf"), 0
 
@@ -136,10 +137,11 @@ class Planner:
         self._thread = None
         area, choice, reason, error = self._result
         if error is None and area == state["area"]["id"] and choice in choices:
-            self._failures = 0
+            self._failures, self.reason = 0, reason
             self.log("goal", source="llm", choice=choice, reason=reason)
             return choice
         if error is not None:
             self._failures += 1
+        self.reason = ""
         self.log("llm_ignored", why=error or f"{choice!r} is not possible now")
         return by_rules(state, choices, memory)

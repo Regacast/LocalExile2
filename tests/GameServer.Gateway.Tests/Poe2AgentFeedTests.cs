@@ -48,6 +48,23 @@ public class Poe2AgentFeedTests
             using var rebound = new HttpRequestMessage(HttpMethod.Get, "/state") { Headers = { Host = "evil.example" } };
             Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(rebound)).StatusCode);
 
+            // Only the headless player's session takes input, and only as JSON: a web page cannot send that here unasked.
+            Task<HttpResponseMessage> Act(string text, string type = "application/json") => http.PostAsync("/act", new StringContent(text, Encoding.UTF8, type));
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await Act("{}")).StatusCode);
+            var asked = new List<Poe2AgentCommand>();
+            var headless = source with { Act = command => { asked.Add(command); return command.Problem(); } };
+            Poe2AgentFeed.Attach(headless);
+            Assert.Equal(HttpStatusCode.OK, (await Act("""{"move":[1,-1],"attack":true,"aim":[2.5,0],"pick_up":7}""")).StatusCode);
+            var command = Assert.Single(asked);
+            Assert.Equal([1, -1], command.Move!);
+            Assert.Equal([2.5, 0], command.Aim!);
+            Assert.Equal((true, 7u, false), (command.Attack, command.PickUp, command.Respawn));
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await Act("""{"respawn":true}""", "text/plain")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Act("""{"flask":9}""")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Act("{")).StatusCode);
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await http.PostAsync("/state", new StringContent("{}"))).StatusCode);
+            Poe2AgentFeed.Attach(source);
+
             // The next area's session replaces this one before this one ends.
             var next = new Poe2AgentFeed.Source(_ => null, _ => null);
             Poe2AgentFeed.Attach(next);

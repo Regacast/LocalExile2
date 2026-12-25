@@ -22,6 +22,7 @@ class AreaMap:
         self.visited = set()
         self.unreachable = set()
         self.centre = None
+        self.version = 0        # counts the readings, for the map page
 
     def wants(self, at):
         return self.centre is None or distance(self.centre, at) > 50
@@ -43,6 +44,17 @@ class AreaMap:
                            for k in range(1, STEP + 1))
                 ] if here else []
         self.centre = (view["player_x"], view["player_y"])
+        self.version += 1
+
+    def picture(self):
+        """The known nodes as text rows for the map page: '.' open, '#' wall, ' ' not seen."""
+        if not self.nodes:
+            return None
+        left, right = min(x for x, _ in self.nodes), max(x for x, _ in self.nodes)
+        low, high = min(y for _, y in self.nodes), max(y for _, y in self.nodes)
+        signs = {None: " ", True: ".", False: "#"}
+        return {"left": left * STEP, "low": low * STEP, "step": STEP,
+                "rows": ["".join(signs[self.nodes.get((x, y))] for x in range(left, right + 1)) for y in range(low, high + 1)]}
 
     @staticmethod
     def node(at):

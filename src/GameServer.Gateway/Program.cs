@@ -8,6 +8,7 @@ if (!GameServer.Core.Protocol.Poe2Build.AcceptsClient(Environment.GetEnvironment
 }
 
 ServerLog.Install("gateway");
+if (Environment.GetEnvironmentVariable("Game_POE2_HEADLESS") == "1") return await RunPoe2Headless();
 int port = int.TryParse(Environment.GetEnvironmentVariable("Game_GATEWAY_PORT"), out var p) ? p : 6112;
 var keyring = InstanceKeyring.LoadOrCreate(Environment.GetEnvironmentVariable("Game_INSTANCE_SECRET")
     ?? Path.Combine("data", "instance-secret.bin"));

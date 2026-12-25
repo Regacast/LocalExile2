@@ -58,12 +58,26 @@ def run(world, minutes, ask=None, settings=None):
 
 
 class Playing(unittest.TestCase):
-    def test_finds_its_keys_and_clears_areas_whatever_the_screen_angle(self):
-        for seed, turn in ((1, 45), (2, -45), (3, 135), (4, 0), (5, 225)):
-            with self.subTest(seed=seed, turn=turn):
-                agent, _ = run(Sim(seed, turn), 4)
-                self.assertGreaterEqual(agent.level, 4)
-                self.assertIn("G1_4", agent.memory["visits"])
+    # One test an angle, so that they can run side by side: each plays four minutes of game time.
+    def clears_areas(self, seed, turn):
+        agent, _ = run(Sim(seed, turn), 4)
+        self.assertGreaterEqual(agent.level, 4)
+        self.assertIn("G1_4", agent.memory["visits"])
+
+    def test_clears_areas_with_the_screen_at_45_degrees(self):
+        self.clears_areas(1, 45)
+
+    def test_clears_areas_with_the_screen_at_minus_45_degrees(self):
+        self.clears_areas(2, -45)
+
+    def test_clears_areas_with_the_screen_at_135_degrees(self):
+        self.clears_areas(3, 135)
+
+    def test_clears_areas_with_the_screen_straight(self):
+        self.clears_areas(4, 0)
+
+    def test_clears_areas_with_the_screen_at_225_degrees(self):
+        self.clears_areas(5, 225)
 
     def test_drinks_dies_respawns_and_goes_on(self):
         world = Sim(seed=2, damage=30)

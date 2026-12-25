@@ -46,11 +46,13 @@ class Agent:
     def __init__(self, config, feed, body, planner, log):
         self.config, self.feed, self.body, self.planner, self.log = config, feed, body, planner, log
         self.calibration = Calibration()
+        self.calibration.vectors.update(getattr(body, "vectors", {}))     # a body without a screen knows its directions
         self.maps, self.map = {}, None
         self.area, self.goal, self.path, self.path_to, self.path_at = None, None, [], None, float("-inf")
-        self.memory = {"visits": {}, "deaths": 0, "deaths_by_area": {}, "kills_here": 0, "seconds_here": 0.0,
+        self.memory = {"visits": {}, "deaths": 0, "deaths_by_area": {}, "kills": 0, "kills_here": 0, "seconds_here": 0.0,
                        "levels": {}}
         self.level, self.alive, self.entered = None, True, 0.0
+        self.state = None       # the last one read, for the map page
         self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
         self.trying, self.anchor, self.sidestep = None, None, None
         self.exploring, self.exploring_since = None, 0.0
@@ -58,7 +60,7 @@ class Agent:
     # ---- one step -------------------------------------------------------------------------------------------------
 
     def step(self, now):
-        state = self.feed.state()
+        self.state = state = self.feed.state()
         player = state["player"]
         at = player["x"], player["y"]
         self.notice(state, now)
@@ -98,7 +100,9 @@ class Agent:
             self.area, self.entered, self.goal, self.path, self.monsters = area, now, None, [], {}
             self.map = self.maps.setdefault(area, AreaMap())
             # Generated areas can come back with another layout, so the walls are read again.
+            version = self.map.version
             self.map.__init__()
+            self.map.version = version + 1
             self.memory["levels"][area] = state["area"]["level"]
             self.memory["visits"][area] = self.memory["visits"].get(area, 0) + 1
             self.memory["kills_here"], self.anchor, self.sidestep, self.exploring = 0, None, None, None
@@ -113,10 +117,14 @@ class Agent:
             self.goal = None
             self.log("death", area=area, level=player["level"], deaths=self.memory["deaths"],
                      near=[m["name"] for m in state["monsters"][:5]])
+        if player["alive"] and not self.alive:
+            self.monsters = {}      # it came back somewhere else: those monsters are far, not dead
         self.alive = player["alive"]
         here = {m["id"]: m for m in state["monsters"]}
         # Gone while it was near: dead. One that was far off may only have left the feed's radius.
-        self.memory["kills_here"] += sum(1 for i, m in self.monsters.items() if i not in here and m["distance"] < 60)
+        killed = sum(1 for i, m in self.monsters.items() if i not in here and m["distance"] < 60)
+        self.memory["kills_here"] += killed
+        self.memory["kills"] += killed
         self.monsters = here
 
     # ---- the start ------------------------------------------------------------------------------------------------

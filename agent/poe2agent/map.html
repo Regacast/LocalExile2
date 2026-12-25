@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent map</title>
+<style>
+  :root { color-scheme: dark; --ink: #e9e4d8; --dim: #a39c8d; --panel: #1d1b19; --line: #35312c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 300px; background: #121110; color: var(--ink);
+         font: 15px/1.45 system-ui, sans-serif; }
+  #stage { position: relative; min-width: 0; min-height: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); padding: 18px; overflow: auto; }
+  h1 { font-size: 20px; margin: 0; overflow-wrap: anywhere; }
+  .dim, dt { color: var(--dim); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 14px 0; }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border-radius: 4px; background: #000; overflow: hidden; margin: 6px 0; }
+  .bar i { display: block; height: 100%; }
+  h2 { font-size: 13px; margin: 18px 0 4px; color: var(--dim); font-weight: 600; }
+  p { margin: 0; }
+  ol { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  li { padding: 3px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  button { font: inherit; font-size: 13px; color: var(--ink); background: #2a2724; border: 1px solid #4a443c; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #7cc4ff; }
+  #lost { position: absolute; left: 16px; top: 14px; background: #5a1f1a; padding: 6px 12px; border-radius: 6px; }
+  .key span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .key { font-size: 13px; columns: 2; }
+  @media (max-width: 720px) { body { grid-template: 55vh 1fr / 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+<div id="stage"><canvas id="c"></canvas><div id="lost" hidden>No answer from the agent. This is its last position.</div></div>
+<aside>
+  <h1 id="area">Waiting for the agent</h1>
+  <p class="dim" id="time"></p>
+  <div class="bar" title="Life"><i id="life" style="background:#c8443a"></i></div>
+  <div class="bar" title="Mana"><i id="mana" style="background:#4a7fd0"></i></div>
+  <dl id="facts"></dl>
+  <button id="zoom">Show the whole area</button>
+  <h2>Goal</h2><p id="goal"></p><p class="dim" id="why"></p>
+  <h2>Latest</h2><ol id="events"></ol>
+  <h2>On the map</h2>
+  <div class="key">
+    <div><span style="background:#ffffff"></span>Character</div><div><span style="background:#e0574a"></span>Monster</div>
+    <div><span style="background:#e9c84a"></span>Loot</div><div><span style="background:#58c78a"></span>Exit</div>
+    <div><span style="background:#b0824f"></span>Chest</div><div><span style="background:#7f8a99"></span>Person, object</div>
+  </div>
+</aside>
+<script>
+const $ = id => document.getElementById(id), canvas = $("c"), g = canvas.getContext("2d");
+const RARITY = { Normal: "#e0574a", Magic: "#6f8dff", Rare: "#ffd84a", Unique: "#ff8a3c" };
+let view = null, ground = null, whole = false;
+$("zoom").onclick = () => { whole = !whole; $("zoom").textContent = whole ? "Follow the character" : "Show the whole area"; draw(); };
+addEventListener("resize", draw);
+
+async function refresh() {
+  try {
+    const next = await (await fetch("view")).json();
+    if (next.map) {
+      if (!ground || ground.key !== next.map) {
+        const m = await (await fetch("map")).json();
+        if (m && m.map) ground = { key: m.key, ...m.map, picture: paint(m.map) };
+      }
+      view = next; panel(); draw();
+    }
+    $("lost").hidden = true;
+  } catch { $("lost").hidden = view === null; }
+  setTimeout(refresh, 200);
+}
+function paint(m) {
+  const p = document.createElement("canvas"); p.width = m.rows[0].length; p.height = m.rows.length;
+  const c = p.getContext("2d");
+  m.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== " ") {
+    c.fillStyle = row[x] === "." ? "#4b453d" : "#1b1917"; c.fillRect(x, m.rows.length - 1 - y, 1, 1); } });
+  return p;
+}
+function draw() {
+  const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * ratio; canvas.height = h * ratio; g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (!view || !ground) return;
+  const wide = ground.rows[0].length * ground.step, high = ground.rows.length * ground.step, p = view.player;
+  const scale = whole ? Math.min(w / wide, h / high) * 0.96 : Math.max(2.2, Math.min(w, h) / 230);
+  const middle = whole ? [ground.left + wide / 2, ground.low + high / 2] : [p.x, p.y];
+  const X = x => w / 2 + (x - middle[0]) * scale, Y = y => h / 2 - (y - middle[1]) * scale;
+  g.imageSmoothingEnabled = false;
+  const half = ground.step / 2;
+  g.drawImage(ground.picture, X(ground.left - half), Y(ground.low + high - half), wide * scale, high * scale);
+  const line = (cells, colour, dash) => { if (cells.length < 2) return; g.beginPath(); cells.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)));
+    g.strokeStyle = colour; g.lineWidth = 2; g.setLineDash(dash); g.stroke(); g.setLineDash([]); };
+  const dot = (x, y, size, colour) => { g.beginPath(); g.arc(X(x), Y(y), size, 0, 7); g.fillStyle = colour; g.fill(); };
+  const label = (text, x, y, colour) => { g.font = "13px system-ui, sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "#121110";
+    g.strokeText(text, X(x), Y(y) - 11); g.fillStyle = colour; g.fillText(text, X(x), Y(y) - 11); };
+  line(view.trail, "#8d816e", []);
+  line([[p.x, p.y], ...view.path], "#7cc4ff", [6, 5]);
+  view.objects.forEach(([x, y]) => dot(x, y, 3, "#7f8a99"));
+  view.chests.forEach(([x, y]) => dot(x, y, 3, "#b0824f"));
+  view.exits.forEach(([x, y, to]) => { dot(x, y, 7, "#58c78a"); label(to, x, y, "#8fe0b4"); });
+  view.items.forEach(([x, y, , name]) => { g.save(); g.translate(X(x), Y(y)); g.rotate(Math.PI / 4); g.fillStyle = "#e9c84a"; g.fillRect(-4, -4, 8, 8); g.restore();
+    if (!whole && name) label(name, x, y, "#e9c84a"); });
+  view.monsters.forEach(([x, y, rarity, name, life]) => { dot(x, y, rarity === "Normal" ? 5 : 7, RARITY[rarity] || RARITY.Normal);
+    if (life < 1) { g.fillStyle = "#000"; g.fillRect(X(x) - 11, Y(y) + 8, 22, 4); g.fillStyle = "#e0574a"; g.fillRect(X(x) - 11, Y(y) + 8, 22 * life, 4); }
+    if (!whole && rarity !== "Normal") label(name, x, y, RARITY[rarity] || "#fff"); });
+  dot(p.x, p.y, 8, "#121110"); dot(p.x, p.y, 6, p.alive ? "#ffffff" : "#777777");
+}
+function panel() {
+  const p = view.player, s = view.seconds, pad = n => String(n).padStart(2, "0");
+  $("area").textContent = view.name + (p.alive ? "" : ", dead");
+  $("time").textContent = `Area level ${view.area.level}. Playing for ${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  for (const pool of ["life", "mana"]) $(pool).style.width = 100 * p[pool].current / Math.max(1, p[pool].maximum) + "%";
+  const facts = { Level: p.level, Life: `${p.life.current} of ${p.life.maximum}`, Kills: view.kills, Deaths: view.deaths, Gold: p.gold, "Areas seen": view.areas };
+  $("facts").replaceChildren(...Object.entries(facts).flatMap(([k, v]) => [make("dt", k), make("dd", v)]));
+  $("goal").textContent = view.goal;
+  $("why").textContent = view.why || "";
+  $("events").replaceChildren(...view.events.map(e => make("li", e)));
+}
+function make(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+refresh();
+</script>
+</html>

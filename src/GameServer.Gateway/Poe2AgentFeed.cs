@@ -5,15 +5,16 @@ using System.Text;
 using System.Text.Json;
 using GameServer.Core.Protocol.Instance;
 
-// A read-only HTTP feed of the local session for an agent on this PC, off unless Game_POE2_AGENT_FEED_PORT is set:
+// An HTTP feed of the local session for an agent on this PC, off unless Game_POE2_AGENT_FEED_PORT is set:
 //   GET /health             the server's name and whether a player is in the world
 //   GET /state?radius=100   the player, monsters, ground items, exits, objects, chests and quests
 //   GET /map?radius=40      the walkable cells round the player
-// It listens on 127.0.0.1 only and takes no input: nothing here can act in the game. A plain TcpListener, as the
-// Gateway's own: HttpListener can need a URL reservation on Windows.
+//   POST /act               the headless player's input (Game_POE2_HEADLESS=1, Program.Poe2Headless.cs); no other session has it
+// It listens on 127.0.0.1 only, and a session with a client is read-only here. A plain TcpListener, as the Gateway's
+// own: HttpListener can need a URL reservation on Windows.
 internal sealed class Poe2AgentFeed : IAsyncDisposable
 {
-    internal sealed record Source(Func<double, AgentSnapshot?> State, Func<int, AgentMap?> Map);
+    internal sealed record Source(Func<double, AgentSnapshot?> State, Func<int, AgentMap?> Map, Func<Poe2AgentCommand, string?>? Act = null);
 
     const int RequestCap = 8 * 1024;
     public const int DefaultRadius = 100, MaximumRadius = 1000, DefaultMapRadius = 40, MaximumMapRadius = 150;
@@ -43,7 +44,7 @@ internal sealed class Poe2AgentFeed : IAsyncDisposable
         try
         {
             var feed = new Poe2AgentFeed(port, stop);
-            Console.WriteLine($"[gateway] agent feed: http://127.0.0.1:{feed.Port}/state (read-only)");
+            Console.WriteLine($"[gateway] agent feed: http://127.0.0.1:{feed.Port}/state");
             return feed;
         }
         catch (SocketException e)
@@ -88,8 +89,8 @@ internal sealed class Poe2AgentFeed : IAsyncDisposable
                 using var time = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 time.CancelAfter(RequestTimeout);
                 var stream = client.GetStream();
-                var (status, body) = await ReadHead(stream, time.Token) is { } head ? Answer(head) : (400, Error("bad request"));
-                string reason = status switch { 200 => "OK", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 503 => "Service Unavailable", _ => "Internal Server Error" };
+                var (status, body) = await ReadRequest(stream, time.Token) is var (head, content) ? Answer(head, content) : (400, Error("bad request"));
+                string reason = status switch { 200 => "OK", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 415 => "Unsupported Media Type", 503 => "Service Unavailable", _ => "Internal Server Error" };
                 var headers = $"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
                 await stream.WriteAsync((byte[])[.. Encoding.ASCII.GetBytes(headers), .. body], time.Token);
             }
@@ -98,7 +99,7 @@ internal sealed class Poe2AgentFeed : IAsyncDisposable
         finally { _slots.Release(); }
     }
 
-    static async Task<string?> ReadHead(NetworkStream stream, CancellationToken stop)
+    static async Task<(string Head, byte[] Content)?> ReadRequest(NetworkStream stream, CancellationToken stop)
     {
         var buffer = new byte[RequestCap];
         int length = 0;
@@ -108,20 +109,34 @@ internal sealed class Poe2AgentFeed : IAsyncDisposable
             if (n == 0) return null;
             length += n;
             int end = buffer.AsSpan(0, length).IndexOf("\r\n\r\n"u8);
-            if (end >= 0) return Encoding.ASCII.GetString(buffer, 0, end);
+            if (end < 0) continue;
+            string head = Encoding.ASCII.GetString(buffer, 0, end);
+            int start = end + 4;
+            if (Header(head, "Content-Length") is not { } size) return (head, []);
+            if (!int.TryParse(size, NumberStyles.None, CultureInfo.InvariantCulture, out int content) || content > buffer.Length - start) return null;
+            while (length < start + content)
+            {
+                n = await stream.ReadAsync(buffer.AsMemory(length), stop);
+                if (n == 0) return null;
+                length += n;
+            }
+            return (head, buffer[start..(start + content)]);
         }
         return null;
     }
 
+    static string? Header(string head, string name) =>
+        head.Split("\r\n").Skip(1).FirstOrDefault(l => l.StartsWith(name + ":", StringComparison.OrdinalIgnoreCase))?[(name.Length + 1)..].Trim();
+
     static byte[] Error(string text) => JsonSerializer.SerializeToUtf8Bytes(new { error = text }, Json);
 
-    internal static (int Status, byte[] Body) Answer(string head)
+    internal static (int Status, byte[] Body) Answer(string head, byte[]? content = null)
     {
-        var lines = head.Split("\r\n");
-        if (lines[0].Split(' ') is not [var method, var target, _]) return (400, Error("bad request"));
+        if (head.Split("\r\n")[0].Split(' ') is not [var method, var target, _]) return (400, Error("bad request"));
         // A web page can reach a loopback port under its own host name (DNS rebinding): only a local name is served.
-        string? host = lines.Skip(1).FirstOrDefault(l => l.StartsWith("Host:", StringComparison.OrdinalIgnoreCase))?[5..].Trim();
-        if (host?.Split(':')[0].ToLowerInvariant() is not ("127.0.0.1" or "localhost")) return (403, Error("local requests only"));
+        if (Header(head, "Host")?.Split(':')[0].ToLowerInvariant() is not ("127.0.0.1" or "localhost")) return (403, Error("local requests only"));
+        var source = Volatile.Read(ref _current);
+        if (method == "POST" && target == "/act" && source?.Act is { } act) return Do(act, head, content ?? []);
         if (method != "GET") return (405, Error("read-only: GET"));
 
         var parts = target.Split('?', 2);
@@ -133,7 +148,6 @@ internal sealed class Poe2AgentFeed : IAsyncDisposable
                 asked = r;
             }
 
-        var source = Volatile.Read(ref _current);
         try
         {
             object? answer;
@@ -159,6 +173,19 @@ internal sealed class Poe2AgentFeed : IAsyncDisposable
             Console.WriteLine($"[gateway] agent feed {parts[0]}: {e.GetType().Name}: {e.Message}");
             return (500, Error(e.GetType().Name));
         }
+    }
+
+    static (int Status, byte[] Body) Do(Func<Poe2AgentCommand, string?> act, string head, byte[] content)
+    {
+        // A web page cannot send this type to another origin without asking first, and OPTIONS is refused.
+        if (Header(head, "Content-Type")?.Split(';')[0].Trim().ToLowerInvariant() != "application/json") return (415, Error("application/json only"));
+        try
+        {
+            var command = JsonSerializer.Deserialize<Poe2AgentCommand>(content, Json);
+            string? problem = command is null ? "no command" : act(command);
+            return problem is null ? (200, "{}"u8.ToArray()) : (400, Error(problem));
+        }
+        catch (JsonException e) { return (400, Error(e.Message)); }
     }
 
     public async ValueTask DisposeAsync()

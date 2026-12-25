@@ -36,3 +36,18 @@ skip = ["Scroll of Wisdom"]
 [screen]                          # rough pixels per map cell at 1920x1080, only used to aim and to click loot
 pixels_across = 14
 pixels_up = 9
+
+[view]                            # the live map page of "offline" and "sim"
+enabled = true
+port = 8791
+
+[offline]                         # "offline": the server plays without the game's window
+class = "Warrior"
+area = "G1_town"                  # where the new character starts; G1_1 is the Riverbank
+
+[offline.server]                  # the server's own settings for these runs; empty: not set
+Game_POE2_BUILD = "1.0"
+Game_POE2_BUNDLES = ""            # the game's Bundles2 folder, when Steam is not in its usual place
+Game_POE2_LEVEL_CHECK = "0"
+Game_POE2_BOSSES = "1"
+Game_POE2_CHESTS = "1"
