@@ -520,7 +520,7 @@ class Playing(unittest.TestCase):
         world.step = step
         self.play(world, 12)
         late = seen[60:]
-        self.assertGreater(max(far for _, far in late), 15)
+        self.assertGreater(max(far for _, far in late), 5 + CONFIG["fight"]["caster"]["room"])       # the monsters' reach and the room she keeps
         self.assertGreater(sum(on for on, _ in late), len(late) / 3)
 
     def test_nothing_is_changed_in_a_fight(self):
