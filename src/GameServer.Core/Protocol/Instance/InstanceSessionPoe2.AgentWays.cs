@@ -71,7 +71,8 @@ public sealed partial class InstanceSessionPoe2
         }
     }
 
-    /// <summary>The quest items of an earlier visit, on the ground again before the player enters.</summary>
+    /// <summary>The quest items of an earlier visit, on the ground again before the player enters. In a new instance, which has none,
+    /// a boss and a chest can give theirs again, but an obelisk of the Red Vale stays used: its rune, not yet picked up, lies by it.</summary>
     public IReadOnlyList<GroundQuestItem> LeftQuestItems
     {
         init
@@ -79,6 +80,10 @@ public sealed partial class InstanceSessionPoe2
             foreach (var item in value)
                 if (!HadQuestItem(item.TypeId) && _itemTypes.TryGetValue(item.TypeId, out var type))
                     _groundItems[_nextItemId++] = new WorldItemObjectPoe2(item.X, item.Y, Poe2Items.Create(type, 1));
+            var used = _objects.Where(o => string.Equals(o.TypePath, Poe2QuestObjects.Obelisk, StringComparison.OrdinalIgnoreCase) && o.TransitionState == 2);
+            foreach (var (obelisk, rune) in used.Zip(Poe2QuestObjects.Runes))
+                if (!HadQuestItem(rune) && _itemTypes.TryGetValue(rune, out var type))
+                    _groundItems[_nextItemId++] = new WorldItemObjectPoe2(obelisk.GridX, obelisk.GridY, Poe2Items.Create(type, 1));
         }
     }
 

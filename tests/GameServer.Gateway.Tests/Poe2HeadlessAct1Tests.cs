@@ -86,6 +86,25 @@ public class Poe2HeadlessAct1Tests
         Assert.Empty(Visit([new(KeyId, 260, 200)], "GraveyardKey1Held").Session.QuestItemsLeft);
     }
 
+    // A run that goes on from its save, or an area with another layout, has a new instance: the obelisks stay used by their flags.
+    [Theory]
+    [InlineData(new[] { 1 })]
+    [InlineData(new int[0], "TreeOfSoulsRedValeRunesPickedUp2")]
+    [InlineData(new int[0], "TreeOfSoulsRedValeRunesForged")]
+    public void A_rune_not_picked_up_lies_by_its_used_obelisk_in_a_new_instance(int[] lies, params string[] flags)
+    {
+        var types = Poe2QuestObjects.Runes.Select((id, k) => new Poe2Items.ItemType(id, k, "Rune", 0x5001u + (uint)k, 1, 1, 1, 1, ["Base", "Quest"])).ToDictionary(t => t.Id);
+        string[] held = ["TreeOfSoulsRedValeRunesPickedUp1", "TreeOfSoulsRedValeRunesPickedUp2", "TreeOfSoulsRedValeRunesPickedUp3"];
+        var quests = new Poe2Quests([.. held, "TreeOfSoulsRedValeRunesForged", .. Poe2QuestObjects.ObeliskFlags], [], questItems:
+            Poe2QuestObjects.Runes.Select((id, k) => (id, Item: new Poe2Quests.QuestItem(held[k], "TreeOfSoulsRedValeRunesForged"))).ToDictionary(r => r.id, r => r.Item));
+        ServerObjectPoe2 Obelisk(int x) => new(Poe2QuestObjects.Obelisk, x, 200, ["Positioned", "BaseEvents", "Animated", "InteractionAction", "StateMachine", "Transitionable"])
+            { StateDefaults = [("quest_drop", 0), ("activate", 0), ("unclickable", 0)] };
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(200, 200, 100), itemTypes: types, quests: quests, area: Poe2Areas.ById("G1_5"),
+            questFlags: ["TreeOfSoulsRedValeRunesPickedUp1", Poe2QuestObjects.ObeliskFlags[0], Poe2QuestObjects.ObeliskFlags[1], .. flags],
+            serverObjects: [Obelisk(300), Obelisk(400), Obelisk(500)]) { QuestObjectsOn = true, LeftQuestItems = [] };
+        Assert.Equal(lies.Select(k => new GroundQuestItem(Poe2QuestObjects.Runes[k], 300 + 100 * k, 200)), session.QuestItemsLeft);
+    }
+
     [Theory]
     [InlineData("Metadata/Monsters/CrowBell/CrowBellBoss_", "SectorEvents")]
     [InlineData("Metadata/Monsters/MastodonBoss/MastodonBoss", "Brackets")]

@@ -338,7 +338,9 @@ public static class Poe2QuestObjects
     public static readonly IReadOnlyDictionary<string, QuestChest> Chests = new Dictionary<string, QuestChest>(StringComparer.OrdinalIgnoreCase)
     {
         [Lutebox] = new("Metadata/Items/QuestItems/Gallows/Act1/Lute", ["UnaLuteSeenLute"],
-            ["UnaLuteSeenLute", "UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
+            // Not UnaLuteSeenLute: with the lute left on the ground, the box of the next instance has it still (its own open
+            // state is UnaLuteQuestDeliveredLute's).
+            ["UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
         [BlacksmithChest] = new(BenchTools, [], ["CraftingBenchToolsHeld", BenchToolsUsed], false),
         [FallenDekhara] = new(FinalLetter, [], ["SuicideNoteHeld", "SuicideNoteUnavailable", "SuicideNoteDelivered"], true),
     };

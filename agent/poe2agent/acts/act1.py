@@ -32,6 +32,9 @@ STEPS = [
          "open the Cemetery's memorial gate", main=True),
     Step("lachlann", "G1_7", "boss", ("/BitterGuyBoss",), 8, (("BitterGuyDestroyed",),),
          "kill Lachlann in the Cemetery", main=True),
+    # Again, if it was left there: the way on is open without it.
+    Step("ring_left", "G1_7", "boss", ("/BitterGuyBoss",), 8, (("RingOfTheCountHeld",), ("RingOfTheCountUsed",), ("UnaFindTheSeedSeen",)),
+         "get the Count's ring from Lachlann", needs=("BitterGuyDestroyed",)),
     Step("ring", "G1_town", "npc", ("/UnaHoodedOneInjured", "/HoodedMentorInjured"), 1, (("UnaFindTheSeedSeen",),),
          "wake the Hooded One with the Count's ring", needs=("RingOfTheCountHeld",)),
     Step("ring_talk", "G1_town", "npc", ("/UnaHoodedOneInjured", "/HoodedMentorInjured"), 1, (("UnaFindTheSeedSeen",),),
