@@ -78,7 +78,7 @@ class Sim:
             "exits": [{"id": k, "destination": to, "x": x, "y": y, "distance": self._far(x, y)}
                       for k, (to, (x, y)) in enumerate(self.exits)],
             "objects": [], "chests": [], "quests": [], "gear": [], "passives": None, "gems": [], "uncut": [], "minions": [], "raisable": 0, "scrolls": 0,
-                "landmarks": [], "quest_flags": [], "quest_items": [], "waypoints": [], "talking": False}
+                "landmarks": [], "quest_flags": [], "quest_items": [], "waypoints": [], "talking": False, "shop": None}
 
     def map(self, radius=150):
         left, top = int(self.x) - radius, int(self.y) - radius

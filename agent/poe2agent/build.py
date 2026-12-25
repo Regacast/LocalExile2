@@ -12,16 +12,63 @@ def worth(stats, weights):
     return sum(value * weights.get(name, 0) for name, value in stats.items())
 
 
+def loses(place, worn, rules):
+    """What comes off is worth, for an item put in this place. The server's takes_off does not know of what is only planned."""
+    return sum(worth(worn[s]["stats"], rules["weights"]) for s in {place["slot"], *place["takes_off"]} if s in worn)
+
+
 def upgrade(item, worn, rules):
     """The slot an item is better in than what it takes the place of, or None. worn: slot -> gear."""
     if not rules["enabled"] or not item or not item["usable"] or not item["identified"]:
         return None
     own, best = worth(item["stats"], rules["weights"]), None
     for place in item["places"]:
-        gain = own - sum(worth(worn[s]["stats"], rules["weights"]) for s in place["takes_off"] if s in worn)
+        gain = own - loses(place, worn, rules)
         if gain >= rules["at_least"] and (best is None or gain > best[0]):
             best = gain, place["slot"]
     return best and best[1]
+
+
+HANDS = "weapon", "offhand"
+
+
+def wearing(gear, rules):
+    """slot -> gear once what waits in the bag is on: nobody changes in a town."""
+    worn = {g["slot"]: g for g in gear if g["slot"]}
+    for item in gear:
+        slot = None if item["slot"] else upgrade(item, worn, rules)
+        if slot:
+            for off in next(p["takes_off"] for p in item["places"] if p["slot"] == slot):
+                worn.pop(off, None)
+            worn[slot] = item
+    return worn
+
+
+def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
+    """What to buy now, or None, and the gold to save for a better weapon. The best thing for the hands it can pay comes first,
+    then a weapon nobody has seen yet; the rest is bought from what is not being saved, and never takes most of the gold."""
+    worn = wearing(gear, rules)
+    others, offers = [o for o in offers if o["gear"] is None], [o for o in offers if o["gear"]]
+    found = []
+    for offer in offers:
+        slot = upgrade(offer["gear"], worn, rules)
+        if slot:
+            place = next(p for p in offer["gear"]["places"] if p["slot"] == slot)
+            gain = worth(offer["gear"]["stats"], rules["weights"]) - loses(place, worn, rules)
+            found.append((gain, -offer["gold"], offer, slot))
+    found.sort(key=lambda f: f[:2], reverse=True)
+    weapons = [f[2] for f in found if f[3] in HANDS]
+    for offer in weapons:
+        if offer["gold"] <= gold:
+            return offer, 0
+    if weapons:         # none it can pay: the cheapest is saved for, unless that would take for ever
+        price = min(o["gold"] for o in weapons)
+        saving = price if price <= gold * shop["save_up_to"] else 0
+    spare = gold - saving
+    for offer in others:
+        if offer["gold"] <= spare and (offer["name"] in shop["gamble"] and scrolls or offer["name"] == "Scroll of Wisdom" and scrolls < shop["scrolls"]):
+            return offer, saving
+    return next((f[2] for f in found if f[3] not in HANDS and f[2]["gold"] <= min(spare, gold * shop["share"])), None), saving
 
 
 def worth_a_scroll(item, worn, rules):

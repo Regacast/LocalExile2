@@ -95,6 +95,9 @@ public class LootPoe2Tests
         Assert.Contains(Enumerable.Range(0, 300).Select(seed => Poe2Drops.RollGear(Gear, 5, 0, new Random(seed))), d => d?.TypeHash == Hammer.Hash);
         Assert.False(Poe2Items.IsGearBase(Keyblade));
         Assert.False(Poe2Items.IsGearBase(Wisdom));
+        // A wand, a staff and a sceptre have no weapon values, and drop all the same.
+        Assert.All(new[] { "Wand", "Staff", "Sceptre" }, c => Assert.True(Poe2Items.IsGearBase(Club with { ClassName = c, Weapon = null })));
+        Assert.False(Poe2Items.IsGearBase(Club with { Weapon = null }));
         // PoE2's unreleased weapon classes (no unique of them in UniqueStashTypes) and the unsellable bases do not drop.
         Assert.False(Poe2Items.IsGearBase(Club with { Id = Club.Id + "Sword", ClassName = "One Hand Sword" }));
         Assert.False(Poe2Items.IsGearBase(Club with { Unsellable = true }));

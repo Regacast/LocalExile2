@@ -17,6 +17,8 @@ partial class Program
         IReadOnlyCollection<string>? QuestFlags = null, IReadOnlyCollection<string>? Waypoints = null, IReadOnlyCollection<int>? Passives = null,
         IReadOnlyCollection<int>? Gems = null, IReadOnlyList<int>? SkillSlots = null, byte WeaponSet = 0)
     {
+        // As the Gateway keeps it for a client's character: a stock outlives the visit to the camp.
+        public Poe2VendorStocks VendorStocks { get; } = new();
         public int Level => Math.Max(1, Poe2Experience.LevelStarts.Count(start => start <= Experience));
     }
 
@@ -192,7 +194,7 @@ partial class Program
             BossTable = Poe2Bosses.Enabled ? Poe2BossTable.Value : Poe2Bosses.Empty,
             OnBossKilled = boss => Poe2BossDied(remote, key, boss),
             QuestObjectsOn = Poe2QuestObjectsOn, QuestTriggers = Poe2QuestTriggers(remote, area, objects, layout),
-            RewardWindow = Poe2RewardWindowOn,
+            RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks,
         };
         session.Uniques = Poe2Uniques.Current.DropPool(Poe2ItemTypes.Value);
         session.SetUpPassiveRules(Poe2PassiveTreeTable.Value, Poe2PassiveRulesOn, Poe2AscendancyOn, Poe2PassiveDamageOn);

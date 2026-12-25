@@ -104,6 +104,16 @@ base_life_regeneration_rate_per_minute = 0.05
 flask_life = 0.3
 flask_mana = 0.1
 
+[shop]                            # the camp's vendors, whose stock changes with each level ("offline" only)
+enabled = true
+vendors = ["Magic", "Gamble", "Weapons"]    # Una's wands first, then Finn's random ones, then Renly's armour
+from_gold = 30                    # with less it does not go
+return_with = 400                 # with this much, and a level since the last time, it goes back to the camp from a near waypoint
+gamble = ["Random Wand"]          # what it buys unseen: magic or better, one a level
+scrolls = 2                       # Scrolls of Wisdom it keeps, to see what a random one is
+save_up_to = 3                    # a weapon it cannot pay is saved for, up to so many times the gold it has
+share = 0.4                       # the most of its gold one thing that is not for the hands may take
+
 [passives]                        # a levelling guide's points first, then the best value for the points it takes
 enabled = true
 order = [                         # the Witch's, https://allthings.how/path-of-exile-2-witch-minion-leveling-build/

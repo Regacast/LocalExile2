@@ -37,12 +37,12 @@ In `offline` Act 1's quests come first (`[quests]`), as steps in `poe2agent/ques
 
 - **The way on:** the Red Vale's runes, Renly's spikes, the Hooded One, Una, the Grim Tangle's roots, Asinia and Draven for their keys, the memorial gate, Lachlann.
 - **Passive points for good:** the Crowbell in the Hunting Grounds and Una's lute in the Ogham Farmlands, 2 passive and 2 weapon set points each. The books are used at once.
-- **Also done:** the Rust King, who belongs to the Red Vale's quest but gives experience only. Not tried on real maps yet.
+- **Left out:** the Rust King of the Red Vale. This server does not place him, and gives the runes without him.
 - **Other rewards:** the Devourer (gold, a support gem), the King in the Mists (a charm), the Executioner (an uncut gem). Then Count Geonor.
 
 This dataset gives nothing lasting for Beira, Candlemass and the King in the Mists' skull, so she does not go out of her way for them. `side = false` leaves out all that the way on does not need.
 
-Seen on real maps so far: up to the Devourer and Renly's reward. In the Grim Tangle Una's call point was not ready, for a reason not found yet; the steps after it are only tested in the stand-in world or not at all.
+Seen on real maps so far: up to the Grim Tangle's open roots and the way into the Cemetery. The steps after that are only tested in the stand-in world or not at all. The roots need a `quest-objects.json` written since `quest_objects.py` writes `baseEvents`; without it the server leaves out Una's call point.
 
 ### The Witch
 
@@ -52,6 +52,8 @@ She plays a minion build after two levelling guides: [Act 1](https://allthings.h
 - **Gems:** `[gems]` is the order she cuts and raises them in, as uncut gems drop.
 - **Passives:** `[passives]` lists the first points by node id. After those she takes the best value for the points it costs, by `[passives.weights]`.
 - **Gear:** she wears what is worth more by `[gear.weights]`, identifies better-looking finds with Scrolls of Wisdom, and drops the rest.
+
+- **Shopping:** in the camp, once a level, she looks at Una's stock, then Finn's, then Renly's (`[shop]`). The best wand or sceptre she can pay comes first, then a random wand from Finn with a scroll to identify it, then armour. With enough gold and a new level she goes back from a near waypoint. She puts things on outside the camp, sells nothing, and buys nothing when the bag is full.
 
 What differs from the guides: this server's passive tree has no nodes of the Witch's own for minion damage, so her points raise her spells and energy shield. She cuts no support or spirit gems and raises no Spectres.
 
@@ -71,6 +73,7 @@ Before every key press the agent checks that the window in front is a game conne
 
 | Setting | Change it when |
 | --- | --- |
+| `shop.return_with`, `shop.gamble`, `shop.share` | she goes shopping too often, or spends on the wrong things |
 | `quests.side`, `quests.patience` | she spends too long beside the main way, or gives a quest up too early |
 | `llm.device = "cpu"` | the game stutters or runs out of GPU memory |
 | `fight.reach`, `keep_distance` | the character uses a bow (about 35 and 15); a wand has its own in `fight.caster` |
@@ -81,7 +84,7 @@ Before every key press the agent checks that the window in front is a game conne
 
 ## Limits
 
-It talks to NPCs for quests only (`offline`), does not trade or craft, and does not know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
+It talks to NPCs for quests and to buy (`offline`), does not sell or craft, and does not know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
 
 ## Tests
 

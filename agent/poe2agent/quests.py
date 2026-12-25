@@ -24,9 +24,7 @@ FREED = ("TreeOfSoulsMentorReleased",)
 STEPS = [
     Step("runes", "G1_5", "use", ("/QuestChestBase",), 4, (RUNES, ("TreeOfSoulsRedValeRunesForged",), FREED),
          "take the runes from the three obelisks of the Red Vale", main=True),
-    # The server gives the runes without him, but the quest is his too.
-    Step("rust_king", "G1_5", "boss", ("/TheRustKingBoss", "/TheRustKingBossCampaignSTANDALONE"), 5, (("TreeOfSoulsRedValeBossSlain",),),
-         "kill the Rust King in the Red Vale", needs=("TreeOfSoulsRedValeObeliskSeenThree",), bonus="experience only"),
+    # No step for the Rust King: this server does not place him (Agents/docs/poe2-act1-bosses.md), and gives the runes without him.
     Step("spikes", "G1_town", "npc", ("/Renly", "/RenlyIntro"), 4, (("TreeOfSoulsRunesTakenFromRenly",), FREED),
          "have Renly forge the runes into spikes", main=True),
     Step("stakes", "G1_4", "use", ("/TreeOfSoulsNailStake1", "/TreeOfSoulsNailStake2", "/TreeOfSoulsNailStake3"), 4, (FREED,),

@@ -27,6 +27,12 @@ class AreaMap:
     def wants(self, at):
         return self.centre is None or distance(self.centre, at) > 50
 
+    def look_again(self):
+        """The walls may have changed: reads them anew, and tries again where there was no way."""
+        self.centre = None
+        self.unreachable.clear()
+        self.blocked.clear()
+
     def add(self, view):
         rows, left, top = view["rows"], view["left"], view["top"]
         height, width = len(rows), len(rows[0])

@@ -79,7 +79,7 @@ sys.argv = sys.argv[:1] + ([BUNDLES] if BUNDLES else [])
 import dat  # noqa: E402
 import ot_components  # noqa: E402
 import monster_varieties  # noqa: E402
-from server_objects import ot_candidates, ot_of, talk_option  # noqa: E402
+from server_objects import base_events, ot_candidates, ot_of, talk_option  # noqa: E402
 
 # QUEST_OBJECTS_OUT writes elsewhere (to compare a new output with the one in data/poe2 first).
 OUT = os.environ.get("QUEST_OBJECTS_OUT") or os.path.join(REPO, "data", "poe2", "quest-objects.json")
@@ -181,7 +181,9 @@ def main():
         row = npc_rows.get(t)
         rows.append({"id": t, "components": components, "model": m["animated_object"],
                      "sharedStates": m["shared_states"], "questFlagStates": m["quest_flag_states"],
-                     "talk": talk.get(row, []) if "NPC" in components else [], "npcRow": row if "NPC" in components else None})
+                     "talk": talk.get(row, []) if "NPC" in components else [], "npcRow": row if "NPC" in components else None,
+                     # As server_objects.py: without it the server leaves out a type with a Preload (the summon points).
+                     "baseEvents": base_events(m)})
         if m["shared_timers"]:
             # define_shared_timer entries: StateMachine's data carries a u32 + u8 per timer after the states (the client
             # throws unless the counts match the type; reader 0x141e3ee40, InstanceEntities.StateMachineData).

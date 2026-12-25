@@ -53,12 +53,9 @@ class Goals(unittest.TestCase):
         self.assertEqual(self.goals(), ["quest:runes"])
         self.assertEqual(self.goals(level=5), ["quest:runes", "quest:devourer"])
 
-    def test_the_red_vale_is_finished_before_it_leaves(self):
-        flags = [*quests.RUNES, "TreeOfSoulsRedValeObeliskSeenThree"]
-        there = {"area": "G1_5", "exits": ("G1_4",), "flags": flags}
-        self.assertEqual(self.goals(level=5, **there), ["quest:rust_king"])
-        self.assertEqual(self.goals(level=4, **there), ["quest:spikes"])       # too weak for him: on with the quest
-        self.assertEqual(self.goals(level=5, **there | {"flags": [*flags, "TreeOfSoulsRedValeBossSlain"]}), ["quest:spikes", "quest:devourer"])
+    def test_what_can_be_done_here_comes_before_the_way_elsewhere(self):
+        self.assertEqual(self.goals(level=5, area="G1_5", exits=("G1_4",), flags=quests.RUNES), ["quest:spikes", "quest:devourer"])
+        self.assertEqual(self.goals(level=5, area="G1_town", exits=("G1_2",), flags=quests.RUNES), ["quest:spikes"])
 
     def test_too_weak_it_fights_where_the_route_would(self):
         self.assertEqual(self.goals(level=2), ["explore"])
@@ -221,6 +218,33 @@ class Waiting(unittest.TestCase):
         self.assertIn({"name": quests.BY_ID["summon"].words, "why": "its place is there but not ready"}, [v for e, v in log if e == "quest_put_off"])
         self.assertFalse([v for e, v in log if e == "goal_set" and v["goal"] == "exit:G1_7"])      # the roots are closed
         self.assertGreater(max(math.dist(p, places[0]) for p in places), 60)
+
+
+class Opened(unittest.TestCase):
+    def test_a_way_that_a_quest_opens_is_seen_without_going_away_first(self):
+        world, settings = World(), config()
+        world.AREAS = World.AREAS | {"G1_6": ({"G1_4": (-75, 0), "G1_7": (75, 0)}, []), "G1_7": ({"G1_6": (-60, 0)}, [])}
+        world.flags = {*OPENED} - {"GrimTangleRootsUnblocked"}
+        world.enter("G1_6", (0, 0))
+        opened, seen, free = "GrimTangleRootsUnblocked", World.state, World.map
+        world.state = lambda: (s := seen(world)) | {"player": s["player"] | {"level": 9}}
+
+        def walls():
+            view = free(world)      # a small place, nowhere far enough from the start for the walls to be read again
+            shut = opened not in world.flags
+            view["rows"] = ["".join("." if -30 <= x <= 80 and abs(y) <= 25 and not (shut and 10 <= x < 15) else "#" for x in range(view["left"], view["left"] + 181))
+                            for y in range(view["top"], view["top"] + 181)]
+            return view
+        world.map = walls
+        agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None, route=ROUTE), lambda *_, **__: None)
+        while world.now < 90 and world.area == "G1_6":
+            if world.now > 20:
+                world.flags.add(opened)
+            agent.step(world.now)
+            world.step(0.1)
+            if opened not in world.flags and world.area == "G1_6":
+                world.x, world.y = min(9, max(-30, world.x)), min(25, max(-25, world.y))
+        self.assertEqual(world.area, "G1_7")
 
 
 class Words(unittest.TestCase):

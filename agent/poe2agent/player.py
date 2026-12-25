@@ -2,7 +2,7 @@
 import math
 
 from . import quests
-from .build import next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
+from .build import next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
 
@@ -54,6 +54,8 @@ class Agent:
         self.memory = {"visits": {}, "deaths": 0, "deaths_by_area": {}, "kills": 0, "kills_here": 0, "seconds_here": 0.0,
                        "levels": {}}
         self.level, self.alive, self.entered = None, True, 0.0
+        self.shops, self.shop_kind = {}, None       # vendor -> the level its stock was seen at
+        self.flags = None       # the quest flags when the walls were last read
         self.state = None       # the last one read, for the map page
         self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
         self.trying, self.anchor, self.sidestep = None, None, None
@@ -80,6 +82,9 @@ class Agent:
             if not player["alive"]:
                 self.once("respawn", now, 3, self.body.respawn)
             return
+        if state.get("quest_flags") != self.flags:      # a quest may have opened a way: what it knew of the walls may be old
+            self.flags = state.get("quest_flags")
+            self.map.look_again()
         if self.map.wants(at):
             self.map.add(self.feed.map())
             self.path_at = float("-inf")
@@ -89,13 +94,15 @@ class Agent:
         self.choose(state, now)
         self.drink(player, now)
         self.improve(state, now)
+        if state.get("shop") is not None:
+            return self.trade(state, now)
         if state.get("talking"):
             self.body.attack(False)
             return self.body.move(())       # the dialogue goes on by itself
         if now >= self.running_until and (self.fight(state, at, now) or self.raise_dead(state, now) or self.loot(state, at, now)):
             return
         self.body.attack(False)
-        if not self.visit_waypoint(state, at, now):
+        if not self.visit_shop(state, at, now) and not self.shopping_trip(state, at, now) and not self.visit_waypoint(state, at, now):
             self.follow_goal(state, at, now)
 
     def once(self, name, now, wait, act):
@@ -312,6 +319,74 @@ class Agent:
             return False
         self.go(at, (waypoint["x"], waypoint["y"]), now, near=8)
         return True
+
+    # ---- the camp's vendors ---------------------------------------------------------------------------------------
+
+    def visit_shop(self, state, at, now):
+        """Goes to a vendor whose stock it has not seen at this level, or with the gold for the weapon it saves for."""
+        rules = self.config["shop"]
+        if not rules["enabled"] or not state["area"]["town"] or not hasattr(self.body, "buy") or state["player"]["gold"] < rules["from_gold"]:
+            return False
+        gold, level = state["player"]["gold"], state["player"]["level"]
+        saving = self.memory.get("saving", 0)
+        for kind in rules["vendors"]:       # in this order: the weapons first
+            vendor = next((l for l in state["landmarks"] if l.get("shop") == kind), None)
+            seen = self.shops.get(kind, 0)
+            if vendor is None or seen >= level and not (saving and gold >= saving and kind == rules["vendors"][0]):
+                continue
+            since = self.ready_at.setdefault(("shop", kind, self.entered, gold), now)
+            if now - since > 60:            # no way to it, or its window does not open
+                self.shops[kind] = level
+                self.log("shop_missed", vendor=vendor["name"])
+                continue
+            if distance(at, (vendor["x"], vendor["y"])) > 7 and now - since < 40:
+                self.go(at, (vendor["x"], vendor["y"]), now, near=5)
+            else:
+                self.anchor = None
+                self.body.move(())
+                self.once(("click", vendor["id"]), now, 2.5, lambda: self.body.shop(vendor["id"]))
+            self.shop_kind = kind
+            return True
+        return False
+
+    def shopping_trip(self, state, at, now):
+        """Back to the camp by a waypoint, with gold for a stock it has not seen at this level."""
+        rules, level = self.config["shop"], state["player"]["level"]
+        if not rules["enabled"] or not self.quests or state["area"]["town"] or not hasattr(self.body, "buy") or state["player"]["gold"] < rules["return_with"] \
+                or self.shops.get(rules["vendors"][0], 0) >= level or "G1_town" not in state["waypoints"]:
+            return False
+        waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint"), None)
+        since = self.ready_at.setdefault(("trip", self.area, level), now)
+        if waypoint is None or waypoint["distance"] > self.config["quests"]["waypoint_within"] or now - since > 90:
+            return False
+        if self.click(waypoint, at, now) and self.once("travel", now, 1.0, lambda: None):
+            self.body.travel("G1_town")
+        return True
+
+    @classmethod
+    def of_offer(cls, offer):
+        """What an offer is, whatever its id. Each random one is another."""
+        return cls.kind(offer["gear"]) if offer["gear"] else (offer["name"], offer["id"])
+
+    def trade(self, state, now):
+        """The vendor window is open: buys what is better than what it wears, one thing a second, then leaves."""
+        self.body.attack(False)
+        self.body.move(())
+        if now < self.ready_at.get("trade", 0):
+            return
+        self.ready_at["trade"] = now + 1
+        player, refused = state["player"], {what for kind, what in self.refused if kind == "buy"}
+        offers = [o for o in state["shop"] if self.of_offer(o) not in refused]
+        offer, self.memory["saving"] = next_buy(offers, state["gear"], player["gold"], self.config["gear"], self.config["shop"],
+                                                 0 if self.shop_kind == self.config["shop"]["vendors"][0] else self.memory.get("saving", 0), state["scrolls"])
+        if offer is None:
+            self.shops[self.shop_kind] = player["level"]
+            self.log("shop", vendor=self.shop_kind, gold=player["gold"], saving_for_weapon=self.memory["saving"], level=player["level"])
+            return self.body.leave_shop()
+        if self.first_time("buy", self.of_offer(offer), now):
+            self.log("buy", name=offer["name"], rarity=offer["gear"]["rarity"] if offer["gear"] else None, price=offer["gold"], gold=player["gold"],
+                     level=player["level"])
+            self.body.buy(offer["id"])
 
     def step_off(self, at, exits, now):
         """An exit the character came in by only works again after it has walked away from it."""

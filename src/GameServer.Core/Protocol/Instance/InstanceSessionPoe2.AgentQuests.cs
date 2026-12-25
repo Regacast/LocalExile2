@@ -5,12 +5,16 @@ namespace GameServer.Core.Protocol.Instance;
 /// <summary>A place of the area a quest or a route needs, wherever it is, as the exits are listed: <paramref name="Kind"/>
 /// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate" or "waypoint".</summary>
 /// <param name="Ready">Whether there is something to do there now, with the character's quest flags.</param>
-public sealed record AgentLandmark(uint Id, string Kind, string Name, string Type, int X, int Y, double Distance, bool Ready);
+/// <param name="Shop">What an NPC sells now, a name of <see cref="Poe2Shops.Vendor"/>; null for one that sells nothing.</param>
+public sealed record AgentLandmark(uint Id, string Kind, string Name, string Type, int X, int Y, double Distance, bool Ready, string? Shop = null);
+/// <summary>A line of the open vendor window and its price. <paramref name="Gear"/> is null for what is not worn, and for a
+/// gamble ("Random Wand"), which is only known once it is bought.</summary>
+public sealed record AgentOffer(uint Id, string Name, int Gold, AgentGear? Gear);
 /// <summary>A quest item of the bag that a right-click uses (a book of passive points).</summary>
 public sealed record AgentQuestItem(uint Id, string Name);
 /// <summary>The open dialogue: whether an option's talk plays, the options that move a quest on, and an open reward
-/// window's items.</summary>
-public sealed record AgentTalk(uint Npc, bool Playing, IReadOnlyList<int> Options, IReadOnlyList<uint> Rewards);
+/// window's items; <paramref name="Buy"/> is the option that opens the vendor window, <paramref name="Buying"/> whether it is open.</summary>
+public sealed record AgentTalk(uint Npc, bool Playing, IReadOnlyList<int> Options, IReadOnlyList<uint> Rewards, int? Buy, bool Buying);
 
 public sealed partial class InstanceSessionPoe2
 {
@@ -21,7 +25,8 @@ public sealed partial class InstanceSessionPoe2
         {
             lock (_lock)
                 return _talkingTo != 0 && ServerObjectIndex(_talkingTo) is int i
-                    ? new(_talkingTo, _inNpcTalk, AgentTalkOptions(i), [.. _rewardChoices.Keys.Order()]) : null;
+                    ? new(_talkingTo, _inNpcTalk, AgentTalkOptions(i), [.. _rewardChoices.Keys.Order()],
+                        AgentBuyOption(_objects[i]), _shopOpen) : null;
         }
     }
 
@@ -31,6 +36,18 @@ public sealed partial class InstanceSessionPoe2
                 : (t.Category == "Quests" || t.ScriptFlags.Count + t.DelayedFlags.Count > 0)
                     && t.StartFlags.Concat(t.FinishFlags).Concat(t.DelayedFlags.Select(f => f.Flag)).Any(f => !_questFlags.Contains(f))))
             .Select(t => t.Index).Order()];
+
+    int? AgentBuyOption(ServerObjectPoe2 o) =>
+        o.Talks.Values.Where(t => t.Category == "BuyItems" && t.Available(_questFlags)).Select(t => (int?)t.Index).Min();
+
+    // The open vendor window's stock, null without one.
+    IReadOnlyList<AgentOffer>? AgentShopView()
+    {
+        if (!_shopOpen) return null;
+        var sheet = CurrentSheet();
+        return [.. _shop.Values.Where(l => l.Sold is null).OrderBy(l => l.ItemId)
+            .Select(l => new AgentOffer(l.ItemId, l.Type.Name, l.Offer.Gold, GearOf(l.ItemId, l.Priced, sheet)))];
+    }
 
     // Whether the client shows the NPC and lets it be clicked: Una and the Hooded One stand in the camp several times over,
     // one for each part of the story.
@@ -49,8 +66,8 @@ public sealed partial class InstanceSessionPoe2
     {
         static string Last(string path) => path[(path.LastIndexOf('/') + 1)..];
         var found = new List<AgentLandmark>();
-        void Add(uint id, string kind, string name, string type, int x, int y, bool ready) =>
-            found.Add(new(id, kind, name, type, x, y, from(x, y), ready));
+        void Add(uint id, string kind, string name, string type, int x, int y, bool ready, string? shop = null) =>
+            found.Add(new(id, kind, name, type, x, y, from(x, y), ready, shop));
 
         foreach (var (i, b) in _bosses)
             if (!b.Dead && !b.Away && MonsterAliveInWorld(i))
@@ -61,7 +78,8 @@ public sealed partial class InstanceSessionPoe2
         for (int i = 0; i < _objects.Length; i++)
         {
             var o = _objects[i];
-            if (o.IsNpc) { if (AgentShown(o)) Add(ServerObjectId(i), "npc", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentTalkOptions(i).Count > 0); }
+            if (o.IsNpc) { if (AgentShown(o)) Add(ServerObjectId(i), "npc", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentTalkOptions(i).Count > 0,
+                AgentBuyOption(o) is null ? null : Poe2Shops.VendorOf(o.TypePath).ToString()); }
             else if (o.IsWaypoint) Add(ServerObjectId(i), "waypoint", "Waypoint", o.TypePath, o.GridX, o.GridY, true);
             else if (QuestObjectsOn && Poe2QuestObjects.IsUseObject(o.TypePath)) Add(ServerObjectId(i), "use", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentUseReady(o));
             else if (string.Equals(o.TypePath, Poe2QuestObjects.GateBlocker, StringComparison.OrdinalIgnoreCase))

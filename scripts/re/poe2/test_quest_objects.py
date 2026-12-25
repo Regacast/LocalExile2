@@ -1,9 +1,12 @@
 """Self-check of quest_objects.py's blockers that the client makes itself, on hand-made .ot files (no game files needed)."""
 import contextlib
 import io
+import json
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 _argv, sys.argv = sys.argv, sys.argv[:1]  # quest_objects.py takes its bundles from the command line when it is imported
@@ -42,6 +45,31 @@ class ClientMade(unittest.TestCase):
     def test_a_missing_file_is_left_out(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual([], quest_objects.client_made(["Gone"], {}))
+
+
+# 1_6/Objects/SummonAlly.ot, shortened: the server leaves out a type with a Preload whose row does not say its start flag.
+SUMMON = '''version 3
+extends "nothing"
+Positioned { }
+InteractionAction { }
+BaseEvents { server_only = true serialisation_start_flag = "Ready" }
+Preload { }'''
+
+
+class Rows(unittest.TestCase):
+    def test_every_row_says_what_its_base_events_wait_for(self):
+        texts = {"Summon": SUMMON, "Plain": SUMMON.replace('serialisation_start_flag = "Ready"', "")}
+        files = {t: ot_components.parse(text) for t, text in texts.items()}
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.multiple(quest_objects, TYPES=list(texts), LEFT_OUT={}, CLIENT_MADE=[], OUT=os.path.join(folder, "out.json")), \
+                mock.patch.object(quest_objects.dat, "table", lambda name: []), \
+                mock.patch.object(quest_objects.monster_varieties, "load", lambda wanted: files):
+            quest_objects.main()
+            with open(quest_objects.OUT, encoding="utf-8") as f:
+                rows = {r["id"]: r for r in json.load(f)}
+        self.assertIn("Preload", rows["Summon"]["components"])
+        self.assertEqual({"serialisationStartFlag": "Ready"}, rows["Summon"]["baseEvents"])
+        self.assertEqual({"serialisationStartFlag": None}, rows["Plain"]["baseEvents"])
 
 
 if __name__ == "__main__":

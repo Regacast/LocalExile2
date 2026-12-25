@@ -175,6 +175,9 @@ public static class Poe2Items
         "Claw", "Dagger", "One Hand Sword", "Two Hand Sword", "One Hand Axe", "Two Hand Axe", "Flail", "TrapTool", "FishingRod",
     };
 
+    /// <summary>The weapon classes without a WeaponTypes row: they have no weapon values, only the skill they grant.</summary>
+    public static readonly IReadOnlySet<string> CasterWeaponClasses = new HashSet<string>(StringComparer.Ordinal) { "Wand", "Staff", "Sceptre" };
+
     /// <summary>The equipment bases that may drop: PoE2's own bases (their file names start with "Four", as
     /// FourOneHandMace1; the rest are PoE1's, dev items and skill-made ones), weapons, armours and jewellery, of a
     /// released class (<see cref="UnreleasedClasses"/>).</summary>
@@ -184,6 +187,6 @@ public static class Poe2Items
     public static bool IsGearBase(ItemType type) =>
         type.Id.Contains("/Four", StringComparison.Ordinal) && type.ClassName != "HiddenItem" && !type.Unsellable
         && !type.Id.EndsWith("Gamble", StringComparison.Ordinal) && (type.ClassName is null || !UnreleasedClasses.Contains(type.ClassName))
-        && (type.Weapon is not null || type.Armour is not null
+        && (type.Weapon is not null || type.Armour is not null || type.ClassName is { } c && CasterWeaponClasses.Contains(c)
             || type.Id.StartsWith("Metadata/Items/Rings/") || type.Id.StartsWith("Metadata/Items/Amulets/") || type.Id.StartsWith("Metadata/Items/Belts/"));
 }

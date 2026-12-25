@@ -29,10 +29,11 @@ What its quests need:
 
 | Field | Meaning |
 | --- | --- |
-| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, the memorial gate and the waypoint, with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags |
+| `landmarks` | Living bosses, NPCs, quest objects (`use`), quest chests, the memorial gate and the waypoint, with `kind`, `type`, place and `ready`: whether there is something to do there with the character's quest flags. An NPC that sells has `shop`: `Magic`, `Weapons` or `Gamble` in the camp |
 | `quest_flags`, `waypoints` | The flags set, and the ids of the areas whose waypoint it has been at |
 | `quest_items` | Books in the bag that give passive points when used |
 | `talking` | A dialogue is open |
+| `shop` | The open vendor window's stock: `id`, `name`, `gold` and `gear` (null for what is not worn, and for a gamble); null without one |
 
 An item on the ground has `quest` true when a quest needs it.
 
@@ -51,6 +52,8 @@ With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new charac
 | `identify: id`, `drop: id` | Use a Scroll of Wisdom on an item of the bag, or drop it (not in a town) |
 | `passive: [node, choice]` | Spend a point; `choice` is 0 for a node without one |
 | `use: id` | Click a landmark. The Gateway follows the dialogue that opens to its end: every option that moves a quest on, then the first reward |
+| `shop: id` | Click an NPC that sells: its quest options first, then the vendor window. It closes 10 seconds after the last purchase |
+| `buy: id`, `leave: true` | Buy a line of the open window, or close it |
 | `use_item: id` | Use a quest item of the bag |
 | `travel: area` | From within 20 cells of the waypoint to an area whose waypoint is known |
 | `cut: id`, `gem: name` | Cut an uncut gem, or raise the socketed gem of that name to its level |
@@ -59,4 +62,4 @@ The Gateway turns these into the messages the client sends for the same keys, so
 
 Names, quests and items come from the private dataset. Without it they are empty or fall back to type ids.
 
-Tests: `AgentViewPoe2Tests` (one compares every message sent with and without polling), `Poe2AgentFeedTests`, `Poe2HeadlessPlayerTests` and `Poe2HeadlessQuestTests`. Not yet checked with the graphical client.
+Tests: `AgentViewPoe2Tests` (one compares every message sent with and without polling), `Poe2AgentFeedTests`, `Poe2HeadlessPlayerTests`, `Poe2HeadlessQuestTests` and `Poe2HeadlessShopTests`. Not yet checked with the graphical client.

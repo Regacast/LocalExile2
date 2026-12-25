@@ -36,6 +36,10 @@ def in_words(event, values):
         return f"Cut {values['name']}, level {values['gem_level']}"
     if event == "equip":
         return f"Put on {values['name']}" + (f" instead of {values['instead_of']}" if values["instead_of"] else "")
+    if event == "buy":
+        return f"Bought {values['name']} for {values['price']} gold"
+    if event == "shop" and values["saving_for_weapon"]:
+        return f"Saving {values['saving_for_weapon']} gold for a better weapon"
     if event == "identify":
         return f"Identified {values['name']}"
     if event == "quest":

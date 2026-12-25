@@ -3,7 +3,7 @@ import pathlib
 import tomllib
 import unittest
 
-from poe2agent.build import next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
+from poe2agent.build import next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
 from poe2agent.nav import AreaMap
 from poe2agent.planner import Planner
 from poe2agent.player import Agent
@@ -11,6 +11,7 @@ from poe2agent.sim import Sim
 
 CONFIG = tomllib.loads((pathlib.Path(__file__).resolve().parent.parent / "config.toml").read_text(encoding="utf-8"))
 CONFIG["llm"]["enabled"] = False
+SHOP = CONFIG["shop"]
 GEAR, PASSIVES, GEMS = CONFIG["gear"], CONFIG["passives"], CONFIG["gems"]
 
 
@@ -26,6 +27,161 @@ SCEPTRE = gear("Rattling Sceptre", {"offhand": ["offhand"]}, {"grants_minions": 
 
 def node(id, stats, steps=1, before=None, choices=()):
     return {"id": id, "name": str(id), "notable": False, "steps": steps, "before": before, "stats": stats, "choices": list(choices)}
+
+
+def offer(id, gold, item):
+    return {"id": id, "name": item["name"], "gold": gold, "gear": item | {"id": id}}
+
+
+def unseen(id, gold, name="Random Wand"):
+    return {"id": id, "name": name, "gold": gold, "gear": None}
+
+
+def wand(more=30, slot=None):
+    return gear("Bone Wand", {"weapon": ["weapon"]}, {"spell_hit": 7, "spell_seconds": 0.75, "spell_damage_+%": more}, slot)
+
+
+CAP = gear("Cap", {"helmet": []}, {"energy_shield": 10})
+
+
+class Shop(unittest.TestCase):
+    def buy(self, offers, gold, worn=(WAND, SCEPTRE), saving=0, scrolls=0):
+        found, saving = next_buy(offers, list(worn), gold, GEAR, SHOP, saving, scrolls)
+        return found and found["id"], saving
+
+    def test_the_best_weapon_it_can_pay_comes_first(self):
+        offers = [offer(1, 20, CAP), offer(2, 40, wand(20)), offer(3, 90, wand(40)), offer(4, 300, wand(80))]
+        self.assertEqual(self.buy(offers, 100), (3, 0))
+        self.assertEqual(self.buy(offers, 50), (2, 0))
+
+    def test_what_is_no_better_is_left(self):
+        self.assertEqual(self.buy([offer(1, 5, WAND), offer(2, 5, wand() | {"usable": False})], 100), (None, 0))
+
+    def test_it_saves_for_a_weapon_that_is_not_too_dear(self):
+        self.assertEqual(self.buy([offer(1, 20, CAP), offer(2, 150, wand())], 100), (None, 150))
+        self.assertEqual(self.buy([offer(1, 20, CAP), offer(2, 1000, wand())], 100), (1, 0))
+        self.assertEqual(self.buy([offer(1, 20, CAP)], 100, saving=90), (None, 90))      # at the next vendor
+        self.assertEqual(self.buy([offer(1, 20, CAP)], 100, saving=70), (1, 70))
+
+    def test_armour_and_jewellery_never_take_most_of_the_gold(self):
+        amulet = gear("Azure Amulet", {"amulet": []}, {"base_maximum_mana": 200})
+        self.assertEqual(self.buy([offer(1, 1500, amulet)], 1825), (None, 0))
+        self.assertEqual(self.buy([offer(1, 1500, amulet)], 4000), (1, 0))
+
+    def test_a_random_wand_is_bought_with_a_scroll_to_see_it(self):
+        offers = [unseen(1, 300), unseen(2, 300, "Random Bow"), unseen(3, 25, "Scroll of Wisdom")]
+        self.assertEqual(self.buy(offers, 1000), (3, 0))
+        self.assertEqual(self.buy(offers, 1000, scrolls=1), (1, 0))
+        self.assertEqual(self.buy(offers[1:], 1000, scrolls=2), (None, 0))
+        self.assertEqual(self.buy(offers, 290, scrolls=2), (None, 0))
+        self.assertEqual(self.buy(offers, 350, saving=100, scrolls=2), (None, 100))
+
+    def test_what_it_bought_counts_before_it_is_worn(self):
+        self.assertEqual(self.buy([offer(1, 20, CAP), offer(2, 40, wand(20))], 100, (WAND, SCEPTRE, wand(20) | {"id": 8}, CAP | {"id": 9})), (None, 0))
+
+
+class Camp(unittest.TestCase):
+    """The way round the camp's vendors, with a window that answers as the server's does."""
+
+    def setUp(self):
+        self.world, self.events = Sim(), []
+        self.agent = Agent(CONFIG, self.world, self.world, Planner(CONFIG["llm"], print), lambda event, **v: self.events.append((event, v)))
+        self.agent.calibration.vectors.update({"w": (0, 1), "s": (0, -1), "a": (-1, 0), "d": (1, 0)})
+        self.gold, self.level, self.open, self.clicked, self.bag = 100, 3, None, [], [WAND, SCEPTRE]
+        self.stock = {"Magic": [offer(1, 60, wand()), offer(2, 20, wand(10))], "Weapons": [offer(3, 15, CAP)], "Gamble": []}
+        body = self.world
+        body.buy, body.leave_shop, body.shop = self.buy, self.leave, self.click
+        self.now = 0.0
+
+    def click(self, vendor):
+        self.clicked.append(vendor)
+        self.open = vendor
+
+    def leave(self):
+        self.open = None
+
+    def buy(self, id):
+        found = next(o for o in self.stock[self.open] if o["id"] == id)
+        self.stock[self.open].remove(found)
+        self.gold -= found["gold"]
+        self.bag.append(found["gear"])
+
+    def state(self, town=True):
+        base = self.world.state(1000)
+        return base | {"area": base["area"] | {"town": town}, "player": base["player"] | {"gold": self.gold, "level": self.level}, "gear": self.bag,
+                       "shop": self.stock[self.open] if self.open else None,
+                       "landmarks": [{"id": k, "kind": "npc", "name": k, "type": k, "x": base["player"]["x"] + 3, "y": base["player"]["y"], "distance": 3.0,
+                                      "ready": False, "shop": k} for k in self.stock]}
+
+    def round(self, seconds=20):
+        """Whether it still has something to do at a vendor afterwards."""
+        busy = False
+        for _ in range(int(seconds * 5)):
+            self.now += 0.2
+            state, player = self.state(), self.world.state(1000)["player"]
+            if state["shop"] is not None:
+                self.agent.trade(state, self.now)
+                busy = True
+            else:
+                busy = self.agent.visit_shop(state, (player["x"], player["y"]), self.now)
+        return busy
+
+    def bought(self):
+        return [v["name"] for e, v in self.events if e == "buy"]
+
+    def test_the_wand_first_then_the_armour_and_each_vendor_once_a_level(self):
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.clicked, self.gold), (["Bone Wand", "Cap"], ["Magic", "Gamble", "Weapons"], 25))
+        self.level, self.gold = 4, 100
+        self.assertFalse(self.round())
+        self.assertEqual(self.clicked, ["Magic", "Gamble", "Weapons"] * 2)
+
+    def test_it_comes_back_with_the_gold_for_the_wand_it_saves_for(self):
+        self.stock["Magic"] = [offer(1, 200, wand())]
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.agent.memory["saving"]), ([], 200))
+        self.gold = 210
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.agent.memory["saving"], self.gold), (["Bone Wand"], 0, 10))
+
+    def test_a_weapon_saved_for_that_is_gone_does_not_send_it_back_for_ever(self):
+        self.agent.shops, self.agent.memory["saving"] = {"Magic": 3, "Gamble": 3, "Weapons": 3}, 50
+        self.stock["Magic"] = []
+        self.assertFalse(self.round())
+        self.assertEqual((self.clicked, self.agent.memory["saving"]), (["Magic"], 0))
+
+    def test_a_window_that_never_opens_or_an_offer_never_sold_is_given_up(self):
+        self.world.shop = self.clicked.append
+        self.assertFalse(self.round(190))
+        self.assertEqual([v["vendor"] for e, v in self.events if e == "shop_missed"], ["Magic", "Gamble", "Weapons"])
+        self.level, self.world.shop, self.world.buy = 4, self.click, lambda id: None
+        self.assertFalse(self.round(40))
+        self.assertEqual(self.agent.shops, {"Magic": 4, "Gamble": 4, "Weapons": 4})
+
+    def test_with_gold_and_a_new_level_it_goes_back_from_a_near_waypoint(self):
+        gone = []
+        self.world.travel, self.world.use, self.agent.quests, self.gold = gone.append, lambda place: None, True, 500
+
+        def trip(far=3.0, now=0.0, **more):
+            state = self.state(town=False)
+            x, y = state["player"]["x"], state["player"]["y"]
+            state |= {"waypoints": ["G1_town"], "landmarks": [{"id": 9, "kind": "waypoint", "name": "Waypoint", "type": "w", "x": x + far, "y": y, "distance": far,
+                                                                "ready": True, "shop": None}]} | more
+            return self.agent.shopping_trip(state, (x, y), now)
+        self.assertTrue(trip())
+        self.assertEqual(gone, ["G1_town"])
+        self.assertFalse(trip(far=900.0))
+        self.assertFalse(trip(waypoints=[]))
+        self.assertFalse(trip(now=100.0))           # it cannot get there: on with the quest
+        self.agent.shops["Magic"], self.level = 4, 4
+        self.assertFalse(trip())
+        self.level, self.gold = 5, 300
+        self.assertFalse(trip())
+
+    def test_poor_or_away_from_the_camp_it_does_not_shop(self):
+        self.assertFalse(self.agent.visit_shop(self.state(town=False), (0, 0), 0))
+        self.gold = 5
+        self.assertFalse(self.agent.visit_shop(self.state(), (0, 0), 0))
 
 
 class Gear(unittest.TestCase):

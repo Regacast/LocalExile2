@@ -79,6 +79,16 @@ class OfflineWorld(Feed):
         """Clicks an NPC, a quest's object or chest, or a waypoint. The server's player follows a dialogue to its end."""
         self._act(use=place)
 
+    def shop(self, vendor):
+        """Walks up to a vendor and opens its window, after what its dialogue has for a quest."""
+        self._act(shop=vendor)
+
+    def buy(self, offer):
+        self._act(buy=offer)
+
+    def leave_shop(self):
+        self._act(leave=True)
+
     def use_item(self, item):
         self._act(use_item=item)
 

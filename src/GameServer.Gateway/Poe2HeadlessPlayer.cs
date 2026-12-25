@@ -7,7 +7,7 @@ using GameServer.Core.World;
 internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null, double[]? Aim = null, int? Flask = null,
     int[]? Dodge = null, uint? PickUp = null, bool Respawn = false, uint? Equip = null, string? Slot = null, ushort[]? Passive = null,
     uint? Cut = null, string? Gem = null, uint? Identify = null, uint? Drop = null,
-    uint? Use = null, uint? UseItem = null, string? Travel = null)
+    uint? Use = null, uint? UseItem = null, string? Travel = null, uint? Shop = null, uint? Buy = null, bool Leave = false)
 {
     const int Farthest = 1000;
 
@@ -56,6 +56,10 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
     // A dialogue is read at a line a third of a second; each option is chosen once in it.
     const double ReadLine = 0.35, WaypointReach = 20;
     readonly HashSet<(uint Npc, int Option)> _said = [];
+    // The vendor window opens for a "shop" click only, and closes by itself when nothing is bought for a while.
+    const double LookAtShop = 10;
+    bool _shopping;
+    double _shopUntil;
 
     public void Enter(double now)
     {
@@ -74,7 +78,8 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             if (command.Aim is [double ax, double ay]) _aim = (ax, ay);
             if (command.Flask is not null || command.Dodge is not null || command.PickUp is not null || command.Respawn
                 || command.Equip is not null || command.Passive is not null || command.Cut is not null || command.Identify is not null || command.Drop is not null
-                || command.Use is not null || command.UseItem is not null || command.Travel is not null)
+                || command.Use is not null || command.UseItem is not null || command.Travel is not null
+                || command.Shop is not null || command.Buy is not null || command.Leave)
             {
                 if (_once.Count >= 16) return "too many actions waiting";
                 _once.Enqueue(command);
@@ -149,6 +154,16 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             session.Handle(DropHeld, now);
         }
         if (command.Use is { } place) Click(place, now);
+        if (command.Shop is { } vendor) Click(vendor, now, shop: true);
+        if (session.AgentDialogue is { Buying: true })
+        {
+            if (command.Buy is { } offer && session.AgentView(now, 0)?.Shop?.Any(o => o.Id == offer) == true)
+            {
+                session.Handle(new LoginWriter().U16(InstanceNpcsPoe2.CtrlBuyId).U8(0).U32(offer).U8(0).ToArray(), now);
+                _shopUntil = now + LookAtShop;
+            }
+            if (command.Leave) _shopUntil = now;
+        }
         if (command.UseItem is { } questItem)
             session.Handle(new LoginWriter().U16(InstanceFlasksPoe2.UseFlaskId).U8(0).U32(session.AgentBag).U32(questItem).ToArray(), now);
         // The World panel opens at a waypoint only.
@@ -163,10 +178,11 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
     }
 
     // A click on an NPC, a quest's object or chest, or a waypoint: the character walks up to it and uses it.
-    void Click(uint id, double now)
+    void Click(uint id, double now, bool shop = false)
     {
         if (session.AgentView(now, 0)?.Landmarks.FirstOrDefault(l => l.Id == id && l.Kind is not ("boss" or "gate")) is not { } place) return;
         _said.Clear();
+        _shopping = shop;
         session.Handle(Use(0x20000000u | InstanceSessionPoe2.InteractionActionId, id, place.X, place.Y), now);
         session.Handle(ReleaseButton, now);
     }
@@ -175,6 +191,7 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
     void Talk(double now)
     {
         if (now < _nextTalk || session.AgentDialogue is not { } talk) return;
+        if (talk.Buying && now < _shopUntil) return;
         _nextTalk = now + ReadLine;
         byte[] close = [0, (byte)InstanceNpcsPoe2.CloseTalkId, 0];
         if (talk.Playing) session.Handle(close, now);
@@ -184,6 +201,11 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
         {
             _said.Add((talk.Npc, option));
             session.Handle([0, (byte)InstanceNpcsPoe2.ChooseTalkId, 0, (byte)option], now);
+        }
+        else if (_shopping && !talk.Buying && talk.Buy is { } buy)
+        {
+            (_shopping, _shopUntil) = (false, now + LookAtShop);
+            session.Handle([0, (byte)InstanceNpcsPoe2.ChooseTalkId, 0, (byte)buy], now);
         }
         else session.Handle(close, now);
     }
