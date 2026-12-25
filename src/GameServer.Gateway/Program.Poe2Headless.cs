@@ -62,6 +62,9 @@ partial class Program
         if (Environment.GetEnvironmentVariable("Game_POE2_HEADLESS_RESUME") == "1")
         {
             var saved = Poe2HeadlessRun.Load(save ?? throw new InvalidDataException("Game_POE2_HEADLESS_RESUME: Game_POE2_HEADLESS_SAVE names no file"));
+            // A server that stops again and again where the save is starts in that act's town instead.
+            if (Set("Game_POE2_HEADLESS_RESUME_IN_TOWN") == "1" && Poe2Areas.ById(saved.Area) is { } there && HeadlessRescue(there.Hash) is { } town)
+                saved.Area = Poe2AreaId(town);
             Console.WriteLine($"[headless] going on from {save}: level {saved.Character.Level} {saved.Character.Class} in {saved.Area}, {saved.Deaths} deaths");
             return saved;
         }
@@ -136,6 +139,7 @@ partial class Program
             };
             double played = Now(), saved = played;
             bool alive = true;
+            int failed = 0;
             player.Enter(played);
             var source = new Poe2AgentFeed.Source(radius => session.AgentView(Now(), radius),
                 radius => session.AgentMapView(Now(), radius), player.Act);
@@ -149,8 +153,12 @@ partial class Program
                     double now = Now();
                     // A PC that cannot keep up skips frames, as at the normal speed.
                     int frames = Math.Clamp((int)Math.Round((now - played) / Frame), 1, (int)Math.Ceiling(speed));
-                    try { for (int i = frames; i-- > 0 && session.LeavingTo is null;) player.Frame(played = now - i * Frame); }
-                    catch (Exception e) { Console.WriteLine($"[headless] frame: {e.GetType().Name}: {e.Message}\n{e.StackTrace}"); }
+                    try { for (int i = frames; i-- > 0 && session.LeavingTo is null;) player.Frame(played = now - i * Frame); failed = 0; }
+                    // One bad frame costs nothing. An area where none works ends the server; the agent starts it again from the save.
+                    catch (Exception e) when (++failed < 300)
+                    {
+                        if (failed < 5) Console.WriteLine($"[headless] frame: {e.GetType().Name}: {e.Message}\n{e.StackTrace}");
+                    }
                     run.Played(act, frames * Frame);
                     if (alive && session.PlayerLife <= 0) run.Deaths++;
                     alive = session.PlayerLife > 0;

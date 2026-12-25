@@ -72,6 +72,11 @@ class Agent:
         self.quest_since, self.idle_since, self.way = 0.0, None, None
         self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
 
+    def start_over(self):
+        """The world it comes back to is another one: the server went on from its save, or it has lost its way."""
+        self.area, self.goal, self.way, self.level, self.alive = None, None, None, None, True
+        self.maps, self.ready_at, self.waiting = {}, {}, {}
+
     # ---- one step -------------------------------------------------------------------------------------------------
 
     def step(self, now):

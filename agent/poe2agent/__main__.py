@@ -21,9 +21,9 @@ HOME = pathlib.Path(__file__).resolve().parent.parent
 class RunLog:
     """One JSON line per event in agent/runs, and the same on the screen."""
 
-    def __init__(self, clock, folder=HOME / "runs"):
+    def __init__(self, clock, folder=HOME / "runs", kind="run"):
         folder.mkdir(exist_ok=True)
-        self.path, self.clock, self.start = folder / time.strftime("run-%Y%m%d-%H%M%S.jsonl"), clock, clock()
+        self.path, self.clock, self.start = folder / time.strftime(f"{kind}-%Y%m%d-%H%M%S.jsonl"), clock, clock()
         self.file = self.path.open("a", encoding="utf-8")
         self.latest = collections.deque(maxlen=12)      # for the map page
 
@@ -89,38 +89,46 @@ def open_view(config, browser):
     return view
 
 
-def offline(config, minutes, browser=False):
-    """The agent on this PC's server without the game's window: real areas and monsters, and the map page to watch."""
-    from .offline import OfflineWorld, Server
+def offline(config, minutes, browser=False, resume=None):
+    """The agent on this PC's server without the game's window: real areas and monsters, and the map page to watch.
+    resume: the save to go on from, "" for the newest campaign's, None for a new character."""
+    from .offline import Keeper, OfflineWorld, Server, keep_memory, newest_save, recall
+    save = None
+    if resume is not None:
+        save = pathlib.Path(resume).resolve() if resume else newest_save(HOME / "runs")
+        if save is None or not save.is_file():
+            sys.exit(f"no save to go on from: {save or HOME / 'runs'}")
     url, speed = config["feed"]["url"], min(10, max(1, config["offline"].get("speed", 1)))
     clock = lambda: time.monotonic() * speed        # the game's, as the server runs it
     log = RunLog(clock)
+    save = save or log.path.with_suffix(".save.json")
     print("Starting the server. The first area takes a while.")
-    with Server(config["offline"], url, log.path.with_suffix(".server.log")) as server:
+    with Server(config["offline"], url, log.path.with_suffix(".server.log"), save, resume is not None) as server:
         world = OfflineWorld(url, config["keys"])
         agent, view = Agent(config, world, world, Planner(config["llm"], log, route=route(config)), log), open_view(config, browser)
+        memory = save.with_suffix(".memory.json")
+        if resume is not None:
+            agent.memory |= recall(memory)
+        log("resumed" if resume is not None else "started", save=str(save))
         print(f"Playing. Ctrl+C stops. Log: {log.path}")
-        began, end, waiting = clock(), clock() + minutes * 60 if minutes else float("inf"), False
+        keeper, began, end, area = Keeper(server, agent, world, log), clock(), clock() + minutes * 60 if minutes else float("inf"), None
         try:
-            while clock() < end and server.running:
+            while clock() < end:
                 started = clock()
-                try:
-                    agent.step(started)
-                    waiting = False
-                except FeedError as why:        # the next area is being made
-                    if not waiting:
-                        log("waiting", why=str(why))
-                    waiting = True
-                    world.release()
+                keeper.step(started)
+                if agent.area != area:
+                    area = agent.area
+                    keep_memory(memory, agent.memory)
                 if view:
                     view.update(agent, started - began, log.latest)
                 time.sleep(max(0.0, 0.1 - (clock() - started)) / speed)
-            if not server.running:
-                print(f"The server stopped. Its log: {server.log_file}")
         except KeyboardInterrupt:
             pass
         finally:
+            keep_memory(memory, agent.memory)
+            world.leave()
             summary(log, agent)
+            print(f"To go on from here: py -m poe2agent offline --resume {save}")
             if view:
                 view.close()
 
@@ -180,11 +188,13 @@ def main():
     parser.add_argument("--config", type=pathlib.Path, default=HOME / "config.toml")
     parser.add_argument("--no-llm", action="store_true")
     parser.add_argument("--no-browser", action="store_true", help="do not open the live map")
+    parser.add_argument("--resume", nargs="?", const="", metavar="SAVE",
+                        help="offline: go on from a save in agent/runs, or from the newest one of a campaign")
     given = parser.parse_args()
     config = tomllib.loads(given.config.read_text(encoding="utf-8"))
     config["llm"]["enabled"] &= not given.no_llm
     browser = not given.no_browser
-    {"offline": lambda: offline(config, given.minutes, browser), "play": lambda: play(config, given.minutes),
+    {"offline": lambda: offline(config, given.minutes, browser, given.resume), "play": lambda: play(config, given.minutes),
      "sim": lambda: sim(config, given.minutes, browser), "check": lambda: check(config)}[given.mode]()
 
 
