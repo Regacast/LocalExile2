@@ -25,10 +25,10 @@ public sealed record AgentItem(uint Id, string? Name, string? Class, string Rari
 public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance);
 public sealed record AgentObject(uint Id, string Type, int X, int Y, double Distance);
 public sealed record AgentQuest(string Id, string Name, string Objective);
-public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, AgentPlayer Player, IReadOnlyList<AgentMonster> Monsters,
+public sealed partial record AgentSnapshot(double Time, bool Leaving, AgentArea Area, AgentPlayer Player, IReadOnlyList<AgentMonster> Monsters,
     IReadOnlyList<AgentItem> Items, IReadOnlyList<AgentExit> Exits, IReadOnlyList<AgentObject> Objects, IReadOnlyList<AgentObject> Chests,
     IReadOnlyList<AgentQuest> Quests, IReadOnlyList<AgentGear> Gear, AgentPassives? Passives, IReadOnlyList<AgentGem> Gems,
-    IReadOnlyList<AgentUncut> Uncut, IReadOnlyList<AgentLoose> Supports, IReadOnlyList<AgentOrb> Orbs, IReadOnlyList<AgentDanger> Dangers, IReadOnlyList<AgentMinion> Minions, int Raisable, int Scrolls,
+    IReadOnlyList<AgentUncut> Uncut, IReadOnlyList<AgentMinion> Minions, int Raisable, int Scrolls,
     IReadOnlyList<AgentLandmark> Landmarks, IReadOnlyList<string> QuestFlags, IReadOnlyList<AgentQuestItem> QuestItems, IReadOnlyList<string> Waypoints,
     bool Talking, IReadOnlyList<AgentOffer>? Shop, int BagFree);
 
@@ -91,7 +91,6 @@ public sealed partial class InstanceSessionPoe2
             var player = new AgentPlayer(_player.Name, _level, _experience, _gold, _playerLife > 0, at.X, at.Y, Walk.Walking,
                 new(_playerLife, _maximumLife), new(_playerMana, _maximumMana), new(_playerEnergyShield, _maximumEnergyShield), flasks, skills,
                 new(Math.Max(0, SpiritMaximumUnlocked() - SpiritReserved), SpiritMaximumUnlocked()), Math.Round(Math.Max(0, _attackFreeAt - now), 2), CombatRules);
-            var (uncut, loose) = AgentCutsView();
 
             return new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
                 // Where the exit is taken: a gate set into a cliff is taken from the walkable cell nearest to it.
@@ -105,9 +104,10 @@ public sealed partial class InstanceSessionPoe2
                 [.. _quests.Definitions.OrderBy(q => q.Value.Act).ThenBy(q => q.Value.Row)
                     .Select(q => (q.Key, q.Value.Name, Stage: _quests.CurrentStage(q.Key, _questFlags)))
                     .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))],
-                AgentGearView(), AgentPassivesView(), AgentGemsView(), uncut, loose, AgentOrbsView(), AgentDangers(now), AgentMinionsView(now), AgentRaisable(now),
+                AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
-                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), [.. _waypoints.Order(StringComparer.Ordinal)], _talkingTo != 0, AgentShopView(), AgentBagFree);
+                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), [.. _waypoints.Order(StringComparer.Ordinal)], _talkingTo != 0, AgentShopView(), AgentBagFree)
+                { Supports = AgentCutsView().Loose, Orbs = AgentOrbsView(), Dangers = AgentDangers(now) };
         }
     }
 

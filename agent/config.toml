@@ -36,18 +36,25 @@ notice = 45                       # fight monsters within this distance
 notice_running = 12               # the same on the way to an exit: the rest is run past
 life_flask_below = 0.55
 mana_flask_below = 0.25
-dodge_below = 0.35                # dodge out when life is this low and several monsters are close
+dodge_below = 0.4                 # run away when life is this low and monsters are after it
+flee_seconds = 5                  # at most, and until life is back at flee_until; not again for flee_again seconds
+flee_until = 0.65
+flee_again = 9
 raise_at = 2                      # corpses worth an Unearth after a fight
 
-[fight.caster]                    # with a wand: from behind the minions
+[fight.caster]                    # with a wand: from behind the minions, and never where something is about to strike
 reach = 40
 keep_distance = 15
 notice_running = 30
-retreat_below = 0.75              # hurt, or with retreat_from monsters nearer than keep_distance, it hits and runs
-retreat_from = 3
-retreat_cells = 24
-retreat_seconds = 0.7
-stand_seconds = 1.6               # two casts between two retreats
+speed = 37                        # cells a second it walks
+cast_seconds = 0.85               # a cast, with the time to get away after it
+cast_every = 2.0                  # after so long without a cast it takes a blow for one, if that leaves
+risk_down_to = 0.45               # this share of its life
+roll_below = 0.5                  # it breaks off a cast with a roll when the blows before its end would leave less
+blow = 1.0                        # what a blow costs against the rest: being near (room), waking a pack (asleep), going out of reach
+room = 12                         # cells it keeps between itself and a monster's reach
+asleep = 45
+steps = [9, 22]                   # cells of the ways it looks at
 
 [loot]
 enabled = true

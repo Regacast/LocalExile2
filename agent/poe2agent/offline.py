@@ -45,6 +45,10 @@ class OfflineWorld(Feed):
     def attack(self, on):
         self._hold("attack", on)
 
+    def sprint(self, on):
+        """Holds the dodge roll's key while it walks: a roll, then half as fast again."""
+        self._hold("sprint", on)
+
     def aim(self, right, up):
         self._hold("aim", (round(right, 1), round(up, 1)))
 
@@ -74,6 +78,13 @@ class OfflineWorld(Feed):
 
     def cut(self, uncut, name):
         self._act(cut=uncut, gem=name)
+
+    def socket(self, support, name):
+        """Puts a support gem of the bag into the socketed gem of this name."""
+        self._act(socket=support, gem=name)
+
+    def use_orb(self, orb, item):
+        self._act(orb=orb, on=item)
 
     def use(self, place):
         """Clicks an NPC, a quest's object or chest, or a waypoint. The server's player follows a dialogue to its end."""
@@ -105,6 +116,7 @@ class OfflineWorld(Feed):
         try:
             self.move(())
             self.attack(False)
+            self.sprint(False)
         except FeedError:       # between two areas, or the server has stopped
             pass
         self.sent = {}

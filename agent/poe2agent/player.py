@@ -3,6 +3,7 @@ import math
 
 from . import quests
 from .build import junk, kind, next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
+from .fight import best_way, blows
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
 
@@ -65,8 +66,10 @@ class Agent:
         self.fleeing_until = 0.0
         self.died, self.running, self.running_until = float("-inf"), False, 0.0
         self.at_exit, self.stepping_off = None, None
-        self.refused, self.raising = set(), 0.0
-        self.retreat, self.retreat_until, self.stand_until = None, 0.0, 0.0
+        self.refused, self.raising, self.sprint, self.sprinted = set(), 0.0, False, False
+        self.retreat, self.stand_until, self.stood = None, 0.0, 0.0
+        self.life, self.blow = 1.0, 0.15
+        self.trail = []         # where it has walked in this area, for the way back
         self.quests = config.get("quests", {}).get("enabled", False) and hasattr(body, "use")
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
         self.quest_since, self.idle_since, self.way = 0.0, None, None
@@ -74,6 +77,12 @@ class Agent:
     # ---- one step -------------------------------------------------------------------------------------------------
 
     def step(self, now):
+        self.sprinted, self.sprint = self.sprint, False
+        self.act(now)
+        if hasattr(self.body, "sprint"):
+            self.body.sprint(self.sprint)
+
+    def act(self, now):
         self.state = state = self.feed.state()
         player = state["player"]
         at = player["x"], player["y"]
@@ -91,6 +100,8 @@ class Agent:
             self.map.add(self.feed.map())
             self.path_at = float("-inf")
         self.map.visit(at)
+        if not self.trail or distance(at, self.trail[-1]) >= 10:
+            self.trail = [*self.trail[-40:], at]
         if not self.calibration.ready:
             return self.calibrate(at, now)
         self.choose(state, now)
@@ -125,7 +136,7 @@ class Agent:
             if self.step_of_goal() is None:
                 self.goal = None        # a quest goes on in the next area
             self.quest_since, self.idle_since, self.way = now, None, None
-            self.sold, self.left = {}, set()
+            self.sold, self.left, self.trail = {}, set(), []
             self.map = self.maps.setdefault(area, AreaMap())
             # Generated areas can come back with another layout, so the walls are read again.
             version = self.map.version
@@ -138,6 +149,9 @@ class Agent:
             self.ready_at.pop("exit", None)
             self.planner.hurry()
         self.memory["seconds_here"] = now - self.entered
+        life = player["life"]["current"] / max(1, player["life"]["maximum"])
+        self.blow = min(0.6, max(self.blow * 0.999, self.life - life, 0.08))      # the hardest blow lately, as a share of her life
+        self.life = life
         if self.level != player["level"]:
             if self.level is not None:
                 self.log("level", level=player["level"], area=area)
@@ -158,6 +172,7 @@ class Agent:
             self.log("death", area=area, level=player["level"], deaths=self.memory["deaths"],
                      near=[m["name"] for m in state["monsters"][:5]])
         if player["alive"] and not self.alive:
+            self.trail, self.stood = [], now
             self.monsters = {}      # it came back somewhere else: those monsters are far, not dead
             self.running_until = now + 10 if self.running else 0.0
         self.alive = player["alive"]
@@ -433,7 +448,7 @@ class Agent:
             self.map.give_up(self.exploring)
             self.exploring = None
 
-    def walk(self, at, target, now, near=2):
+    def walk(self, at, target, now, near=2, sprint=None):
         """One step of the way to a cell. False when there is no way."""
         target = tuple(target)
         if self.sidestep and now < self.sidestep[1]:
@@ -447,6 +462,9 @@ class Agent:
                 return False
         while len(self.path) > 1 and distance(at, self.path[0]) < 4:
             self.path.pop(0)
+        # Straight to the farthest place of the next ones it sees: fewer turns, and none is run past.
+        ahead = next((k for k in range(min(len(self.path) - 1, 14), 0, -1) if distance(at, self.path[k]) < 45 and self.map.sees(at, self.path[k])), 0)
+        del self.path[:ahead]
         if distance(at, target) <= near:
             self.body.move(())
             return True
@@ -460,6 +478,8 @@ class Agent:
             self.body.move(side)
             return True
         self.body.move(self.calibration.keys(self.path[0][0] - at[0], self.path[0][1] - at[1]))
+        left = distance(at, self.path[0]) + STEP * len(self.path)
+        self.sprint = left > (8 if self.sprinted else 30) and (sprint or not any(m["distance"] < 60 for m in self.state["monsters"]))
         return True
 
     # ---- gear, passives and gems ----------------------------------------------------------------------------------
@@ -551,20 +571,13 @@ class Agent:
         near = [m for m in state["monsters"] if m["distance"] <= notice
                 and self.skipped_loot.get(m["id"], 0) <= now]
         if not near or state["area"]["town"]:
+            self.fleeing_until = 0.0
             return False
         target = min(near, key=lambda m: m["distance"] - (8 if m["aggro"] else 0))
         away = at[0] - target["x"], at[1] - target["y"]
-        close = [m for m in near if m["distance"] < 12]
-        low = player["life"]["current"] < rules["dodge_below"] * player["life"]["maximum"]
-        # A short retreat gives a flask time. A longer one only wakes more monsters.
-        if low and len(close) >= 2 and self.once("flee", now, 8, lambda: None):
-            self.fleeing_until = now + 2
-        if now < self.fleeing_until and any(away):
-            self.body.attack(False)
-            self.body.move(self.calibration.keys(*away))
-            self.once("dodge", now, 1.0, lambda: self.body.tap(self.config["keys"]["dodge"]))
+        if self.flee(state, at, near, away, rules, caster, now):
             return True
-        if caster and self.step_back(at, near, player, rules, now):
+        if caster and "dangers" in state and self.stand_clear(state, at, target, rules, now):
             return True
         if target["distance"] > rules["reach"] or caster and not self.map.sees(at, (target["x"], target["y"])):
             self.body.attack(False)
@@ -582,29 +595,48 @@ class Agent:
         self.body.move(self.calibration.keys(*away) if back else ())
         return True
 
-    def step_back(self, at, near, player, rules, now):
-        """A caster hits and runs: hurt or surrounded, it goes where the monsters are not, then casts again."""
-        if now < self.retreat_until:
-            self.body.attack(False)
-            self.body.move(self.calibration.keys(*self.retreat))
-            return True
-        close = [m for m in near if m["distance"] < rules["keep_distance"]]
-        hurt = player["life"]["current"] < rules["retreat_below"] * player["life"]["maximum"]
-        if now < self.stand_until or not close or not hurt and len(close) < rules["retreat_from"]:
+    def flee(self, state, at, near, away, rules, caster, now):
+        """Little life left: back the way it came, where nothing sleeps, until a flask has worked."""
+        life = state["player"]["life"]["current"] / max(1, state["player"]["life"]["maximum"])
+        close = [m for m in near if m["distance"] < (30 if caster else 12) and (m.get("on_you", True) or m["distance"] < 12)]
+        if life < rules["dodge_below"] and len(close) >= (1 if caster else 2) and self.once("flee", now, rules["flee_again"], lambda: None):
+            self.fleeing_until = now + rules["flee_seconds"]
+        if now >= self.fleeing_until or not any(away) or life > rules["flee_until"]:
+            self.fleeing_until = min(self.fleeing_until, now)
             return False
+        self.body.attack(False)
+        back = next((p for p in reversed(self.trail) if distance(p, at) >= 60 and all(distance(p, (m["x"], m["y"])) > 25 for m in near)), None) if caster else None
+        if back is None or not self.walk(at, back, now, sprint=True):
+            self.body.move(self.calibration.keys(*away))
+            self.once("dodge", now, 1.0, lambda: self.body.tap(self.config["keys"]["dodge"]))
+        return True
 
-        def room(way):
-            """How far the nearest monster is from the end of a way, 0 where a wall is in it."""
-            there = at[0] + way[0], at[1] + way[1]
-            return min(distance(there, (m["x"], m["y"])) for m in near) if self.map.is_open(there) and self.map.sees(at, there) else 0
-        far = rules["retreat_cells"]
-        ways = [(far * math.cos(k * math.pi / 4), far * math.sin(k * math.pi / 4)) for k in range(8)]
-        best = max(ways, key=room)
-        self.stand_until = now + rules["retreat_seconds"] + rules["stand_seconds"]
-        if room(best) <= min(m["distance"] for m in close) + 3:
-            return False        # nowhere to go: fight on
-        self.retreat, self.retreat_until = best, now + rules["retreat_seconds"]
-        return self.step_back(at, near, player, rules, now)
+    def stand_clear(self, state, at, target, rules, now):
+        """A caster keeps off: it goes on casting while nothing can strike it before the cast is over, and else goes where least does."""
+        player = state["player"]
+        life, full = player["life"]["current"] + player["energy_shield"]["current"], max(1, player["life"]["maximum"])
+        coming = blows(state["monsters"], state["dangers"], at)
+        free = coming[0] if coming else 9.0
+
+        def left(seconds):
+            """The share of her life left if she stands here so long, by the hardest blow she knows."""
+            return (life - self.blow * full * sum(t < seconds for t in coming)) / full
+        # A blow is worth a cast now and then: without one she would only run.
+        risk = now - self.stood >= rules["cast_every"] and left(rules["cast_seconds"]) > rules["risk_down_to"]
+        if now < self.stand_until or free >= rules["cast_seconds"] or risk:
+            if now >= self.stand_until:
+                self.stand_until = now + min(rules["cast_seconds"], max(0.2, free - 0.1))
+            self.stood, self.retreat = now, None
+            return False
+        way = best_way(at, state, rules["speed"], lambda a, b: self.map.is_open(b) and self.map.sees(a, b), rules, (target["x"], target["y"]), self.retreat)
+        if way is None:
+            return False
+        self.retreat = way
+        self.body.attack(False)
+        self.body.move(self.calibration.keys(*way))
+        if player["busy"] > 0.2 and left(player["busy"]) < rules["roll_below"] and self.once("roll", now, 1.0, lambda: None):
+            self.body.tap(self.config["keys"]["dodge"])         # a roll breaks off a cast
+        return True
 
     def wants(self, item, state):
         """Gear it would put on, uncut gems it has a use for, and scrolls to see what the better gear is."""

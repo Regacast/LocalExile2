@@ -72,6 +72,9 @@ def play(root, packs, seeds, strength, show):
             def log(what, **more):
                 if show:
                     print(f"  {now:6.1f} {what} {more}", file=sys.stderr)
+                    if what == "death":
+                        print("\n".join(trail[-40:]), file=sys.stderr)
+            trail = []
             world = World("http://127.0.0.1:1", config["keys"])
             agent = Agent(copy.deepcopy(config), world, world, Planner(config["llm"], log, route=None), log)
             agent.choose = lambda state, now: setattr(agent, "goal", "explore")
@@ -81,6 +84,10 @@ def play(root, packs, seeds, strength, show):
                 wire.ask("step", seconds=0.1)
                 now += 0.1
                 player = agent.state["player"]
+                trail.append(f"{now:6.1f} life {player['life']['current']:4} mana {player['mana']['current']:3} busy {player.get('busy', 0):.1f} minions {len(agent.state['minions'])} "
+                             f"raisable {agent.state['raisable']} at {player['x']},{player['y']} {dict((k, v) for k, v in world.sent.items() if k != 'aim')} "
+                             f"on her {[(m['name'][:3], round(m['distance'])) for m in agent.state['monsters'] if m.get('on_you')]} "
+                             f"dangers {[(d['shape'][:2], d['in'], round(d['radius'])) for d in agent.state.get('dangers', [])]}")
                 lowest = min(lowest, player["life"]["current"] / player["life"]["maximum"])
                 if agent.map.unexplored((player["x"], player["y"])) is None:
                     agent.map.visited.clear()

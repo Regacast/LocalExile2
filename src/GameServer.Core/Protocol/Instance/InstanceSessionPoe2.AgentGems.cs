@@ -15,6 +15,14 @@ public sealed record AgentSpiritGem(string Name, int Spirit);
 /// <summary>A currency orb in the bag, by its type's last part (CurrencyUpgradeToMagic).</summary>
 public sealed record AgentOrb(uint Id, string Kind, string Name, int Stack);
 
+public sealed partial record AgentSnapshot
+{
+    /// <summary>The support gems in the bag.</summary>
+    public IReadOnlyList<AgentLoose> Supports { get; init; } = [];
+    public IReadOnlyList<AgentOrb> Orbs { get; init; } = [];
+    public IReadOnlyList<AgentDanger> Dangers { get; init; } = [];
+}
+
 public sealed partial class InstanceSessionPoe2
 {
     /// <summary>The most supports listed for one gem, the ones that change most first.</summary>
@@ -38,6 +46,8 @@ public sealed partial class InstanceSessionPoe2
                 [.. loose.Select(l => new AgentLoose(l.Id, l.Gem!.Name, SupportsFor([(l.Gem!, l.Gem!.SupportLevel(l.Item.GemExperience))])))]);
         return (_agentCuts.Uncut, _agentCuts.Loose);
     }
+
+    private IReadOnlyList<AgentUncut> AgentUncutView() => AgentCutsView().Uncut;
 
     private int CutNeeds(string kind, int level) => _gemTable.Gems.Where(g => g.Kind == kind).Select(g => g.RequiredLevel(level)).OfType<int>().GroupBy(l => l).MaxBy(g => g.Count())?.Key ?? 1;
 
