@@ -55,7 +55,7 @@ partial class Program
     }
 
     // The run the environment asks for: one that goes on from its save, or a new character.
-    static Poe2HeadlessRun HeadlessRun()
+    internal static Poe2HeadlessRun HeadlessRun()
     {
         static string? Set(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
         string? save = Set("Game_POE2_HEADLESS_SAVE");
@@ -66,11 +66,13 @@ partial class Program
             if (Set("Game_POE2_HEADLESS_RESUME_IN_TOWN") == "1" && Poe2Areas.ById(saved.Area) is { } there && HeadlessRescue(there.Hash) is { } town)
                 saved.Area = Poe2AreaId(town);
             Console.WriteLine($"[headless] going on from {save}: level {saved.Character.Level} {saved.Character.Class} in {saved.Area}, {saved.Deaths} deaths");
+            if (saved.TestStart is { } given) Console.WriteLine($"[headless] *** TEST START, NOT A CAMPAIGN RUN: {given} ***");
             return saved;
         }
         string named = Set("Game_POE2_HEADLESS_CLASS") ?? nameof(CharacterClass.Witch), area = Set("Game_POE2_HEADLESS_AREA") ?? "G1_town";
         if (!Enum.TryParse(named, ignoreCase: true, out CharacterClass kind) || !Enum.IsDefined(kind))
             throw new InvalidDataException("Game_POE2_HEADLESS_CLASS: one of " + string.Join(", ", Enum.GetNames<CharacterClass>()));
+        if (Set("Game_POE2_HEADLESS_TEST_START") is { } test) return HeadlessTestStart(test, Set("Game_POE2_HEADLESS_TEST_FLAGS"), kind, save);
         if (Poe2Areas.ById(area) is null) throw new InvalidDataException($"Game_POE2_HEADLESS_AREA: no area {area}");
         // The Miller's Riverbank is behind a character that starts further on.
         return new(new(kind, Items: area == "G1_1" ? null : HeadlessRiverbankItems(kind),

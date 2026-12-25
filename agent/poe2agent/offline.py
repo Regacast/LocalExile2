@@ -137,12 +137,19 @@ def switches(settings, later=None):
     return {k: ("1" if later else "0") if v == "auto" else str(v) for k, v in settings.get("server", {}).items() if str(v) != ""}
 
 
+def test_start(where, until=None, flags=""):
+    """The server's variables for a test start at "AREA:LEVEL"."""
+    given = [f for f in flags.split(",") if f.strip()]
+    return {"Game_POE2_HEADLESS_TEST_START": where, "Game_POE2_HEADLESS_TEST_FLAGS": ",".join(quests.flags_before(where.split(":")[0], until) + given)}
+
+
 class Server:
     """Starts the server for one run and stops it afterwards."""
 
-    def __init__(self, settings, url, log_file, save, resume=False):
+    def __init__(self, settings, url, log_file, save, resume=False, test=None):
+        """test: what a test start is made of, the server's variables from test_start()."""
         self.settings, self.url, self.log_file, self.process = settings, url, log_file, None
-        self.save, self.resume, self.started = save, resume, 0.0
+        self.save, self.resume, self.test, self.started = save, resume, test or {}, 0.0
 
     def __enter__(self):
         try:
@@ -160,6 +167,7 @@ class Server:
                         "Game_POE2_HEADLESS_CLASS": self.settings["class"], "Game_POE2_HEADLESS_AREA": self.settings["area"],
                         "Game_POE2_HEADLESS_SPEED": str(self.settings.get("speed", 1)), "Game_POE2_HEADLESS_SAVE": str(self.save),
                         "Game_POE2_HEADLESS_RESUME": "1" if self.resume else "", "Game_POE2_HEADLESS_RESUME_IN_TOWN": "1" if in_town else ""}
+        environment |= {"Game_POE2_HEADLESS_TEST_START": "", "Game_POE2_HEADLESS_TEST_FLAGS": ""} | self.test
         node = pathlib.Path(os.environ.get("ProgramFiles", ""), "nodejs")
         if shutil.which("node") is None and node.is_dir():
             environment["PATH"] = f"{node}{os.pathsep}{environment.get('PATH', '')}"

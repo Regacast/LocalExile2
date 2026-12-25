@@ -101,4 +101,48 @@ public class Poe2HeadlessRunTests : IDisposable
             Assert.Equal(text, File.ReadAllText(Save));
         }
     }
+
+    static T With<T>(Func<T> make, params (string Name, string Value)[] set)
+    {
+        foreach (var (name, value) in set) Environment.SetEnvironmentVariable(name, value);
+        try { return make(); }
+        finally { foreach (var (name, _) in set) Environment.SetEnvironmentVariable(name, null); }
+    }
+
+    [Fact]
+    public void A_test_start_is_marked_for_as_long_as_its_save_lasts()
+    {
+        var run = With(Program.HeadlessRun, ("Game_POE2_HEADLESS_TEST_START", "G2_2:1"), ("Game_POE2_HEADLESS_TEST_FLAGS", "IronCountKilled, CrowbellSkillBookUsed"), ("Game_POE2_HEADLESS_SAVE", Save));
+        Assert.Equal(("G2_2", 1), (run.Area, run.Character.Level));
+        Assert.Superset(new HashSet<string> { "IronCountKilled", "CrowbellSkillBookUsed", "MillerDefeated" }, new HashSet<string>(run.Character.QuestFlags!));
+        Assert.Contains("level 1 Witch in G2_2", run.View().TestStart);
+        run.Save();
+        (string, string)[] resume = [("Game_POE2_HEADLESS_SAVE", Save), ("Game_POE2_HEADLESS_RESUME", "1")];
+        var resumed = With(Program.HeadlessRun, resume);
+        Assert.Equal(("G2_2", run.TestStart), (resumed.Area, resumed.TestStart));
+        Assert.Equal("G2_town", With(Program.HeadlessRun, [.. resume, ("Game_POE2_HEADLESS_RESUME_IN_TOWN", "1")]).Area);
+    }
+
+    [Theory]
+    [InlineData("G2_2")]
+    [InlineData("G2_2:0")]
+    [InlineData("G2_2:x")]
+    [InlineData("G9_9:20")]
+    public void A_test_start_without_an_area_and_a_level_is_refused(string start) =>
+        Assert.Throws<InvalidDataException>(() => With(Program.HeadlessRun, ("Game_POE2_HEADLESS_TEST_START", start)));
+
+    [Fact]
+    public void A_test_start_wears_the_best_its_level_can()
+    {
+        uint hash = 100;
+        Poe2Items.ItemType Helmet(int level, int intelligence, int strength = 0) => new($"Metadata/Items/Armours/Helmets/FourHelmet{++hash}", 1, "Helmet", hash, 2, 2, level, 0, ["Mods"],
+            Armour: new(1, 1, 1, 0), ClassName: "Helmet", Requirements: new(strength, 0, intelligence));
+        Poe2Items.ItemType[] types = [Helmet(1, 0), Helmet(16, 25), Helmet(20, 90), Helmet(24, 0, strength: 38), Helmet(40, 64)];
+        var given = Program.HeadlessTestItems(CharacterClass.Witch, 30, types.ToDictionary(t => t.Id), Poe2ModTable.Empty, Poe2Gems.Empty).ToList();
+        var worn = Assert.Single(given);
+        Assert.Equal((Poe2Equipment.HelmRow + 1u, types[1].Hash, (byte)30), (worn.InventoryId, worn.TypeHash, worn.ItemLevel));
+    }
+
+    [Fact]
+    public void A_campaign_run_has_no_mark() => Assert.Null(With(Program.HeadlessRun).TestStart);
 }

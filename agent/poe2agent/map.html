@@ -24,12 +24,14 @@
   button { font: inherit; font-size: 13px; color: var(--ink); background: #2a2724; border: 1px solid #4a443c; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
   button:focus-visible { outline: 2px solid #7cc4ff; }
   #lost { position: absolute; left: 16px; top: 14px; background: #5a1f1a; padding: 6px 12px; border-radius: 6px; }
+  #test { background: #5a1f1a; padding: 6px 12px; border-radius: 6px; margin-bottom: 12px; }
   .key span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
   .key { font-size: 13px; columns: 2; }
   @media (max-width: 720px) { body { grid-template: 55vh 1fr / 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
 <div id="stage"><canvas id="c"></canvas><div id="lost" hidden>No answer from the agent. This is its last position.</div></div>
 <aside>
+  <p id="test" hidden></p>
   <h1 id="area">Waiting for the agent</h1>
   <p class="dim" id="time"></p>
   <div class="bar" title="Life"><i id="life" style="background:#c8443a"></i></div>
@@ -108,8 +110,12 @@ function panel() {
   $("area").textContent = view.name + (p.alive ? "" : ", dead");
   $("time").textContent = `Area level ${view.area.level}. Playing for ${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
   for (const pool of ["life", "mana"]) $(pool).style.width = 100 * p[pool].current / Math.max(1, p[pool].maximum) + "%";
-  const facts = { Level: p.level, Life: `${p.life.current} of ${p.life.maximum}`, Kills: view.kills, Deaths: view.deaths, Gold: p.gold, "Areas seen": view.areas,
+  const far = view.progress, hours = m => `${Math.floor(m / 60)}:${pad(m % 60)}`;
+  $("test").hidden = !(far && far.test_start);
+  $("test").textContent = far && far.test_start ? `Test start, not a campaign run: ${far.test_start}` : "";
+  const facts = { ...(far && { Act: far.act, "Passive books": `${far.books} of ${far.books_in_all}` }), Level: p.level, Life: `${p.life.current} of ${p.life.maximum}`, Kills: view.kills, Deaths: far?.deaths ?? view.deaths, Gold: p.gold, "Areas seen": view.areas,
     ...(view.minions.length && { Minions: view.minions.length }), ...(view.gems.length && { Skills: view.gems.join(", ") }), ...(view.gear.length && { Wears: view.gear.join(", ") }) };
+  for (const [act, minutes] of Object.entries(far?.minutes_by_act || {})) facts[`Time in act ${act}`] = hours(minutes);
   $("facts").replaceChildren(...Object.entries(facts).flatMap(([k, v]) => [make("dt", k), make("dd", v)]));
   $("goal").textContent = view.goal;
   $("why").textContent = view.why || "";

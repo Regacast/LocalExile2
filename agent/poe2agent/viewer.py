@@ -41,6 +41,8 @@ def in_words(event, values):
         return f"Quest step done: {values['name']}"
     if event == "book":
         return f"Used {values['name']}: passive points for good"
+    if event == "TEST_START":
+        return f"Test start, not a campaign run: {values['not_a_campaign_run']}"
     if event == "way_shut":
         return f"Gave up the way to {name(values['to'])}: {values['why']}"
     if event == "server_stopped":
@@ -127,6 +129,7 @@ class Viewer:
             "chests": [[c["x"], c["y"]] for c in state["chests"]],
             "objects": [[o["x"], o["y"], o["type"].rsplit("/", 1)[-1]] for o in state["objects"]],
             "landmarks": [[l["x"], l["y"], l["kind"], l["name"], l["ready"]] for l in state.get("landmarks", [])],
+            "progress": quests.progress(state) if "quest_flags" in state else None,
             "quests": [s.words for s in quests.open_steps(set(state["quest_flags"]))] if agent.quests else [],
             "events": list(events),
         }).encode()

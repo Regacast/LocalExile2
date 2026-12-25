@@ -14,6 +14,41 @@ AREA_COST = 400     # cells: about what crossing one more area takes
 PORTAL_COST = 500   # the cast and the way through the town, dearer than a waypoint near by
 ACT_WAYS = (("G1_town", "G2_1"), ("G2_town", "G3_1"), ("G3_town", "G4_town"), ("G4_town", "G5_1"), ("G5_town", "G6_town"))
 
+# Each gives 2 passive points and 2 weapon set points for good (the game's QuestFlags with both rewards), act by act.
+BOOKS = (
+    "FinalLetterSkillBookUsed", "CrowbellSkillBookUsed", "UnaSkillBookUsed",
+    "SerpentClanCasterBossDropUsed", "QuadrillaBossSkillBookUsed", "SacrificialHeartDestroyed",
+    "A4BlindBeastSkillBookUsed", "A4Tattoo4Used",
+    "CyclopsBoss-InterludePart1SkillBookUsed", "DwarvenPipeBoss-InterludePart2SkillBookUsed",
+    "Oriana-InterludePart3SkillBookUsed", "BeastKilled-InterludeFinalSkillBookUsed",
+)
+
+
+def progress(state):
+    """How far the campaign is: act, area, level, deaths and minutes of play over all its sessions, the books, and what a test
+    start was given (None for a campaign)."""
+    flags, run = set(state["quest_flags"]), state.get("run") or {}
+    return {"act": max(ACTS.index(opened(flags)[-1]) + 1, _act(state["area"]["id"])), "area": state["area"]["id"], "level": state["player"]["level"],
+            "deaths": run.get("deaths"), "minutes_by_act": {act: round(s / 60) for act, s in sorted((run.get("seconds_by_act") or {}).items())},
+            "books": sum(b in flags for b in BOOKS), "books_in_all": len(BOOKS), "test_start": run.get("test_start")}
+
+
+def flags_before(area, until=None):
+    """The quest flags of a character that has done the acts before an area's, and of that act the steps listed before one. For test starts."""
+    number = ACTS.index(act_of(area))
+    steps = [step for act in ACTS[:number] for step in act.STEPS]
+    if until is not None:
+        here = [step.id for step in ACTS[number].STEPS]
+        if until not in here:
+            raise ValueError(f"no step {until} in the act of {area}: {', '.join(here) or 'none written yet'}")
+        steps += ACTS[number].STEPS[:here.index(until)]
+    flags = {f for act in ACTS[:number + 1] for f in act.OPEN}
+    for step in steps:
+        # What it carried then is long used up, where the step can be over that way.
+        spent = [group for group in step.done if not any(f.endswith("Held") for f in group)]
+        flags.update((spent or step.done)[-1], (f for f in step.needs if not f.endswith("Held")))
+    return sorted(flags)
+
 
 def finished(step, flags):
     return any(all(f in flags for f in group) for group in step.done)
