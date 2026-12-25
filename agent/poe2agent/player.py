@@ -304,7 +304,10 @@ class Agent:
     def click(self, place, at, now):
         """Walks up to a place and clicks it. True once it has clicked."""
         far = distance(at, (place["x"], place["y"]))
-        beside = self.ready_at.setdefault(("beside", self.area, place["id"]), now) if far <= 25 else now
+        key = "beside", self.entered, place["id"]
+        beside = self.ready_at.setdefault(key, now) if far <= 25 else now
+        if far > 25:
+            self.ready_at.pop(key, None)        # it counts anew the next time it comes here
         if far > 7 and now - beside < 6:     # some stand in a wall: the last cells are the click's own
             self.go(at, (place["x"], place["y"]), now, near=5)
             return False
