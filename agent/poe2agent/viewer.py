@@ -6,6 +6,8 @@ import pathlib
 import threading
 import urllib.parse
 
+from . import quests
+
 PAGE = pathlib.Path(__file__).with_name("map.html")
 TRAIL = 600
 NAMES = {
@@ -36,6 +38,10 @@ def in_words(event, values):
         return f"Put on {values['name']}" + (f" instead of {values['instead_of']}" if values["instead_of"] else "")
     if event == "identify":
         return f"Identified {values['name']}"
+    if event == "quest":
+        return f"Quest step done: {values['name']}"
+    if event == "book":
+        return f"Used {values['name']}: passive points for good"
     if event == "llm_ignored":
         return "The AI gave no usable answer, so the built-in rules chose"
     if event == "goal_set":
@@ -44,6 +50,11 @@ def in_words(event, values):
 
 
 def goal_in_words(goal):
+    if goal and goal.startswith("quest:"):
+        words = quests.BY_ID[goal[6:]].words
+        return f"Quest: {words[0].upper()}{words[1:]}"
+    if goal and goal.startswith("area:"):
+        return f"Go to {name(goal[5:])} to gain levels"
     return "Choosing" if not goal else f"Go to {name(goal[5:])}" if goal.startswith("exit:") else "Explore this area"
 
 
@@ -112,6 +123,8 @@ class Viewer:
             "exits": [[e["x"], e["y"], name(e["destination"])] for e in state["exits"]],
             "chests": [[c["x"], c["y"]] for c in state["chests"]],
             "objects": [[o["x"], o["y"], o["type"].rsplit("/", 1)[-1]] for o in state["objects"]],
+            "landmarks": [[l["x"], l["y"], l["kind"], l["name"], l["ready"]] for l in state.get("landmarks", [])],
+            "quests": [s.words for s in quests.open_steps(set(state["quest_flags"]))] if agent.quests else [],
             "events": list(events),
         }).encode()
 

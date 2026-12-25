@@ -7,6 +7,7 @@ import urllib.parse
 SYSTEM = (
     "You guide a Path of Exile 2 character that should get as far as possible. Another program fights and walks. "
     "You choose the next goal from the options, by the facts given with each. "
+    "Quests come first, above all those that open the way on and those that give passive points for good. "
     "When an option is on the speedrun route: go on as soon as you are ready, fight first when you are short of levels. "
     "Several deaths in an area mean it is too hard now: leave for an easier or lower-level area. "
     "Monsters well below the character's level give almost nothing: leave for a higher-level or new area. "
@@ -80,7 +81,9 @@ def options(state, explored_out, memory=None, route=None):
 
 
 def by_rules(state, choices, memory, route=None):
-    """The goal without an LLM: the route's, else explore, then the least visited area."""
+    """The goal without an LLM: a quest, the route's, else explore, then the least visited area."""
+    if quest := next((c for c in choices if c.startswith(("quest:", "area:"))), None):
+        return quest
     if route and (found := on_route(state, "explore" not in choices, memory, route)) and next(iter(found)) in choices:
         return next(iter(found))
     if "explore" in choices:

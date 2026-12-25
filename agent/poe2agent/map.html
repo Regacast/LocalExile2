@@ -41,7 +41,7 @@
   <h2>On the map</h2>
   <div class="key">
     <div><span style="background:#ffffff"></span>Character</div><div><span style="background:#e0574a"></span>Monster</div>
-    <div><span style="background:#e9c84a"></span>Loot</div><div><span style="background:#58c78a"></span>Exit</div>
+    <div><span style="background:#e9c84a"></span>Loot</div><div><span style="background:#58c78a"></span>Exit</div><div><span style="background:#ffd34f"></span>Quest</div><div><span style="background:#ff5a4f"></span>Boss</div><div><span style="background:#5ab0ff"></span>Waypoint</div>
     <div><span style="background:#b0824f"></span>Chest</div><div><span style="background:#7f8a99"></span>Person, object</div>
   </div>
 </aside>
@@ -93,6 +93,7 @@ function draw() {
   line([[p.x, p.y], ...view.path], "#7cc4ff", [6, 5]);
   view.objects.forEach(([x, y]) => dot(x, y, 3, "#7f8a99"));
   view.chests.forEach(([x, y]) => dot(x, y, 3, "#b0824f"));
+  (view.landmarks || []).forEach(([x, y, kind, , ready]) => { if (ready) dot(x, y, kind === "waypoint" ? 5 : 6, kind === "boss" ? "#ff5a4f" : kind === "waypoint" ? "#5ab0ff" : "#ffd34f"); });
   view.exits.forEach(([x, y, to]) => { dot(x, y, 7, "#58c78a"); label(to, x, y, "#8fe0b4"); });
   view.items.forEach(([x, y, , name]) => { g.save(); g.translate(X(x), Y(y)); g.rotate(Math.PI / 4); g.fillStyle = "#e9c84a"; g.fillRect(-4, -4, 8, 8); g.restore();
     if (!whole && name) label(name, x, y, "#e9c84a"); });

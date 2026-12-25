@@ -82,8 +82,14 @@ partial class Program
         var layouts = new Dictionary<ushort, (uint Seed, ServerLevelsPoe2.AreaData Layout)>();
         var closed = new HashSet<ushort>();   // areas this server cannot make: their exits are taken away
         ushort area = start.Hash, from = 0;
+        bool byWaypoint = false;
         uint ticket = 0;
-        var clock = Stopwatch.StartNew();
+        // The game's clock runs Game_POE2_HEADLESS_SPEED times as fast as the PC's, in the same frames.
+        double speed = double.TryParse(Environment.GetEnvironmentVariable("Game_POE2_HEADLESS_SPEED"), System.Globalization.CultureInfo.InvariantCulture, out double s)
+            ? Math.Clamp(s, 1, 10) : 1;
+        const double Frame = InstanceSessionPoe2.FrameMs / 1000.0;
+        var pc = Stopwatch.StartNew();
+        double Now() => pc.Elapsed.TotalSeconds * speed;
         while (true)
         {
             if (await HeadlessLayout(area, layouts, seeds) is not { } made)
@@ -91,26 +97,30 @@ partial class Program
                 Console.Error.WriteLine($"[headless] {Poe2AreaId(area)} cannot be made on this server");
                 if (from == 0) return;
                 closed.Add(area);
-                (area, from) = (from, area);
+                (area, from, byWaypoint) = (from, area, false);
                 continue;
             }
-            if (from != 0) Poe2Areas.CameFrom[++ticket] = new(from);
+            if (from != 0) Poe2Areas.CameFrom[++ticket] = new(from, ByWaypoint: byWaypoint);
             var visit = EnterPoe2Headless(character, area, ticket, made.Seed, made.Layout, closed);
             var session = visit.Session;
             var player = new Poe2HeadlessPlayer(session);
-            player.Enter(clock.Elapsed.TotalSeconds);
-            var source = new Poe2AgentFeed.Source(radius => session.AgentView(clock.Elapsed.TotalSeconds, radius),
-                radius => session.AgentMapView(clock.Elapsed.TotalSeconds, radius), player.Act);
+            double played = Now();
+            player.Enter(played);
+            var source = new Poe2AgentFeed.Source(radius => session.AgentView(Now(), radius),
+                radius => session.AgentMapView(Now(), radius), player.Act);
             Poe2AgentFeed.Attach(source);
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(InstanceSessionPoe2.FrameMs));
             while (session.LeavingTo is null)
             {
                 await timer.WaitForNextTickAsync(stop);
-                try { player.Frame(clock.Elapsed.TotalSeconds); }
+                double now = Now();
+                // A PC that cannot keep up skips frames, as at the normal speed.
+                int frames = Math.Clamp((int)Math.Round((now - played) / Frame), 1, (int)Math.Ceiling(speed));
+                try { for (int i = frames; i-- > 0 && session.LeavingTo is null;) player.Frame(played = now - i * Frame); }
                 catch (Exception e) { Console.WriteLine($"[headless] frame: {e.GetType().Name}: {e.Message}\n{e.StackTrace}"); }
             }
             character = visit.Leave();
-            (from, area) = (area, session.LeavingTo.Value);
+            (from, area, byWaypoint) = (area, session.LeavingTo.Value, session.LeavingAtWaypoint);
             Console.WriteLine($"[headless] {Poe2AreaId(from)} -> {Poe2AreaId(area)}: level {character.Level}, {character.Gold} gold");
         }
     }

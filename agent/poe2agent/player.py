@@ -1,6 +1,7 @@
 """The fast part: walks, fights, drinks and loots, about ten times a second. No LLM in here."""
 import math
 
+from . import quests
 from .build import next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
@@ -62,6 +63,9 @@ class Agent:
         self.at_exit, self.stepping_off = None, None
         self.refused, self.raising = set(), 0.0
         self.retreat, self.retreat_until, self.stand_until = None, 0.0, 0.0
+        self.quests = config.get("quests", {}).get("enabled", False) and hasattr(body, "use")
+        self.finished, self.goal_deaths, self.waiting = None, 0, {}
+        self.quest_since, self.idle_since, self.way = 0.0, None, None
 
     # ---- one step -------------------------------------------------------------------------------------------------
 
@@ -85,10 +89,14 @@ class Agent:
         self.choose(state, now)
         self.drink(player, now)
         self.improve(state, now)
+        if state.get("talking"):
+            self.body.attack(False)
+            return self.body.move(())       # the dialogue goes on by itself
         if now >= self.running_until and (self.fight(state, at, now) or self.raise_dead(state, now) or self.loot(state, at, now)):
             return
         self.body.attack(False)
-        self.follow_goal(state, at, now)
+        if not self.visit_waypoint(state, at, now):
+            self.follow_goal(state, at, now)
 
     def once(self, name, now, wait, act):
         """Does something at most every so many seconds."""
@@ -104,7 +112,10 @@ class Agent:
         if area != self.area:
             self.log("area", area=area, level=player["level"], last_area_seconds=round(now - self.entered) if self.area else 0,
                      last_area_kills=self.memory["kills_here"])
-            self.area, self.entered, self.goal, self.path, self.monsters = area, now, None, [], {}
+            self.area, self.entered, self.path, self.monsters = area, now, [], {}
+            if self.step_of_goal() is None:
+                self.goal = None        # a quest goes on in the next area
+            self.quest_since, self.idle_since, self.way = now, None, None
             self.map = self.maps.setdefault(area, AreaMap())
             # Generated areas can come back with another layout, so the walls are read again.
             version = self.map.version
@@ -127,7 +138,11 @@ class Agent:
             self.memory["deaths_by_area"][area] = self.memory["deaths_by_area"].get(area, 0) + 1
             self.memory.setdefault("died_at", {})[area] = player["level"]
             # Killed again soon after coming back: what waits there is too much, so the next time it runs.
-            self.running, self.died = now - self.died < 40, now
+            step = self.step_of_goal()
+            self.running, self.died = now - self.died < 40 and not (step and step.kind == "boss" and step.area == area), now
+            if step and step.area == area:
+                deaths = self.memory.setdefault("quest_deaths", {})
+                deaths[step.id] = deaths.get(step.id, (0, 0))[0] + 1, player["level"]
             self.goal = None
             self.planner.hurry()
             self.log("death", area=area, level=player["level"], deaths=self.memory["deaths"],
@@ -136,6 +151,14 @@ class Agent:
             self.monsters = {}      # it came back somewhere else: those monsters are far, not dead
             self.running_until = now + 10 if self.running else 0.0
         self.alive = player["alive"]
+        if self.quests:
+            done = {s.id for s in quests.STEPS if quests.finished(s, set(state["quest_flags"]))}
+            for step in quests.STEPS if self.finished is not None else ():
+                if step.id in done - self.finished:
+                    self.log("quest", name=step.words, bonus=step.bonus, level=player["level"])
+                    self.quest_since = now
+            self.finished = done | (self.finished or set())
+            self.memory["quests"] = len(done)
         here = {m["id"]: m for m in state["monsters"]}
         # Gone while it was near: dead. One that was far off may only have left the feed's radius.
         killed = sum(1 for i, m in self.monsters.items() if i not in here and m["distance"] < 60)
@@ -168,9 +191,25 @@ class Agent:
 
     # ---- goals ----------------------------------------------------------------------------------------------------
 
+    def step_of_goal(self):
+        return quests.BY_ID.get(self.goal[6:]) if self.goal and self.goal.startswith("quest:") else None
+
     def choose(self, state, now):
-        choices = options(state, self.map.unexplored((state["player"]["x"], state["player"]["y"])) is None
-                          if self.goal in (None, "explore") else False, self.memory, self.planner.route)
+        explored_out = self.goal in (None, "explore") and self.map.unexplored((state["player"]["x"], state["player"]["y"])) is None
+        choices = {}
+        if self.quests:
+            waiting = {step for step, until in self.waiting.items() if until > now}
+            choices = quests.goals(state, explored_out, self.memory, self.planner.route, self.config["quests"]["side"], waiting)
+            # A quest begun is finished first, unless it died at it or could not go on.
+            if self.goal and self.goal.startswith("quest:") and self.goal_deaths == self.memory["deaths"]:
+                step = self.step_of_goal()
+                if step.id not in waiting and step in quests.open_steps(set(state["quest_flags"])):
+                    return
+            if not choices:
+                # Every quest waits and all is seen here: another round, for what came since. The ways on may be closed.
+                self.map.visited.clear()
+                choices = {"explore": "look round once more, the quests cannot go on yet"}
+        choices = choices or options(state, explored_out, self.memory, self.planner.route)
         picked = self.planner.poll(state, choices, self.memory)
         if self.goal is not None and self.goal not in choices:
             self.goal = None
@@ -182,21 +221,97 @@ class Agent:
         if picked is not None and picked != self.goal:
             self.log("goal_set", goal=picked, area=self.area)
             self.goal, self.path = picked, []
+            self.goal_deaths, self.quest_since, self.idle_since, self.way = self.memory["deaths"], now, None, None
 
     def follow_goal(self, state, at, now):
-        if self.goal == "explore":
+        if self.goal is None or self.goal == "explore":
             return self.explore(at, now)
-        where = self.goal[5:]
+        if step := self.step_of_goal():
+            return self.pursue(step, state, at, now) if step.area == self.area else self.journey(step.area, state, at, now)
+        if self.goal.startswith("area:"):
+            return self.journey(self.goal[5:], state, at, now)
+        self.leave_by(self.goal[5:], state, at, now)
+
+    def leave_by(self, where, state, at, now):
         exits = [e for e in state["exits"] if e["destination"] == where]
         if self.step_off(at, exits, now):
             return
         if not exits:
             self.goal = None
-        elif now < self.ready_at.get("exit", 0) or not self.walk(at, (exits[0]["x"], exits[0]["y"]), now, near=0):
+        else:
+            self.go(at, (exits[0]["x"], exits[0]["y"]), now, near=0)
+
+    def go(self, at, target, now, near):
+        """Walks to a place that may be far off."""
+        if now < self.ready_at.get("exit", 0) or not self.walk(at, target, now, near):
             # No way there on the ground seen so far: look round for a while, then try again.
             if now >= self.ready_at.get("exit", 0):
                 self.ready_at["exit"] = now + 10
+            goal = self.goal
             self.explore(at, now)
+            self.goal = goal if goal and goal.startswith("quest:") else self.goal     # all seen: it only waits
+
+    # ---- quests ---------------------------------------------------------------------------------------------------
+
+    def put_off(self, step, why, now, seconds):
+        self.log("quest_put_off", name=step.words, why=why)
+        self.waiting[step.id] = now + seconds
+        self.goal, self.idle_since = None, None
+
+    def pursue(self, step, state, at, now):
+        """Does the quest's step in this area: goes to its place and fights, clicks or talks there."""
+        if now - self.quest_since > self.config["quests"]["patience"]:
+            return self.put_off(step, "it takes too long", now, 300)
+        ready = quests.places(step, state)
+        if not ready:
+            # Una is on her way, or a boss's item is still to be picked up.
+            self.idle_since = self.idle_since or now
+            if now - self.idle_since > 20:
+                there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
+                return self.put_off(step, "its place is there but not ready" if there else "its place is not in this area", now, 120)
+            return self.body.move(())
+        self.idle_since, place = None, ready[0]
+        if step.kind in ("boss", "gate"):
+            return self.go(at, (place["x"], place["y"]), now, near=10 if step.kind == "gate" else 4)
+        self.click(place, at, now)
+
+    def click(self, place, at, now):
+        """Walks up to a place and clicks it. True once it has clicked."""
+        far = distance(at, (place["x"], place["y"]))
+        beside = self.ready_at.setdefault(("beside", self.area, place["id"]), now) if far <= 25 else now
+        if far > 7 and now - beside < 6:     # some stand in a wall: the last cells are the click's own
+            self.go(at, (place["x"], place["y"]), now, near=5)
+            return False
+        self.anchor = None
+        self.body.move(())
+        self.once(("click", place["id"]), now, 2.5, lambda: self.body.use(place["id"]))
+        return True
+
+    def journey(self, target, state, at, now):
+        """On to another area, by an exit or a waypoint."""
+        if target == self.area:
+            self.goal = None
+            return self.body.move(())
+        self.way = self.way or quests.way_to(state, target)
+        if self.way is None:
+            self.goal = None
+            return self.body.move(())
+        how, where = self.way
+        if how == "exit":
+            return self.leave_by(where, state, at, now)
+        waypoint = next(l for l in state["landmarks"] if l["kind"] == "waypoint")
+        if self.click(waypoint, at, now) and self.once("travel", now, 1.0, lambda: None):
+            self.body.travel(where)
+
+    def visit_waypoint(self, state, at, now):
+        """A waypoint it has not been at yet, when it is not too far: the way back to the camp and on again."""
+        if not self.quests or state["area"]["town"] or self.area in state["waypoints"] or now - self.entered > 120:
+            return False
+        waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint"), None)
+        if waypoint is None or waypoint["distance"] > self.config["quests"]["waypoint_within"]:
+            return False
+        self.go(at, (waypoint["x"], waypoint["y"]), now, near=8)
+        return True
 
     def step_off(self, at, exits, now):
         """An exit the character came in by only works again after it has walked away from it."""
@@ -262,6 +377,10 @@ class Agent:
             return
         self.ready_at["improve"] = now + 1
         level = state["player"]["level"]
+        book = next(iter(state.get("quest_items", ())), None)
+        if book and self.first_time("quest_item", book["name"], now):
+            self.log("book", name=book["name"], level=level)
+            return self.body.use_item(book["id"])
         passive = next_passive(state["passives"], self.config["passives"], {what for kind, what in self.refused if kind == "passive"})
         if passive:
             name = next(n["name"] for n in state["passives"]["nodes"] if n["id"] == passive[0])
@@ -336,7 +455,9 @@ class Agent:
         caster = any(g["slot"] == "weapon" and "spell_hit" in g["stats"] for g in state["gear"])
         rules = rules | rules["caster"] if caster else rules
         # On the way to an exit it runs past what does not stand in the way.
-        notice = rules["notice"] if self.goal == "explore" else rules["notice_running"]
+        step = self.step_of_goal()
+        # Where a quest is done it fights its way: what it runs past there would gather at the quest's place.
+        notice = rules["notice"] if self.goal == "explore" or step and step.area == self.area else rules["notice_running"]
         near = [m for m in state["monsters"] if m["distance"] <= notice
                 and self.skipped_loot.get(m["id"], 0) <= now]
         if not near or state["area"]["town"]:
@@ -417,9 +538,12 @@ class Agent:
             return False
         within = rules["within"] if self.goal == "explore" else rules["within_running"]
         for item in state["items"]:
-            if item["distance"] > within or self.skipped_loot.get(item["id"], 0) > now:
+            quest = self.quests and item.get("quest")
+            if item["distance"] > (120 if quest else within) or self.skipped_loot.get(item["id"], 0) > now:
                 continue
-            if item["name"] in rules["skip"] or rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
+            if quest:
+                pass
+            elif item["name"] in rules["skip"] or rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
                 continue
             self.body.attack(False)
             first = self.ready_at.setdefault(f"loot{item['id']}", now)

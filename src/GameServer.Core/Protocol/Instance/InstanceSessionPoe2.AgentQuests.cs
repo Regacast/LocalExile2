@@ -1,0 +1,82 @@
+using GameServer.Core.World;
+
+namespace GameServer.Core.Protocol.Instance;
+
+/// <summary>A place of the area a quest or a route needs, wherever it is, as the exits are listed: <paramref name="Kind"/>
+/// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate" or "waypoint".</summary>
+/// <param name="Ready">Whether there is something to do there now, with the character's quest flags.</param>
+public sealed record AgentLandmark(uint Id, string Kind, string Name, string Type, int X, int Y, double Distance, bool Ready);
+/// <summary>A quest item of the bag that a right-click uses (a book of passive points).</summary>
+public sealed record AgentQuestItem(uint Id, string Name);
+/// <summary>The open dialogue: whether an option's talk plays, the options that move a quest on, and an open reward
+/// window's items.</summary>
+public sealed record AgentTalk(uint Npc, bool Playing, IReadOnlyList<int> Options, IReadOnlyList<uint> Rewards);
+
+public sealed partial class InstanceSessionPoe2
+{
+    /// <summary>The dialogue as its window shows it, or null without one.</summary>
+    public AgentTalk? AgentDialogue
+    {
+        get
+        {
+            lock (_lock)
+                return _talkingTo != 0 && ServerObjectIndex(_talkingTo) is int i
+                    ? new(_talkingTo, _inNpcTalk, AgentTalkOptions(i), [.. _rewardChoices.Keys.Order()]) : null;
+        }
+    }
+
+    // The options a player follows a quest with: those that set a flag it has not, and rewards not taken yet.
+    IReadOnlyList<int> AgentTalkOptions(int i) =>
+        [.. _objects[i].Talks.Values.Where(t => t.Available(_questFlags) && (t.Category == "QuestReward" ? _quests.Offer(t.Offer) is not null
+                : (t.Category == "Quests" || t.ScriptFlags.Count + t.DelayedFlags.Count > 0)
+                    && t.StartFlags.Concat(t.FinishFlags).Concat(t.DelayedFlags.Select(f => f.Flag)).Any(f => !_questFlags.Contains(f))))
+            .Select(t => t.Index).Order()];
+
+    // Whether the client shows the NPC and lets it be clicked: Una and the Hooded One stand in the camp several times over,
+    // one for each part of the story.
+    bool AgentShown(ServerObjectPoe2 o) =>
+        o.Present(_questFlags) && o.State("visible") is not 0 && o.State("hide") is not 1 && o.State("released") is null or 3
+        && Poe2QuestObjects.Summons.Values.All(s => !string.Equals(s.Npc, o.TypePath, StringComparison.OrdinalIgnoreCase) || o.State(s.State) is not 0);
+
+    bool AgentUseReady(ServerObjectPoe2 o) =>
+        !o.Present(_questFlags) ? false
+        : string.Equals(o.TypePath, Poe2QuestObjects.Obelisk, StringComparison.OrdinalIgnoreCase)
+            ? o.TransitionState != 2 && Poe2QuestObjects.ObelisksDone(_questFlags) < Poe2QuestObjects.ObeliskFlags.Length
+        : Poe2QuestObjects.Summons.ContainsKey(o.TypePath) ? Poe2QuestObjects.CanSummon(o, _questFlags)
+        : Poe2QuestObjects.Uses.GetValueOrDefault(o.TypePath) is { } use && use.Requires.All(_questFlags.Contains) && !use.Excludes.Any(_questFlags.Contains);
+
+    IReadOnlyList<AgentLandmark> AgentLandmarks(double now, Func<double, double, double> from)
+    {
+        static string Last(string path) => path[(path.LastIndexOf('/') + 1)..];
+        var found = new List<AgentLandmark>();
+        void Add(uint id, string kind, string name, string type, int x, int y, bool ready) =>
+            found.Add(new(id, kind, name, type, x, y, from(x, y), ready));
+
+        foreach (var (i, b) in _bosses)
+            if (!b.Dead && !b.Away && MonsterAliveInWorld(i))
+            {
+                var cell = _monsterStates[i].Walk.KnownCell(now);
+                Add(MonsterId(i), "boss", _monsters[i].Variety?.Name ?? Last(_monsters[i].VarietyId), _monsters[i].VarietyId, (int)cell.X, (int)cell.Y, true);
+            }
+        for (int i = 0; i < _objects.Length; i++)
+        {
+            var o = _objects[i];
+            if (o.IsNpc) { if (AgentShown(o)) Add(ServerObjectId(i), "npc", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentTalkOptions(i).Count > 0); }
+            else if (o.IsWaypoint) Add(ServerObjectId(i), "waypoint", "Waypoint", o.TypePath, o.GridX, o.GridY, true);
+            else if (QuestObjectsOn && Poe2QuestObjects.IsUseObject(o.TypePath)) Add(ServerObjectId(i), "use", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentUseReady(o));
+            else if (string.Equals(o.TypePath, Poe2QuestObjects.GateBlocker, StringComparison.OrdinalIgnoreCase))
+                Add(ServerObjectId(i), "gate", Last(o.TypePath), o.TypePath, o.GridX, o.GridY,
+                    _questFlags.Contains("GraveyardKey1Held") && _questFlags.Contains("GraveyardKey2Held"));
+        }
+        for (int i = 0; i < _chests.Length; i++)
+            if (_chests[i] is { Opened: false, QuestDrop: not null } c)
+                Add(ChestId(i), "chest", Last(c.TypePath), c.TypePath, c.GridX, c.GridY, true);
+        return [.. found.OrderBy(l => l.Distance)];
+    }
+
+    // The quest items a use consumes, but for those already used once.
+    IReadOnlyList<AgentQuestItem> AgentQuestItems() =>
+        [.. _mainInventory.Items.Select(e => (e.Id, Type: _itemTypesByHash.GetValueOrDefault(e.Item.TypeHash)))
+            .Where(e => e.Type is not null && _quests.QuestItemOf(e.Type.Id) is { Used: { } used, Script.Length: > 0 } && !_questFlags.Contains(used))
+            .Select(e => new AgentQuestItem(e.Id, e.Type!.Name))];
+}

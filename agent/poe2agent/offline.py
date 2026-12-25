@@ -75,6 +75,16 @@ class OfflineWorld(Feed):
     def cut(self, uncut, name):
         self._act(cut=uncut, gem=name)
 
+    def use(self, place):
+        """Clicks an NPC, a quest's object or chest, or a waypoint. The server's player follows a dialogue to its end."""
+        self._act(use=place)
+
+    def use_item(self, item):
+        self._act(use_item=item)
+
+    def travel(self, area):
+        self._act(travel=area)
+
     def respawn(self):
         self._act(respawn=True)
 
@@ -103,7 +113,8 @@ class Server:
             raise SystemExit("the server is not built: dotnet build GameServer.slnx -c Release")
         environment = os.environ | {k: str(v) for k, v in self.settings.get("server", {}).items() if str(v) != ""}
         environment |= {"Game_POE2_HEADLESS": "1", "Game_POE2_AGENT_FEED_PORT": str(urllib.parse.urlsplit(self.url).port),
-                        "Game_POE2_HEADLESS_CLASS": self.settings["class"], "Game_POE2_HEADLESS_AREA": self.settings["area"]}
+                        "Game_POE2_HEADLESS_CLASS": self.settings["class"], "Game_POE2_HEADLESS_AREA": self.settings["area"],
+                        "Game_POE2_HEADLESS_SPEED": str(self.settings.get("speed", 1))}
         node = pathlib.Path(os.environ.get("ProgramFiles", ""), "nodejs")
         if shutil.which("node") is None and node.is_dir():
             environment["PATH"] = f"{node}{os.pathsep}{environment.get('PATH', '')}"

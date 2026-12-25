@@ -29,6 +29,20 @@ This starts the server itself, puts a new level 1 Witch in Clearfell Encampment 
 
 The dataset must be in the repository's `data` folder. `[offline]` in `config.toml` sets the class, the first area and the server's switches.
 
+`speed` in `[offline]` runs the game up to 10 times as fast; `--minutes` counts the game's minutes. 4 or 5 is known to work.
+
+### Quests
+
+In `offline` Act 1's quests come first (`[quests]`), as steps in `poe2agent/quests.py`: the area, the place or boss, the level to start at, and what it gives. A step begun is finished before another, unless she dies at it or cannot go on. Too weak for all of them, she fights where the route suits her level. She takes waypoints back to the camp.
+
+- **The way on:** the Red Vale's runes, Renly's spikes, the Hooded One, Una, the Grim Tangle's roots, Asinia and Draven for their keys, the memorial gate, Lachlann.
+- **Passive points for good:** the Crowbell in the Hunting Grounds and Una's lute in the Ogham Farmlands, 2 passive and 2 weapon set points each. The books are used at once.
+- **Other rewards:** the Devourer (gold, a support gem), the King in the Mists (a charm), the Executioner (an uncut gem). Then Count Geonor.
+
+This dataset gives nothing lasting for Beira, Candlemass and the King in the Mists' skull, so she does not go out of her way for them. `side = false` leaves out all that the way on does not need.
+
+Seen on real maps so far: up to the Devourer and Renly's reward. In the Grim Tangle Una's call point was not ready, for a reason not found yet; the steps after it are only tested in the stand-in world or not at all.
+
 ### The Witch
 
 She plays a minion build after two levelling guides: [Act 1](https://allthings.how/path-of-exile-2-witch-minion-leveling-build/) and [levels 9 to 24](https://allthings.how/path-of-exile-2-minion-witch-levels-9-24/). She starts with what the Riverbank gives, which these runs skip: a wand, a Rattling Sceptre with its two Skeletal Warriors, and an uncut gem.
@@ -56,6 +70,7 @@ Before every key press the agent checks that the window in front is a game conne
 
 | Setting | Change it when |
 | --- | --- |
+| `quests.side`, `quests.patience` | she spends too long beside the main way, or gives a quest up too early |
 | `llm.device = "cpu"` | the game stutters or runs out of GPU memory |
 | `fight.reach`, `keep_distance` | the character uses a bow (about 35 and 15); a wand has its own in `fight.caster` |
 | `fight.caster.retreat_below`, `stand_seconds` | the Witch dies too often, or runs more than she casts |
@@ -65,8 +80,8 @@ Before every key press the agent checks that the window in front is a game conne
 
 ## Limits
 
-It does not talk to NPCs, trade, craft, or know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
+It talks to NPCs for quests only (`offline`), does not trade or craft, and does not know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
 
 ## Tests
 
-From this folder: `py -m unittest tests.test_agent tests.test_build tests.test_offline tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
+From this folder: `py -m unittest tests.test_agent tests.test_build tests.test_offline tests.test_quests tests.test_windows`. They use the stand-in world and an answer written by the server's own code.

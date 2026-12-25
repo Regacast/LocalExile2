@@ -1,11 +1,13 @@
 using GameServer.Core.Protocol.Instance;
 using GameServer.Core.Protocol.Login;
+using GameServer.Core.World;
 
 /// <summary>What an agent asks of the headless player. Move, Attack and Aim are held until the next command that names
 /// them; the others happen once. Directions and aims are grid cells from the player.</summary>
 internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null, double[]? Aim = null, int? Flask = null,
     int[]? Dodge = null, uint? PickUp = null, bool Respawn = false, uint? Equip = null, string? Slot = null, ushort[]? Passive = null,
-    uint? Cut = null, string? Gem = null, uint? Identify = null, uint? Drop = null)
+    uint? Cut = null, string? Gem = null, uint? Identify = null, uint? Drop = null,
+    uint? Use = null, uint? UseItem = null, string? Travel = null)
 {
     const int Farthest = 1000;
 
@@ -17,6 +19,7 @@ internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null,
         : Flask is not (null or 1 or 2) ? "flask: 1 or 2"
         : Equip is not null && !InstanceSessionPoe2.AgentSlots.ContainsKey(Slot ?? "") ? "equip: an item of the bag, with its slot"
         : Cut is not null && string.IsNullOrEmpty(Gem) ? "cut: an uncut gem of the bag, with the gem's name"
+        : Travel is { } to && Poe2Areas.ById(to) is null ? "travel: an area's id"
         : Passive is { } p && p.Length != 2 ? "passive: a node and its choice or 0"
         : null;
 
@@ -49,7 +52,10 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
     (int X, int Y) _direction, _sent;
     (double X, double Y) _aim;
     bool _attacking;
-    double _nextAttack, _walkAt;
+    double _nextAttack, _walkAt, _nextTalk;
+    // A dialogue is read at a line a third of a second; each option is chosen once in it.
+    const double ReadLine = 0.35, WaypointReach = 20;
+    readonly HashSet<(uint Npc, int Option)> _said = [];
 
     public void Enter(double now)
     {
@@ -67,7 +73,8 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             if (command.Attack is { } attack) _attacking = attack;
             if (command.Aim is [double ax, double ay]) _aim = (ax, ay);
             if (command.Flask is not null || command.Dodge is not null || command.PickUp is not null || command.Respawn
-                || command.Equip is not null || command.Passive is not null || command.Cut is not null || command.Identify is not null || command.Drop is not null)
+                || command.Equip is not null || command.Passive is not null || command.Cut is not null || command.Identify is not null || command.Drop is not null
+                || command.Use is not null || command.UseItem is not null || command.Travel is not null)
             {
                 if (_once.Count >= 16) return "too many actions waiting";
                 _once.Enqueue(command);
@@ -97,6 +104,7 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
         {
             // The client's character finishes its swing before it walks on.
             bool free = now >= session.AttackFreeAt;
+            Talk(now);
             if (free) Walk(direction, now);
             foreach (var command in once) Once(command, now);
             if (attacking && free && now >= _nextAttack) Attack(aim, now);
@@ -140,12 +148,44 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             session.Handle(Lift(session.AgentBag, unwanted), now);
             session.Handle(DropHeld, now);
         }
+        if (command.Use is { } place) Click(place, now);
+        if (command.UseItem is { } questItem)
+            session.Handle(new LoginWriter().U16(InstanceFlasksPoe2.UseFlaskId).U8(0).U32(session.AgentBag).U32(questItem).ToArray(), now);
+        // The World panel opens at a waypoint only.
+        if (command.Travel is { } to && session.AgentView(now, 0)?.Landmarks.FirstOrDefault(l => l.Kind == "waypoint" && l.Distance <= WaypointReach) is { } waypoint)
+            session.Handle(new LoginWriter().U16(InstanceWaypointsPoe2.TravelId).U8(0).U16(Poe2Areas.ById(to)!.Hash).U32(waypoint.Id).U8(0).ToArray(), now);
         if (command.Cut is { } uncut) Cut(uncut, command.Gem!, now);
         if (command.PickUp is { } item && session.AgentView(now, 60)?.Items.FirstOrDefault(i => i.Id == item) is { } there)
         {
             session.Handle(Use(0x20000000u | InstanceSessionPoe2.InteractionActionId, there.Id, there.X, there.Y), now);
             session.Handle(ReleaseButton, now);
         }
+    }
+
+    // A click on an NPC, a quest's object or chest, or a waypoint: the character walks up to it and uses it.
+    void Click(uint id, double now)
+    {
+        if (session.AgentView(now, 0)?.Landmarks.FirstOrDefault(l => l.Id == id && l.Kind is not ("boss" or "gate")) is not { } place) return;
+        _said.Clear();
+        session.Handle(Use(0x20000000u | InstanceSessionPoe2.InteractionActionId, id, place.X, place.Y), now);
+        session.Handle(ReleaseButton, now);
+    }
+
+    // An open dialogue is followed to its end: every option that moves a quest on, its talk, the first of the rewards.
+    void Talk(double now)
+    {
+        if (now < _nextTalk || session.AgentDialogue is not { } talk) return;
+        _nextTalk = now + ReadLine;
+        byte[] close = [0, (byte)InstanceNpcsPoe2.CloseTalkId, 0];
+        if (talk.Playing) session.Handle(close, now);
+        else if (talk.Rewards is [var reward, ..] && _said.Add((reward, -1)))
+            session.Handle(new LoginWriter().U16(InstanceNpcsPoe2.CtrlBuyId).U8(0).U32(reward).U8(0).ToArray(), now);
+        else if (talk.Options.Where(o => !_said.Contains((talk.Npc, o))).Select(o => (int?)o).FirstOrDefault() is { } option)
+        {
+            _said.Add((talk.Npc, option));
+            session.Handle([0, (byte)InstanceNpcsPoe2.ChooseTalkId, 0, (byte)option], now);
+        }
+        else session.Handle(close, now);
     }
 
     // Engraves an uncut gem: a socketed gem of that name goes up to its level, any other becomes a new skill.

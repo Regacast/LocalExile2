@@ -20,6 +20,12 @@ mana_flask = "2"
 dodge = "space"
 stop = "f10"                      # press it at any time to stop the agent
 
+[quests]                          # Act 1's quests come before everything else ("offline" only)
+enabled = true
+side = true                       # also those the way on does not need: permanent passive points, gems, a charm
+patience = 420                    # seconds in one area without getting on, before it does something else for a while
+waypoint_within = 400             # cells it goes out of its way to a new waypoint
+
 [route]                           # a speedrunner's way through Act 1: the areas in order, and the level to enter each at
 enabled = true                    # false: the LLM chooses among every area by itself
 areas = [
@@ -136,6 +142,7 @@ port = 8791
 
 [offline]                         # "offline": the server plays without the game's window
 class = "Witch"                   # with a wand, and a sceptre's two Skeletal Warriors
+speed = 1                         # how many times as fast the game runs, up to 10; --minutes are the game's
 area = "G1_town"                  # where the new character starts; G1_1 is the Riverbank
 
 [offline.server]                  # the server's own settings for these runs; empty: not set
@@ -143,6 +150,7 @@ Game_POE2_BUILD = "1.0"
 Game_POE2_BUNDLES = ""            # the game's Bundles2 folder, when Steam is not in its usual place
 Game_POE2_LEVEL_CHECK = "0"
 Game_POE2_BOSSES = "1"
+Game_POE2_QUEST_OBJECTS = "1"     # the quests' objects are there, and the ways they close
 Game_POE2_CHESTS = "1"
 Game_POE2_PASSIVE_RULES = "1"     # passive points work: one a level, and the nodes' damage counts
 Game_POE2_PASSIVE_DAMAGE = "1"

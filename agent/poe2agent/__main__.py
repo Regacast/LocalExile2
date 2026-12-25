@@ -91,16 +91,18 @@ def open_view(config, browser):
 def offline(config, minutes, browser=False):
     """The agent on this PC's server without the game's window: real areas and monsters, and the map page to watch."""
     from .offline import OfflineWorld, Server
-    url, log = config["feed"]["url"], RunLog(time.monotonic)
+    url, speed = config["feed"]["url"], min(10, max(1, config["offline"].get("speed", 1)))
+    clock = lambda: time.monotonic() * speed        # the game's, as the server runs it
+    log = RunLog(clock)
     print("Starting the server. The first area takes a while.")
     with Server(config["offline"], url, log.path.with_suffix(".server.log")) as server:
         world = OfflineWorld(url, config["keys"])
         agent, view = Agent(config, world, world, Planner(config["llm"], log, route=route(config)), log), open_view(config, browser)
         print(f"Playing. Ctrl+C stops. Log: {log.path}")
-        began, end, waiting = time.monotonic(), time.monotonic() + minutes * 60 if minutes else float("inf"), False
+        began, end, waiting = clock(), clock() + minutes * 60 if minutes else float("inf"), False
         try:
-            while time.monotonic() < end and server.running:
-                started = time.monotonic()
+            while clock() < end and server.running:
+                started = clock()
                 try:
                     agent.step(started)
                     waiting = False
@@ -111,7 +113,7 @@ def offline(config, minutes, browser=False):
                     world.release()
                 if view:
                     view.update(agent, started - began, log.latest)
-                time.sleep(max(0.0, 0.1 - (time.monotonic() - started)))
+                time.sleep(max(0.0, 0.1 - (clock() - started)) / speed)
             if not server.running:
                 print(f"The server stopped. Its log: {server.log_file}")
         except KeyboardInterrupt:
