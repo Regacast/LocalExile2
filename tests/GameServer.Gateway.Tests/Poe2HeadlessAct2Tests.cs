@@ -3,8 +3,8 @@ using GameServer.Core.World;
 
 namespace GameServer.Gateway.Tests;
 
-/// <summary>What Act 2 needs from the headless server: the Final Letter by the dead rhoa of the Path of Mourning with
-/// Shambrin's book for it, and the Water Goddess, whom no ground comes near.</summary>
+/// <summary>What Act 2 needs from the headless server: the Final Letter in the corpses of Deshar with Shambrin's
+/// book for it, and the Water Goddess, whom no ground comes near.</summary>
 public class Poe2HeadlessAct2Tests
 {
     const string BookId = "Metadata/Items/QuestItems/Gallows/Act2/FinalLetterSkillBook";
@@ -32,12 +32,13 @@ public class Poe2HeadlessAct2Tests
         for (double end = now + seconds; now < end;) player.Frame(now += InstanceSessionPoe2.FrameMs / 1000.0);
     }
 
-    // As Program.Poe2QuestObjects.cs has them: the triggers come from the area's placed objects.
-    (InstanceSessionPoe2 Session, Poe2HeadlessPlayer Player) Start(IReadOnlyList<Poe2Areas.PlacedObject> placed, string[] flags, IReadOnlyList<ServerObjectPoe2>? objects = null,
+    (InstanceSessionPoe2 Session, Poe2HeadlessPlayer Player) Start(int[] corpses, string[] flags, IReadOnlyList<ServerObjectPoe2>? objects = null,
         Func<int, int, bool>? walkable = null)
     {
         var session = new InstanceSessionPoe2(new PlayerObjectPoe2(200, 200, 100, Mana: 30, ClassRow: 6), itemTypes: Types, questFlags: flags, quests: Quests,
-            serverObjects: objects, walkable: walkable, levelStarts: [0, 1, 2]) { LaterActsTravel = true, QuestObjectsOn = true, RewardWindow = true, QuestTriggers = [.. Poe2QuestObjects.FinalLetterTriggers(placed)] };
+            serverObjects: objects, walkable: walkable, levelStarts: [0, 1, 2],
+            chests: Poe2QuestObjects.WithQuestDrops([.. corpses.Select(x => new ChestObjectPoe2(Poe2QuestObjects.FallenDekhara, x, 200, ["Positioned", "BaseEvents", "Animated", "Chest", "Stats", "ObjectMagicProperties", "InteractionAction"]))]))
+            { LaterActsTravel = true, QuestObjectsOn = true, RewardWindow = true };
         var player = new Poe2HeadlessPlayer(session);
         player.Enter(now);
         return (session, player);
@@ -45,10 +46,8 @@ public class Poe2HeadlessAct2Tests
 
     AgentLandmark? Place(InstanceSessionPoe2 session, string kind) => session.AgentView(now, 0)!.Landmarks.FirstOrDefault(l => l.Kind == kind);
 
-    static readonly Poe2Areas.PlacedObject Rhoa = new(Poe2QuestObjects.DeadRhoa, null, null, 260, 200, 0);
-
     [Fact]
-    public void The_final_letter_lies_by_the_dead_rhoa_and_Shambrin_gives_a_book_of_passive_points_for_it()
+    public void A_corpse_of_Deshar_holds_the_final_letter_and_Shambrin_gives_a_book_of_passive_points_for_it()
     {
         ServerObjectPoe2 shambrin = new("Metadata/NPC/Four_Act2/MarakethTrader", 200, 230, Components)
         {
@@ -58,16 +57,13 @@ public class Poe2HeadlessAct2Tests
                 new(16, "QuestReward", Requires: ["SuicideNoteDelivered"], Excludes: ["FinalLetterSkillBookUsed"], Start: ["SuicideNoteRewardSeen"], Offer: "FindTheSuicideNote"),
             }.ToDictionary(t => t.Index),
         };
-        var (session, player) = Start([Rhoa], [], [shambrin]);
-        var spot = Place(session, "spot")!;
-        Assert.Equal((Poe2QuestObjects.FinalLetter, 260, 200, true), (spot.Type, spot.X, spot.Y, spot.Ready));
-        Run(player, 1);
-        Assert.Empty(session.GroundItems);      // not from afar
-
-        player.Act(new(Move: [1, 0]));
-        for (int k = 0; k < 40 && Place(session, "item") is null; k++) Run(player, 0.2);
-        Assert.Null(Place(session, "spot"));
-        player.Act(new(Move: [0, 0], Use: Place(session, "item")!.Id));
+        var (session, player) = Start([240, 280], [], [shambrin]);
+        var corpse = Place(session, "chest")!;
+        Assert.Equal((Poe2QuestObjects.FallenDekhara, 240, true), (corpse.Type, corpse.X, corpse.Ready));
+        player.Act(new(Use: corpse.Id));
+        Run(player, 5);
+        Assert.False(Place(session, "chest")!.Ready);       // the other one has nothing more
+        player.Act(new(Use: Place(session, "item")!.Id));
         Run(player, 4);
         Assert.Contains("SuicideNoteHeld", session.QuestFlags);
 
@@ -85,11 +81,12 @@ public class Poe2HeadlessAct2Tests
     [InlineData("SuicideNoteUnavailable")]
     public void The_letter_is_found_once(string flag)
     {
-        var (session, player) = Start([Rhoa with { X = 205 }], [flag]);
-        Run(player, 1);
-        Assert.Null(Place(session, "spot"));
+        var (session, player) = Start([240], [flag]);
+        var corpse = Place(session, "chest")!;
+        Assert.False(corpse.Ready);
+        player.Act(new(Use: corpse.Id));
+        Run(player, 5);
         Assert.Empty(session.GroundItems);
-        Assert.Empty(Poe2QuestObjects.FinalLetterTriggers([Rhoa with { Type = "Metadata/NPC/Four_Act2/OtherGlyph" }]));
     }
 
     // Her altar: nothing to stand on for 24 cells around it.
@@ -118,5 +115,54 @@ public class Poe2HeadlessAct2Tests
         player.Act(new(Use: Place(session, "item")!.Id));
         Run(player, 4);
         Assert.Contains("EssenceOfTheWaterGodHeld", session.QuestFlags);
+    }
+
+    // The Essence falls only while someone is near, and may have waited since an earlier visit.
+    [Fact]
+    public void An_essence_that_never_fell_is_a_place_to_go_to()
+    {
+        ServerObjectPoe2 goddess = new(Poe2LaterQuests.Goddesses[1], 280, 200, [.. Components, "StateMachine"]) { StateDefaults = [("burned", 0)] };
+        var (session, player) = Start([], [Poe2LaterQuests.GoddessPlea, Poe2LaterQuests.GoddessBurned], [goddess], Shrine);
+        var spot = Place(session, "spot")!;
+        Assert.Equal((Poe2LaterQuests.Essence, 255, 200, true), (spot.Type, spot.X, spot.Y, spot.Ready));
+        player.Act(new(Move: [1, 0]));
+        for (int k = 0; k < 40 && Place(session, "item") is null; k++) Run(player, 0.2);
+        Assert.NotNull(Place(session, "item"));
+        Assert.Null(Place(session, "spot"));
+    }
+
+    const string East = "triggerer.EnableWaypoint(G3_1); triggerer.AreaTransitionTo(G3_1, false, 0.1); triggerer.FinishNPCChat();";
+
+    // Asala's option sets no flag: it only opens the waypoint and goes there.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_way_to_the_next_act_is_an_option_that_sets_no_flag_and_comes_last(bool travels)
+    {
+        ServerObjectPoe2 asala = new("Metadata/NPC/Four_Act2/MarakethMatriarchCouncil", 203, 200, Components)
+        {
+            Talks = new NpcTalk[]
+            {
+                new(21, "Quests", Requires: ["HoodedOneA2Revealed"], Excludes: ["Visited-G3_1"], Script: East),
+                new(22, "Quests", Excludes: ["Farewell"], Start: ["Farewell"], Finish: "Farewell"),
+            }.ToDictionary(t => t.Index),
+        };
+        InstanceSessionPoe2 Camp(params string[] flags) => new(new PlayerObjectPoe2(200, 200, 100, Mana: 30, ClassRow: 6), questFlags: flags,
+            quests: new Poe2Quests(["Farewell", "HoodedOneA2Revealed"], [new("G2_town", 0x1111, 2, true), new("G3_1", 0x2222, 3, false)]), serverObjects: [asala]) { QuestTravel = travels };
+        var early = Camp("Farewell");
+        new Poe2HeadlessPlayer(early).Enter(now);
+        Assert.False(Place(early, "npc")!.Ready);
+
+        var session = Camp("HoodedOneA2Revealed");
+        var player = new Poe2HeadlessPlayer(session);
+        player.Enter(now);
+        player.Act(new(Use: Place(session, "npc")!.Id));
+        for (int k = 0; k < 100 && session.AgentDialogue is null; k++) Run(player, 0.01);
+        Assert.Equal([22, 21], session.AgentDialogue!.Options);
+        Run(player, 20);
+        Assert.Contains("Farewell", session.QuestFlags);
+        Assert.Contains("G3_1", session.Waypoints);
+        Assert.Equal(travels ? (ushort)0x2222 : null, session.LeavingTo);
+        if (!travels) Assert.False(Place(session, "npc")!.Ready);
     }
 }

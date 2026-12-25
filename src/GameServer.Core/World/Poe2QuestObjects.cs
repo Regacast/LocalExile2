@@ -340,7 +340,20 @@ public static class Poe2QuestObjects
         [Lutebox] = new("Metadata/Items/QuestItems/Gallows/Act1/Lute", ["UnaLuteSeenLute"],
             ["UnaLuteSeenLute", "UnaLuteQuestHaveLute", "UnaLuteQuestDeliveredLute"], true),
         [BlacksmithChest] = new(BenchTools, [], ["CraftingBenchToolsHeld", BenchToolsUsed], false),
+        [FallenDekhara] = new(FinalLetter, [], ["SuicideNoteHeld", "SuicideNoteUnavailable", "SuicideNoteDelivered"], true),
     };
+
+    /// <summary>
+    /// Tradition's Toll: "Fallen Dekhara", the corpse Deshar's rooms place (four times over; it drops
+    /// nothing of its own), and the Final Letter that Shambrin gives a Book of Specialisation for. Her
+    /// tracker says "Check the base of each tower" and then "You found a recent corpse and a final letter". Ours, as no file
+    /// the server reads says it: that the corpse holds the letter, and that the first one opened does, whichever it is.
+    /// </summary>
+    public const string FallenDekhara = "Metadata/Chests/SpireCorpseChest", FinalLetter = "Metadata/Items/QuestItems/Gallows/Act2/SuicideNote";
+
+    /// <summary>The level's chests, with its item in each that is a quest's (one placed by a named point has it already).</summary>
+    public static IReadOnlyList<ChestObjectPoe2> WithQuestDrops(IReadOnlyList<ChestObjectPoe2> chests) =>
+        [.. chests.Select(c => c.QuestDrop is null && Chests.GetValueOrDefault(c.TypePath) is { } q ? c with { QuestDrop = q.Drop, QuestFlags = q.Flags, NoLoot = q.NoLoot } : c)];
 
     /// <summary>A quest chest of its chests.json type at a named point, opened when the character is past it.</summary>
     public static ChestObjectPoe2 ChestOf(Poe2Chests.ChestType type, int x, int y, float rotation, IReadOnlySet<string> flags, Random random)
@@ -364,21 +377,6 @@ public static class Poe2QuestObjects
         objects.Where(o => string.Equals(o.Type, GateBlocker, StringComparison.OrdinalIgnoreCase))
             .Select(o => new Trigger(o.X, o.Y, GateRadius, ["GraveyardKey1Held", "GraveyardKey2Held"], ["GraveyardKeysUsed"],
                 ["GraveyardKeysUsed", "BitterGuyGraveyardGateOpened"]));
-
-    /// <summary>The abandoned rhoa of the Path of Mourning (G2_8), its glyph.</summary>
-    public const string DeadRhoa = "Metadata/NPC/Four_Act2/DeadRhoaGlyph";
-    public const string FinalLetter = "Metadata/Items/QuestItems/Gallows/Act2/SuicideNote";
-
-    /// <summary>
-    /// Tradition's Toll: the Final Letter, which Shambrin takes for a Book of Specialisation, lies by the dead rhoa. Her quest
-    /// text sends the player to the Path of Mourning to look for an abandoned rhoa, and the glyph there stops counting once her
-    /// quest is given (its options exclude SuicideNoteQuestGiven). Ours, as no file the server reads says it: that the letter
-    /// falls when the player comes near the glyph, and that it does so before the quest is given too (Shambrin has an option
-    /// for a player who found it first).
-    /// </summary>
-    public static IEnumerable<Trigger> FinalLetterTriggers(IReadOnlyList<Poe2Areas.PlacedObject> objects) =>
-        objects.Where(o => string.Equals(o.Type, DeadRhoa, StringComparison.OrdinalIgnoreCase)).Take(1)
-            .Select(o => new Trigger(o.X, o.Y, GateRadius, [], ["SuicideNoteHeld", "SuicideNoteUnavailable", "SuicideNoteDelivered"], [], FinalLetter));
 
     public const int GateRadius = 20, BossSkipRadius = 25;
 

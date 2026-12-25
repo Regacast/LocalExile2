@@ -2,17 +2,23 @@ using GameServer.Core.World;
 
 namespace GameServer.Core.Protocol.Instance;
 
-// What an agent needs in Act 2: the places where a quest item turns up when the player comes near ("spot"), and where to
-// stand for the Water Goddess, who is far from any ground.
+// What an agent needs in Act 2: the Water Goddess, whom no ground comes near, and her Essence of Water, which only falls while
+// the player is by her ("spot"); and the way out of Acts 1 and 2, an option that goes to the next act and may set no flag
+// (Asala's to the jungle).
 public sealed partial class InstanceSessionPoe2
 {
-    // Listed under the item it gives, until the character has it. No object stands for it, so no click names its id.
-    private void AgentSpots(Action<uint, string, string, string, int, int, bool> add)
+    // The options that open another area's waypoint and go there (EnableWaypoint, AreaTransitionTo), until that waypoint is open.
+    IEnumerable<int> AgentTravelOptions(int i) =>
+        _objects[i].Talks.Values.Where(t => t.Category == "Quests" && t.Available(_questFlags) && Poe2QuestTriggers.AreaTransition(t.Script) is not null
+            && Poe2QuestTriggers.EnabledWaypoints(t.Script).Any(a => _quests.WaypointBit(a) is not null && !_waypoints.Contains(a))).Select(t => t.Index).Order();
+
+    // Where the Essence will fall, for one who burned her and went away. No object stands for it, so no click names its id.
+    private void AgentSpots(double now, Action<uint, string, string, string, int, int, bool> add)
     {
-        for (int i = 0; i < QuestTriggers.Count; i++)
-            if (QuestTriggers[i] is { Drop: { } drop } spot && !_firedTriggers.Contains(i) && !HadQuestItem(drop))
-                add(uint.MaxValue - (uint)i, "spot", _itemTypes.GetValueOrDefault(drop)?.Name ?? drop[(drop.LastIndexOf('/') + 1)..], drop, spot.X, spot.Y,
-                    spot.Requires.All(_questFlags.Contains) && !spot.Excludes.Any(_questFlags.Contains));
+        if (LaterActsQuests && !_essenceFell && _questFlags.Contains(Poe2LaterQuests.GoddessBurned) && !HadQuestItem(Poe2LaterQuests.Essence)
+            && Array.Find(_objects, o => Poe2LaterQuests.Goddesses.Contains(o.TypePath, StringComparer.OrdinalIgnoreCase)) is { } goddess
+            && AgentStand(now, Poe2LaterQuests.GoddessBurn, goddess.GridX, goddess.GridY) is var at)
+            add(uint.MaxValue, "spot", "Essence of Water", Poe2LaterQuests.Essence, at.X, at.Y, true);
     }
 
     // The object's own cell, or for one that is clicked from afar (Poe2LaterQuests.Reach) the ground nearest to it, on the

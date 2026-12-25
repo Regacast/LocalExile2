@@ -297,8 +297,8 @@ class Agent:
         self.idle_since, place = None, ready[0]
         if self.by_way(place, state, at, now):
             return
-        if step.kind in ("boss", "gate") and place["kind"] != "item":
-            return self.go(at, (place["x"], place["y"]), now, near=10 if step.kind == "gate" else 4)
+        if step.kind in ("boss", "gate", "spot") and place["kind"] != "item":
+            return self.go(at, (place["x"], place["y"]), now, near=4 if step.kind == "boss" else 10)
         self.click(place, at, now)
 
     def click(self, place, at, now):
