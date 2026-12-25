@@ -7,11 +7,18 @@ namespace GameServer.Core.Protocol.Instance;
 public sealed record AgentPool(int Current, int Maximum);
 public sealed record AgentFlask(int Slot, string Name, int Charges, int MaximumCharges, int ChargesPerUse);
 public sealed record AgentSkill(int BarSlot, uint SkillId, string? Name);
+/// <param name="Spirit">What is still free of the pool, and the pool.</param>
+/// <param name="Busy">The seconds until its action in progress ends.</param>
+/// <param name="Resists">Whether the server counts resistances, armour and evasion (Game_POE2_COMBAT_RULES).</param>
 public sealed record AgentPlayer(string Name, int Level, uint Experience, uint Gold, bool Alive, int X, int Y, bool Walking,
-    AgentPool Life, AgentPool Mana, AgentPool EnergyShield, IReadOnlyList<AgentFlask> Flasks, IReadOnlyList<AgentSkill> Skills);
+    AgentPool Life, AgentPool Mana, AgentPool EnergyShield, IReadOnlyList<AgentFlask> Flasks, IReadOnlyList<AgentSkill> Skills,
+    AgentPool Spirit, double Busy, bool Resists);
 public sealed record AgentArea(string? Id, int Act, int Level, bool Town);
+/// <param name="OnYou">It goes for the player, not for a minion.</param>
+/// <param name="Reach">The cells it strikes from.</param>
+/// <param name="Speed">Cells a second.</param>
 public sealed record AgentMonster(uint Id, string Name, string Type, string Rarity, int Level, double Life, double MaximumLife,
-    double X, double Y, double Distance, bool Aggro);
+    double X, double Y, double Distance, bool Aggro, bool OnYou, double Reach, double Speed, bool Cursed);
 /// <param name="Fits">Whether the bag has room for it.</param>
 public sealed record AgentItem(uint Id, string? Name, string? Class, string Rarity, int Stack, int X, int Y, double Distance,
     AgentGear? Gear, bool Quest = false, bool Fits = true);
@@ -21,7 +28,7 @@ public sealed record AgentQuest(string Id, string Name, string Objective);
 public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, AgentPlayer Player, IReadOnlyList<AgentMonster> Monsters,
     IReadOnlyList<AgentItem> Items, IReadOnlyList<AgentExit> Exits, IReadOnlyList<AgentObject> Objects, IReadOnlyList<AgentObject> Chests,
     IReadOnlyList<AgentQuest> Quests, IReadOnlyList<AgentGear> Gear, AgentPassives? Passives, IReadOnlyList<AgentGem> Gems,
-    IReadOnlyList<AgentUncut> Uncut, IReadOnlyList<AgentMinion> Minions, int Raisable, int Scrolls,
+    IReadOnlyList<AgentUncut> Uncut, IReadOnlyList<AgentLoose> Supports, IReadOnlyList<AgentOrb> Orbs, IReadOnlyList<AgentDanger> Dangers, IReadOnlyList<AgentMinion> Minions, int Raisable, int Scrolls,
     IReadOnlyList<AgentLandmark> Landmarks, IReadOnlyList<string> QuestFlags, IReadOnlyList<AgentQuestItem> QuestItems, IReadOnlyList<string> Waypoints,
     bool Talking, IReadOnlyList<AgentOffer>? Shop, int BagFree);
 
@@ -59,7 +66,7 @@ public sealed partial class InstanceSessionPoe2
                 var (m, cell) = (_monsters[i], _monsterStates[i].Walk.KnownCell(now));
                 return new AgentMonster(MonsterId(i), m.Variety?.Name ?? m.VarietyId[(m.VarietyId.LastIndexOf('/') + 1)..], m.VarietyId,
                     m.Object.Rarity.ToString(), m.Level, _monsterLife[i], BossMaxLifeOf(i), cell.X, cell.Y, From(cell.X, cell.Y),
-                    _monsterStates[i].Aggro);
+                    _monsterStates[i].Aggro, _monsterStates[i].Aggro && _monsterStates[i].Target is null, AgentReach(i), m.Variety?.MovementSpeed ?? 0, MonsterDebuffs(i, now).Count > 0);
             }).Where(m => m.Distance <= radius).OrderBy(m => m.Distance).ToArray();
 
             var sheet = CurrentSheet();
@@ -82,7 +89,9 @@ public sealed partial class InstanceSessionPoe2
                     && slot < InstanceGemsPoe2.SkillSlotCount && _gems.TryGetValue((byte)slot, out var gem) ? gem.Gem.Name : null)).ToArray();
 
             var player = new AgentPlayer(_player.Name, _level, _experience, _gold, _playerLife > 0, at.X, at.Y, Walk.Walking,
-                new(_playerLife, _maximumLife), new(_playerMana, _maximumMana), new(_playerEnergyShield, _maximumEnergyShield), flasks, skills);
+                new(_playerLife, _maximumLife), new(_playerMana, _maximumMana), new(_playerEnergyShield, _maximumEnergyShield), flasks, skills,
+                new(Math.Max(0, SpiritMaximumUnlocked() - SpiritReserved), SpiritMaximumUnlocked()), Math.Round(Math.Max(0, _attackFreeAt - now), 2), CombatRules);
+            var (uncut, loose) = AgentCutsView();
 
             return new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
                 // Where the exit is taken: a gate set into a cliff is taken from the walkable cell nearest to it.
@@ -96,7 +105,7 @@ public sealed partial class InstanceSessionPoe2
                 [.. _quests.Definitions.OrderBy(q => q.Value.Act).ThenBy(q => q.Value.Row)
                     .Select(q => (q.Key, q.Value.Name, Stage: _quests.CurrentStage(q.Key, _questFlags)))
                     .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))],
-                AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
+                AgentGearView(), AgentPassivesView(), AgentGemsView(), uncut, loose, AgentOrbsView(), AgentDangers(now), AgentMinionsView(now), AgentRaisable(now),
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
                 AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), [.. _waypoints.Order(StringComparer.Ordinal)], _talkingTo != 0, AgentShopView(), AgentBagFree);
         }

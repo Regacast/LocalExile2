@@ -50,15 +50,23 @@ public sealed partial class InstanceSessionPoe2
     /// <summary>The id the minions of a worn sceptre's own skill have (the Rattling Sceptre's two Skeletal Warriors).</summary>
     public const uint SceptreSkillId = InstanceGemsPoe2.FirstGemSkillId + SceptreSlot;
 
-    // The persistent minions the sceptre in either hand grants, at the skill's first level as a weapon's own spell
+    // The persistent minions the sceptre in either hand grants, at the level a weapon's own spell has
     // (Poe2StartingSkills.Granted); null without one. The client is not told of the skill: it only sees the minions.
     private (Poe2Gems.Gem Gem, int Level, Poe2Gems.Combat Combat, Poe2SkillKinds.Info Info)? SceptreSkill()
     {
+        if (SceptreItem() is { } worn && _gemTable.Gems.FirstOrDefault(g => g.Effect.Id == worn.Type.Grants!.Id) is { } gem
+            && gem.At(Math.Max(1, _handsWorn.Levels.Sceptre)) is { Combat: { } combat } level)
+            return (gem, level.GemLevel, combat, Poe2SkillKinds.Of(worn.Type.Grants!.Id)!);
+        return null;
+    }
+
+    // The worn sceptre whose skill keeps minions out, the off hand's first.
+    private (Item Item, Poe2Items.ItemType Type)? SceptreItem()
+    {
         foreach (byte row in new[] { Poe2Equipment.OffRow(_weaponSet), Poe2Equipment.MainRow(_weaponSet) })
             if (WornType(row) is { Grants: { } grants } type && Poe2Equipment.IsSceptre(type)
-                && Poe2SkillKinds.Of(grants.Id) is { Kind: Poe2SkillKinds.Kind.PersistentMinion } info
-                && _gemTable.Gems.FirstOrDefault(g => g.Effect.Id == grants.Id) is { } gem && gem.At(1) is { Combat: { } combat })
-                return (gem, 1, combat, info);
+                && Poe2SkillKinds.Of(grants.Id) is { Kind: Poe2SkillKinds.Kind.PersistentMinion })
+                return (Equipment[row].Items[0].Item, type);
         return null;
     }
 

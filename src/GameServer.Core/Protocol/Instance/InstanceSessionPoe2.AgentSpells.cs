@@ -3,10 +3,16 @@ using GameServer.Core.World;
 namespace GameServer.Core.Protocol.Instance;
 
 /// <param name="Usable">Whether the character meets what it needs at its level.</param>
-public sealed record AgentGem(string Name, int Level, int Mana, bool Usable);
+/// <param name="Kind">skill or spirit.</param>
+/// <param name="Spirit">What it reserves while it is on (<paramref name="Active"/>).</param>
+/// <param name="Sockets">Its free support sockets.</param>
+public sealed record AgentGem(string Name, int Level, int Mana, bool Usable, string Kind, int Spirit, bool Active, IReadOnlyList<string> Supports, int Sockets);
 
 /// <param name="RequiredLevel">The character level most gems cut from it need.</param>
-public sealed record AgentUncut(uint Id, int Level, int RequiredLevel);
+/// <param name="Kind">skill, spirit or support.</param>
+/// <param name="Spirits">What an uncut spirit gem can become.</param>
+/// <param name="Fits">What an uncut support gem can become and for which gem.</param>
+public sealed record AgentUncut(uint Id, int Level, int RequiredLevel, string Kind, IReadOnlyList<AgentSpiritGem>? Spirits = null, IReadOnlyList<AgentSupport>? Fits = null);
 
 public sealed record AgentMinion(uint Id, string Name, int X, int Y, int Life, int MaximumLife);
 
@@ -72,20 +78,13 @@ public sealed partial class InstanceSessionPoe2
                 .FirstOrDefault();
     }
 
-    /// <summary>The key a client cuts this skill gem by, or null for no such gem or one the character's level is too low for.</summary>
-    public uint? AgentCutKey(string name, int gemLevel) =>
-        _gemTable.Gems.Where(g => g.Kind == Poe2Gems.SkillKind && g.Name == name && _itemTypesByHash.ContainsKey(g.Hash)).MaxBy(g => g.SkillGemsRow) is { } gem
-            && (gem.RequiredLevel(gemLevel) ?? 1) <= Level ? gem.Hash : null;
+    /// <summary>The key a client cuts this gem by, or null for no such gem or one the character's level is too low for.</summary>
+    public uint? AgentCutKey(string name, int gemLevel, string kind = Poe2Gems.SkillKind) =>
+        _gemTable.Gems.Where(g => g.Kind == kind && g.Name == name && _itemTypesByHash.ContainsKey(g.Hash)).MaxBy(g => g.SkillGemsRow) is { } gem
+            && (gem.RequiredLevel(kind == Poe2Gems.SupportKind ? 1 : gemLevel) ?? 1) <= Level ? gem.Hash : null;
 
     private IReadOnlyList<AgentGem> AgentGemsView() =>
-        [.. _gems.OrderBy(g => g.Key).Select(g => new AgentGem(g.Value.Gem.Name, g.Value.Level,
-            GemCombat(InstanceGemsPoe2.FirstGemSkillId + g.Key)?.Mana ?? 0, !GemUnusable(InstanceGemsPoe2.FirstGemSkillId + g.Key, 0)))];
-
-    private IReadOnlyList<AgentUncut> AgentUncutView() =>
-        [.. _mainInventory.Items.Select(e => (e.Id, Uncut: _gemTable.UncutByHash(e.Item.TypeHash))).Where(u => u.Uncut?.Kind == Poe2Gems.SkillKind)
-            .Select(u => (u.Id, Level: Math.Max(1, u.Uncut!.Tier)))
-            .Select(u => new AgentUncut(u.Id, u.Level, _gemTable.Gems.Where(g => g.Kind == Poe2Gems.SkillKind)
-                .Select(g => g.RequiredLevel(u.Level)).OfType<int>().GroupBy(l => l).MaxBy(g => g.Count())?.Key ?? 1))];
+        [.. _gems.OrderBy(g => g.Key).Select(g => AgentGemOf(g.Key, g.Value.Gem, g.Value.Level))];
 
     private IReadOnlyList<AgentMinion> AgentMinionsView(double now) =>
         [.. _minions.Select(m => (m, At: MinionCell(m, now))).Select(m => new AgentMinion(m.m.Id, m.m.Monster.Variety?.Name ?? "Minion", m.At.X, m.At.Y, m.m.Life, m.m.MaximumLife))];

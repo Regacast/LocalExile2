@@ -10,7 +10,7 @@ public sealed record AgentPlace(string Slot, IReadOnlyList<string> TakesOff);
 /// <param name="Usable">Whether the character meets its level and attribute requirements and, for a weapon, can use the
 /// socketed attack with it. The client refuses anything else; the server does not check.</param>
 /// <param name="Stats">What it gives, nothing before it is identified: hit and attack_seconds (a weapon), armour, evasion, energy_shield, block, flask_life,
-/// flask_mana, spell_hit and spell_seconds (its own spell), spirit, grants_minions, and its mods by Stats Id.</param>
+/// flask_mana, spell_hit and spell_seconds (its own spell), spirit, grants_minions with their granted_minion_level, and its mods by Stats Id.</param>
 /// <param name="Sells">The gold a vendor pays for it, 0 when none takes it.</param>
 public sealed record AgentGear(uint Id, string? Slot, string Name, string? Class, string Rarity, int Level, bool Identified, bool Usable,
     IReadOnlyDictionary<string, double> Stats, IReadOnlyList<AgentPlace> Places, int Sells);
@@ -119,13 +119,17 @@ public sealed partial class InstanceSessionPoe2
             Add("hit", (weapon.TotalMinimum + weapon.TotalMaximum) / 2.0);
             Add("attack_seconds", weapon.AttackMs / 1000.0);
         }
-        if (Poe2StartingSkills.Granted(type)?.Spell is { MaximumDamage: > 0 } spell)
+        if (Poe2StartingSkills.Granted(AtItsLevel(type, item))?.Spell is { MaximumDamage: > 0 } spell)
         {
             Add("spell_hit", (spell.MinimumDamage + spell.MaximumDamage) / 2.0);
             Add("spell_seconds", spell.AttackMs / 1000.0);
         }
         Add("spirit", Poe2ItemProperties.Spirit(item, type, _modTable, uniques, _itemTypesByHash));
-        if (type.Grants is { } grants && Poe2SkillKinds.Of(grants.Id) is { Kind: Poe2SkillKinds.Kind.PersistentMinion }) Add("grants_minions", 1);
+        if (type.Grants is { } grants && Poe2SkillKinds.Of(grants.Id) is { Kind: Poe2SkillKinds.Kind.PersistentMinion }) 
+        {
+            Add("grants_minions", 1);
+            Add("granted_minion_level", GrantedLevel(item));
+        }
         var (armour, evasion, shield) = Poe2ItemProperties.Defences(item, type, _modTable, uniques, _itemTypesByHash);
         Add("armour", armour);
         Add("evasion", evasion);

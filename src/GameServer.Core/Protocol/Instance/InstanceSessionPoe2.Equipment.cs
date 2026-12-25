@@ -16,13 +16,13 @@ public sealed partial class InstanceSessionPoe2
     private Poe2Items.ItemType? _startingWeapon;
 
     // A craft or a swap between two copies of the same base can change the attack's values.
-    private (uint? Main, uint? Off, Poe2Items.WeaponValues? Weapon, bool Reflection, int SwordLevels, Item? InherentSkill) _handsWorn;
+    private (uint? Main, uint? Off, Poe2Items.WeaponValues? Weapon, bool Reflection, int SwordLevels, Item? InherentSkill, GearLevels Levels) _handsWorn;
 
-    private (uint? Main, uint? Off, Poe2Items.WeaponValues? Weapon, bool Reflection, int SwordLevels, Item? InherentSkill) EquippedHands()
+    private (uint? Main, uint? Off, Poe2Items.WeaponValues? Weapon, bool Reflection, int SwordLevels, Item? InherentSkill, GearLevels Levels) EquippedHands()
     {
         var main = MainHand;
         int swordLevels = main?.Wieldable is 3 or 8 ? MainHandLocal("sword_skill_gem_level_+") : 0;
-        return (main?.Hash, OffHand?.Hash, main?.Weapon, HasReflection, swordLevels, MainHandInventory.Items.FirstOrDefault()?.Item.InherentSkill);
+        return (main?.Hash, OffHand?.Hash, main?.Weapon, HasReflection, swordLevels, MainHandInventory.Items.FirstOrDefault()?.Item.InherentSkill, WornLevels());
     }
 
     // The Actor's three hand records as last sent (0x324): the hands in use, weapon set I's, weapon set II's.
@@ -79,8 +79,9 @@ public sealed partial class InstanceSessionPoe2
 
     private Poe2Items.ItemType? EffectiveWeapon(byte row)
     {
-        if (Equipment[row].Items.FirstOrDefault() is not { } worn || _itemTypesByHash.GetValueOrDefault(worn.Item.TypeHash) is not { } type)
+        if (Equipment[row].Items.FirstOrDefault() is not { } worn || _itemTypesByHash.GetValueOrDefault(worn.Item.TypeHash) is not { } known)
             return null;
+        var type = AtItsLevel(known, worn.Item);
         if (type.Weapon is not { } v || Poe2ItemProperties.Weapon(worn.Item, type, _modTable, Poe2Uniques.Current, _itemTypesByHash) is not { } w) return type;
         return type with
         {
@@ -127,7 +128,7 @@ public sealed partial class InstanceSessionPoe2
         _lookRows = [.. Poe2Equipment.Rows.Where(row => WornType(row) is not null)];
         _clientSkills.UnionWith((_player.Skills ?? []).Select(sk => sk.Id));
         bool asBuilt = Equipment.All(e => e.Key == Poe2Equipment.Weapon1Row || e.Value.Items.Count == 0)
-            && !_handsWorn.Reflection && _handsWorn.SwordLevels == 0
+            && !_handsWorn.Reflection && _handsWorn.SwordLevels == 0 && _handsWorn.Levels == default
             && _handsWorn.Main == _startingWeapon?.Hash && _handsWorn.Weapon == _startingWeapon?.Weapon
             && !EquipmentModifiers().Any(m => m.Key == 0) && _weaponSet == 0;   // no mod the sheet counts
         if (asBuilt) return;

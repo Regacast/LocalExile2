@@ -71,6 +71,7 @@ public sealed partial class InstanceSessionPoe2
             && _itemTypesByHash.GetValueOrDefault(uncut.Hash) is { } type
             && _mainInventory.Add(Poe2Items.Create(type), type.Width, type.Height, type.MaxStack) is { } given)
             _gemChanges.Add(given);
+        if (_gearGemLevels) FitGearLevels();
     }
 
     // A gem as an item: its .it components (Base, SkillGem, Quality, and Sockets for a skill gem).
@@ -101,10 +102,13 @@ public sealed partial class InstanceSessionPoe2
 
     // Only sword-specific socketed skill gems get Echo's bonus. Preserve the item's level and experience,
     // the saved level, and the fixed level of Reflection granted by the weapon.
-    private int EquippedLevel(Poe2Gems.Gem gem, int level) =>
-        _handsWorn.SwordLevels != 0 && gem.Kind == Poe2Gems.SkillKind && gem.Weapons is { Count: > 0 } weapons
-            && weapons.All(w => w is 3 or 8)
-        ? gem.At(level + _handsWorn.SwordLevels)?.GemLevel ?? level : level;
+    // Game_POE2_GEAR_GEM_LEVELS adds the worn "+N to Level of all ... Skills" (InstanceSessionPoe2.GearGemLevels.cs).
+    private int EquippedLevel(Poe2Gems.Gem gem, int level)
+    {
+        int more = GearLevelsOf(gem) + (_handsWorn.SwordLevels != 0 && gem.Kind == Poe2Gems.SkillKind && gem.Weapons is { Count: > 0 } weapons
+            && weapons.All(w => w is 3 or 8) ? _handsWorn.SwordLevels : 0);
+        return more == 0 ? level : gem.At(level + more)?.GemLevel ?? level;
+    }
 
     // The Actor skill of the gem behind a skill id (FirstGemSkillId + slot) with its supports, for a hand.
     private GrantedSkillPoe2? GemSkill(uint skillId, InstanceGemsPoe2.Hand hand)
@@ -170,10 +174,11 @@ public sealed partial class InstanceSessionPoe2
 
     // An uncut skill gem used on a socketed skill gem: the gem goes to the uncut gem's level (only upward), the uncut gem
     // is spent, and the gem item, the skill (an Actor update adding the same id replaces it) and the save follow.
+    // An uncut spirit gem does the same for a socketed spirit gem.
     private IReadOnlyList<byte[]> UpgradeGem(Poe2Inventory from, Poe2Inventory.Entry uncutEntry, Poe2Gems.Uncut uncut, uint gemItemId)
     {
-        if (uncut.Kind != Poe2Gems.SkillKind || _skillSlots.Find(gemItemId) is not { } target
-            || !_gems.TryGetValue(target.X, out var socketed)) return [];
+        if (_skillSlots.Find(gemItemId) is not { } target || !_gems.TryGetValue(target.X, out var socketed)
+            || uncut.Kind != socketed.Gem.Kind) return [];
         byte slot = target.X;
         int level = uncut.Tier;
         // At() can fall back for a temporary equipment bonus. An upgrade must save a real base level.
