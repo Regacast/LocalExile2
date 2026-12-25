@@ -23,7 +23,12 @@ public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, Ag
     IReadOnlyList<AgentQuest> Quests, IReadOnlyList<AgentGear> Gear, AgentPassives? Passives, IReadOnlyList<AgentGem> Gems,
     IReadOnlyList<AgentUncut> Uncut, IReadOnlyList<AgentMinion> Minions, int Raisable, int Scrolls,
     IReadOnlyList<AgentLandmark> Landmarks, IReadOnlyList<string> QuestFlags, IReadOnlyList<AgentQuestItem> QuestItems, IReadOnlyList<string> Waypoints,
-    bool Talking, IReadOnlyList<AgentOffer>? Shop, int BagFree);
+    bool Talking, IReadOnlyList<AgentOffer>? Shop, int BagFree)
+{
+    public IReadOnlyList<AgentTravel> Travel { get; init; } = [];
+    public IReadOnlyCollection<string> Closed { get; init; } = [];
+    public AgentRun? Run { get; init; }
+}
 
 /// <param name="Left">The grid cell of the first character of the first row (with <paramref name="Top"/>); a row is one y.</param>
 /// <param name="Rows">'.' a cell the player can walk on, '#' one it cannot.</param>
@@ -98,7 +103,8 @@ public sealed partial class InstanceSessionPoe2
                     .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))],
                 AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
-                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), AgentWaypoints(), _talkingTo != 0, AgentShopView(), AgentBagFree);
+                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), AgentWaypoints(), _talkingTo != 0, AgentShopView(), AgentBagFree)
+                { Travel = AgentTravels(now), Closed = AgentClosed, Run = AgentRunOf?.Invoke() };
         }
     }
 

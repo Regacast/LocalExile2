@@ -41,3 +41,10 @@ class Feed:
 
     def map(self, radius=150):
         return self._ask("GET", f"/map?radius={radius}")
+
+    def areas(self):
+        """The areas the server has, each with its act, level and the areas next to it. Empty from a server that does not say."""
+        try:
+            return self._ask("GET", "/areas")
+        except FeedError:
+            return []

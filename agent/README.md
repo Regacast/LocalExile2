@@ -25,11 +25,31 @@ In the game: turn on WASD movement, use windowed fullscreen, and set the graphic
 py -m poe2agent offline --minutes 60
 ```
 
-This starts the server itself, puts a new level 1 Witch in Clearfell Encampment and plays it. Areas, monsters, loot and quests are the server's, made from the private dataset; no client, login or game window is used. A page opens with a live map: the known walls, the character and its path, monsters, loot and exits, with level, kills, deaths and the LLM's reason. It is at `http://127.0.0.1:8791/`, only on this PC. Ctrl+C stops everything. Nothing is saved between runs.
+This starts the server itself, puts a new level 1 Witch in Clearfell Encampment and plays it. Areas, monsters, loot and quests are the server's, made from the private dataset; no client, login or game window is used. A page opens with a live map: the known walls, the character and its path, monsters, loot and exits, with level, kills, deaths and the LLM's reason. It is at `http://127.0.0.1:8791/`, only on this PC. Ctrl+C stops everything.
+
+```powershell
+py -m poe2agent offline --resume
+```
+
+The server saves the character in `agent/runs/run-….save.json` at every area change and every half minute; `--resume` goes on from the newest one, `--resume FILE` from another. It has nothing to do with the client's saves. A server that stops or no longer answers is started again from the save, the second time in a row in the act's town, and after five quick failures the run ends. At its end a run says how far it came: act, level, deaths, time in each act, and how many of the 12 passive books it has. The map page shows the same.
 
 The dataset must be in the repository's `data` folder. `[offline]` in `config.toml` sets the class, the first area and the server's switches.
 
 `speed` in `[offline]` runs the game up to 10 times as fast; `--minutes` counts the game's minutes. 4 or 5 is known to work.
+
+### The later acts
+
+They are on when `data/poe2` has `monster-varieties-later.json`, `monster-packs-later.json` and `server-objects-later.json`, which `scripts/re/poe2/install_data.py --later-acts` makes (`[offline.server]`, `"auto"`). `--late-bosses` adds `bosses-late.json`, the later bosses' own moves. The log's `later_acts` line says whether they are on.
+
+She travels as the client does: waypoints, the Act 2 caravan's stops, Kingsmarch's islands, the towns' pins of the next act, and a town portal when the way back is long. A way she cannot reach is given up after a while: she leaves the area, which has another layout when she comes back. An area the server cannot make is tried with other seeds, then left out for a while.
+
+To try a later area without playing for hours:
+
+```powershell
+py -m poe2agent offline --test-start G3_town:33
+```
+
+This puts a level 33 character in that area, with the quests of the acts before done, those acts' towns as waypoints, magic gear, flasks and uncut gems of its level, and its passive points to spend. `--test-until STEP` also does that act's steps listed before one, `--test-flags A,B` sets more quest flags. It did not earn any of this, so it is never a campaign run: its files are named `test-…`, `--resume` alone never takes them, and the log, the summary, the save and the map page say TEST START for as long as it lasts.
 
 ### Quests
 
@@ -90,4 +110,4 @@ It talks to NPCs for quests and to buy and sell (`offline`), does not craft, and
 
 ## Tests
 
-From this folder: `py -m unittest tests.test_agent tests.test_build tests.test_offline tests.test_quests tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
+From this folder: `py -m unittest tests.test_agent tests.test_build tests.test_campaign tests.test_offline tests.test_quests tests.test_travel tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
