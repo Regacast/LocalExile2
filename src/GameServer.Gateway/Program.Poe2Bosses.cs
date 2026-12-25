@@ -49,9 +49,11 @@ partial class Program
         IReadOnlyList<Poe2Areas.PlacedObject> objects, IReadOnlyList<Poe2RoomPoint> points, ServerLevelsPoe2.AreaData? map)
     {
         if (!Poe2Bosses.Enabled) return objects;
+        var killed = Poe2KilledBosses.In(key);
+        objects = Poe2WithPointBosses(area, objects, points, map, killed);
         var spots = points.Where(p => p.Name == MapBossPoint).Select(p => Poe2BossSpot(p, map))
             .Concat(objects.Where(o => o.Type.EndsWith("BossRoomMinimapIcon", StringComparison.Ordinal)).Select(o => (o.X, o.Y, o.Rotation)));
-        return Poe2BossTable.Value.Place(area, objects, spots, Poe2KilledBosses.In(key),
+        return Poe2BossTable.Value.Place(area, objects, spots, killed,
             line => Console.WriteLine($"[gateway] {remote} {area}: {line}"));
     }
 
