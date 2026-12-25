@@ -64,10 +64,11 @@ public static class Poe2InterludeQuests
         .. Dream("G6_3", "RedRealmEntranceSeen", "DoryaniCocoonSeen", "DoryaniNightmareBossKilled", "DoryaniRedRealmRescued", "DoryaniNightmareAwokenTalkSeen", "Doryani"),
         .. Dream("G6_4", "TavakaisDreamEntranceSeen", "TavakaiCocoonSeen", "TavakaiNightmareBossKilled", "TavakaiNightmareRescued", "TavakaiNightmareAwokenTalkSeen", "Tavakai"),
         new("G6_1", ["npc:/HoodedMentorPathOfExileSummon", "entrance:G6_5"], ["A6NightmareNPCsRescued"], ["A6CorruptedExpanseHoodedMentorOpenOrianasDreamSeen"]),
-        new("G6_1", ["entrance:G6_5"], ["A6CorruptedExpanseHoodedMentorOpenOrianasDreamSeen"], ["HoodedMentorA6_OnOrianasDreamEntranceAvailable"], 15, "/HoodedMentorPathOfExileSummon"),
+        new("G6_1", ["entrance:G6_5"], ["A6NightmareNPCsRescued"], ["A6CorruptedExpanseHoodedMentorOpenOrianasDreamSeen", "HoodedMentorA6_OnOrianasDreamEntranceAvailable"], 20, "/HoodedMentorPathOfExileSummon"),
         new("G6_5", ["npc:/Four_Act6/TheCountess", "boss"], [], ["A6OrianasDreamOrianaSeen"], 50),
         new("G6_5", ["boss"], ["A6OrianasDreamOrianaSeen"], ["A6LumeriusChildDissolved"], 20, "/Four_Act6/TheCountess"),
         new("G6_6_1", ["exit:G6_6_2"], [], ["NexusOfNightmareEntranceSeen"], 60),
-        new("G6_6_2", ["npc:/DoryaniEndgameTransition"], ["Beast_Killed"], ["A6BeastMovedToBeach"], 60),
+        new("G6_6_2", ["npc:/DoryaniEndgameTransition", "boss"], ["Beast_Killed"], ["A6BeastMovedToBeach"], 60),
+        new("G6_6_2", ["boss"], ["Beast_Killed"], ["A6BeastDoryaniSpokenTo", "DoryaniGoToZigguratEndgameSeen"], 15, "/DoryaniEndgameTransition"),
     ];
 }
