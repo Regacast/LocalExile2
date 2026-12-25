@@ -13,17 +13,6 @@ partial class Program
         "Metadata/Terrain/Gallows/Act1/1_15/Objects/BossElevatorTransitionUp",
     };
 
-    /// <summary>Without a client (Game_POE2_HEADLESS=1) every in-area teleport of the level can be ridden, whatever its type: there is
-    /// no client that could stop at a component it does not know. Mektul's arena in the Molten Vault is reached by one.</summary>
-    static readonly bool Poe2AnyLift = Environment.GetEnvironmentVariable("Game_POE2_HEADLESS") == "1";
-
-    /// <summary>The level's in-area teleports that are none of <see cref="Poe2LiftTypes"/> nor one of the <paramref name="exits"/>
-    /// already.</summary>
-    internal static IEnumerable<AreaTransitionObjectPoe2> Poe2OtherLifts(Poe2Areas.Area area, ServerLevelsPoe2.AreaData layout, IReadOnlyList<AreaTransitionObjectPoe2> exits) =>
-        layout.Teleports.Where(t => !t.Disabled && !Poe2LiftTypes.Contains(t.Type) && !exits.Any(e => e.GridX == t.X && e.GridY == t.Y))
-            .Select(t => new AreaTransitionObjectPoe2(t.X, t.Y, area.Hash, Rotation: t.Rotation, Model: t.Model, InAreaTarget: (t.ToX, t.ToY))
-                { Lift = new(t.Type, t.LabelRow, t.Reach, t.InteractionSeconds, t.TeleportDelay, null) });
-
     /// <summary>The area's lifts; none with Game_POE2_IN_AREA=0. One without a name to show is left out with a note.</summary>
     internal static IEnumerable<AreaTransitionObjectPoe2> Poe2Lifts(Poe2Areas.Area area, ServerLevelsPoe2.AreaData layout, List<string> notes)
     {

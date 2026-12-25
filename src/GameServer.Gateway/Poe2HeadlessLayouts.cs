@@ -55,7 +55,7 @@ internal sealed class Poe2HeadlessLayouts(Random seeds, Func<string, uint, Task<
             if (missing == 0 || ++made == BetterSeeds) break;
         }
         if (best is not { } found) return null;
-        if (found.Missing > 0) Console.WriteLine($"[headless] {area.Id}: {found.Missing} exits of the best layout (seed {found.Seed}) cannot be walked to");
+        if (found.Missing > 0) Console.WriteLine($"[headless] {area.Id}: {found.Missing} exits or bosses of the best layout (seed {found.Seed}) cannot be walked to");
         return Keep(hash, new(found.Seed, ++_instances, found.Layout));
     }
 
@@ -87,12 +87,13 @@ internal sealed class Poe2HeadlessLayouts(Random seeds, Func<string, uint, Task<
         return made;
     }
 
-    /// <summary>How many exits out of the area the walkable ground does not join to the first of them, its stairs and lifts
+    /// <summary>How many exits out of the area and places of a boss the walkable ground does not join to the first of them, its stairs and lifts
     /// taken. What a quest or a boss closes counts as open.</summary>
     internal static int Unreached(ServerLevelsPoe2.AreaData layout, IReadOnlyList<AreaTransitionObjectPoe2> exits)
     {
         var walkable = layout.Walkable!;
-        var ways = exits.Where(e => e.InAreaTarget is null).Select(e => Ground(walkable, e.GridX, e.GridY)).ToArray();
+        var ways = exits.Where(e => e.InAreaTarget is null).Select(e => (X: e.GridX, Y: e.GridY)).Concat(layout.Points.Where(p => p.Name == Program.MapBossPoint).Select(p => (p.X, p.Y)))
+            .Select(e => Ground(walkable, e.X, e.Y)).ToArray();
         if (ways.Length < 2) return 0;
         if (ways[0] is not { } start) return ways.Length - 1;
         var seen = new bool[layout.Width * layout.Height];
@@ -127,7 +128,7 @@ internal sealed class Poe2HeadlessLayouts(Random seeds, Func<string, uint, Task<
     }
 
     // Where an exit is taken: its own cell, or the walkable one nearest to it, as the session has it.
-    static (int X, int Y)? Ground(Func<int, int, bool> walkable, int x, int y)
+    internal static (int X, int Y)? Ground(Func<int, int, bool> walkable, int x, int y)
     {
         for (int r = 0; r <= InstanceSessionPoe2.MaxExitTriggerShift; r++)
         {

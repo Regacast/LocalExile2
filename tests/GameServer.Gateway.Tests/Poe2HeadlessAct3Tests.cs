@@ -180,14 +180,55 @@ public class Poe2HeadlessAct3Tests : IDisposable
         Assert.InRange(Math.Max(Math.Abs(at.X - 705), Math.Abs(at.Y - 692)), 1, 30);
     }
 
+    static readonly Poe2Areas.Area Temple = new("G3_12", 0x7a12, 42, ["G3_town"], Act: 3);
+    const string Stairs = "Metadata/MiscellaneousObjects/AreaTransition_Animate";
+
+    // Rooms of open ground, 40 cells wide, with a wall of 60 between them, the boss in the last.
+    static ServerLevelsPoe2.AreaData Rooms(int rooms, (int X, int Y)[] transitions, bool boss = true) =>
+        new("generated", [.. Enumerable.Range(0, 40 * rooms * 100).Select(i => (byte)(i % 100 < 40 ? 1 : 0))], rooms * 100, 40,
+            [.. transitions.Select(t => new Poe2Areas.PlacedObject(Stairs, "s.ao", "r.arm", t.X, t.Y, 0))], new Dictionary<string, int>())
+        { Points = boss ? [new("mapboss", rooms * 100 - 80, 20, 0, "boss.arm")] : [] };
+
+    static AreaTransitionObjectPoe2 Gate(int x, int y) => new(x, y, Town.Hash);
+
     [Fact]
-    public void Without_a_client_a_lift_no_client_was_seen_with_can_be_ridden()
+    public void The_temples_floors_are_joined_by_the_stairs_the_server_took_for_gates()
     {
-        static Poe2Teleport Lift(string type, int x, bool disabled = false) => new(type, "m.ao", "r/a.arm", x, 1, 0, 1, disabled, null, null, 3, 2, "r/b.arm", null) { Reach = 5 };
-        const string vault = "Metadata/Terrain/Gallows/Act3/3_9/Objects/BossLiftTransitionDown";
-        var layout = ServerLevelsPoe2.From(new Poe2Level("G3_14", 1, 4, 4, new byte[16], [], [], new Dictionary<string, Poe2Entrance>(), 0, 0, [])
-            { Teleports = [Lift(vault, 1), Lift(vault, 2, disabled: true), Lift("Metadata/MiscellaneousObjects/AreaTransition_Animate", 3)] });
-        var way = Assert.Single(Program.Poe2OtherLifts(Utzaal, layout, [new(3, 1, Utzaal.Hash)]));
-        Assert.Equal((1, 1, (3, 2), vault), (way.GridX, way.GridY, way.InAreaTarget!.Value, way.Lift!.TypePath));
+        // As the temple comes out: the first gate alone on its floor, and stairs between the others that all say "the camp".
+        Poe2Areas.ServeLaterActs([Town, Temple]);
+        var layout = Rooms(4, [(5, 5), (105, 5), (135, 30), (205, 30), (235, 5), (305, 5)]);
+        var notes = new List<string>();
+        var exits = Poe2HeadlessFloors.Join(Temple, layout, [Gate(5, 5), Gate(105, 5), Gate(135, 30), Gate(205, 30), Gate(235, 5)], notes);
+        Assert.Equal((105, 5), Assert.Single(exits, e => e.InAreaTarget is null) is var gate ? (gate.GridX, gate.GridY) : default);
+        Assert.Equal([((135, 30), (205, 30)), ((205, 30), (135, 30)), ((235, 5), (305, 5)), ((305, 5), (235, 5))],
+            exits.Where(e => e.InAreaTarget is not null).Select(e => ((e.GridX, e.GridY), e.InAreaTarget!.Value)));
+        Assert.Equal(0, Poe2HeadlessLayouts.Unreached(layout, exits));
+        Assert.Equal(3, notes.Count);
+        Assert.All(notes, n => Assert.EndsWith("(inferred)", n));
+    }
+
+    [Fact]
+    public void A_boss_no_stair_leads_to_is_said_and_another_layout_is_better()
+    {
+        Poe2Areas.ServeLaterActs([Town, Temple]);
+        var layout = Rooms(3, [(5, 5), (30, 30), (105, 5)]);
+        var notes = new List<string>();
+        var exits = Poe2HeadlessFloors.Join(Temple, layout, [Gate(5, 5)], notes);
+        Assert.Contains(notes, n => n.StartsWith("no way within the area to (220, 20)", StringComparison.Ordinal));
+        Assert.Equal(1, Poe2HeadlessLayouts.Unreached(layout, exits));
+    }
+
+    [Fact]
+    public void A_level_that_needs_no_stairs_keeps_its_exits()
+    {
+        Poe2Areas.ServeLaterActs([Town, Utzaal, Aggorat, Temple]);
+        IReadOnlyList<AreaTransitionObjectPoe2> exits = [Gate(5, 5), new(35, 35, Aggorat.Hash)];
+        var notes = new List<string>();
+        Assert.Same(exits, Poe2HeadlessFloors.Join(Utzaal, Rooms(1, [(5, 5), (35, 35), (20, 20)]), exits, notes));
+        // Nor does one whose lift the rooms name themselves (Mektul's).
+        var lift = Rooms(2, [(5, 5), (20, 20)]) with { Teleports = [new("x/BossLiftTransitionDown", null, "r.arm", 30, 30, 0, 1, true, null, null, 105, 5, "b.arm", null)] };
+        Assert.Same(exits, Poe2HeadlessFloors.Join(Utzaal, lift, exits, notes));
+        Assert.Same(exits, Poe2HeadlessFloors.Join(Town, Rooms(2, [(5, 5)]), exits, notes));
+        Assert.Empty(notes);
     }
 }

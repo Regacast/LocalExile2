@@ -916,7 +916,7 @@ partial class Program
         var exits = Poe2Areas.Exits(area, objects, notes, layout.Entrances, Poe2InAreaTags(layout), layout.RoomDestinations,
             Poe2LaterEntrancePoints(area, layout));
         exits = [.. exits, .. Poe2Lifts(area, layout, notes)];
-        if (Poe2AnyLift && Poe2InAreaOn) exits = [.. exits, .. Poe2OtherLifts(area, layout, exits)];
+        if (Poe2InAreaOn && Environment.GetEnvironmentVariable("Game_POE2_HEADLESS") == "1") exits = Poe2HeadlessFloors.Join(area, layout, exits, notes);
         foreach (var note in notes) Console.WriteLine($"[gateway] {remote} {id}: {note}");
         Console.WriteLine($"[gateway] {remote} {id}_seed{seed}: {objects.Count} objects ({layout.Source}), exits " +
             string.Join(", ", exits.Select(e => $"({e.GridX}, {e.GridY}) → " +

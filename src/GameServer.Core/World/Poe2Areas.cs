@@ -127,7 +127,7 @@ public static class Poe2Areas
     /// <summary>How far an exit's "entranceK" point can be (<see cref="Exits"/>): 14–32 cells in the camps of Acts 1 and 3.</summary>
     public const int EntrancePointReach = 40;
 
-    static readonly HashSet<string> ExitTypes =
+    public static readonly HashSet<string> ExitTypes =
         ["Metadata/MiscellaneousObjects/AreaTransition", "Metadata/MiscellaneousObjects/AreaTransition_Animate"];
     const string ArrivalType = "Metadata/MiscellaneousObjects/AreaTransition_Auto";
     /// <summary>How far an exit's arrival marker (AreaTransition_Auto, in the same room) can be: 14–18 cells in
