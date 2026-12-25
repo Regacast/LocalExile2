@@ -97,7 +97,7 @@ def _passable(a, b, flags):
     flag = CLOSED_UNTIL.get((a, b)) or CLOSED_UNTIL.get((b, a))
     if flag is not None and flag not in flags:
         return False
-    return _act(a) == _act(b) or all(f in flags for f in act_of(max(a, b, key=_act)).OPEN)
+    return act_of(a) is act_of(b) or all(f in flags for f in act_of(max(a, b, key=_act)).OPEN)
 
 
 def graph(rows=()):

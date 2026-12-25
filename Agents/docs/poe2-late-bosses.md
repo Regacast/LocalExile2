@@ -55,7 +55,7 @@ These areas have a boss point under another name and no icon, so nothing is plac
 
 `G4_11_2` (`mapbossWG`), `G4_3_2` and `G6_3` (`force:mapboss`) place their boss at the icon. `G4_11_2` has one place for three
 listed bosses, the stages of one fight: each comes where the one before died (`Poe2Act4Quests.NextForms`, inferred). What the suffixes, the numbers and `force:` mean is not known, so the server does not
-use these points yet. Some seeds of some areas cannot be generated at all
+use these points yet, but for the Beast's two in `G6_6_2` (`Poe2InterludeQuests.BossPoints`). Some seeds of some areas cannot be generated at all
 ([level generation](re/011-level-generation.md#seeds-that-stop-the-generator)).
 
 ## Repeat the check

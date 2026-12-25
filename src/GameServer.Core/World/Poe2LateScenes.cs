@@ -25,9 +25,9 @@ public static class Poe2LateScenes
     static Poe2LaterQuests.BossFlags? Boss(string? variety) =>
         variety is null ? null : Poe2Act5Quests.Bosses.GetValueOrDefault(variety) ?? Poe2InterludeQuests.Bosses.GetValueOrDefault(variety);
 
-    /// <summary>The flags the start of a boss's fight sets, and those its death sets.</summary>
+    /// <summary>The flags the start of a boss's fight sets, and those its death sets: its fight's too, for one killed before it began.</summary>
     public static IReadOnlyList<string> SeenFlags(string? variety) => Boss(variety)?.Seen ?? [];
-    public static IReadOnlyList<string> KillFlags(string? variety) => Boss(variety)?.Kill ?? [];
+    public static IReadOnlyList<string> KillFlags(string? variety) => Boss(variety) is { } boss ? [.. boss.Seen, .. boss.Kill] : [];
 
     /// <summary>The quest item a boss drops, or null.</summary>
     public static string? BossQuestItem(string variety) =>

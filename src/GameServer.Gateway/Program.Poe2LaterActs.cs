@@ -2,7 +2,7 @@ using GameServer.Core.Protocol.Instance;
 using GameServer.Core.World;
 using GameServer.Data.Terrain.Generation;
 
-// The PoE2 campaign past Act 1 (PORTING-POE2.md, wave 90): env Game_POE2_LATER_ACTS=1 serves every Act 2–4 and interlude
+// The PoE2 campaign past Act 1 (PORTING-POE2.md, wave 90): env Game_POE2_LATER_ACTS=1 serves every Act 2–5 and interlude
 // area the level generator makes (wave 88), built from the game's WorldAreas (Poe2Campaign), with the Act 2 caravan's
 // travel and the towns' World panel travel (Poe2Travel). Off by default: none of it has been seen live.
 partial class Program
