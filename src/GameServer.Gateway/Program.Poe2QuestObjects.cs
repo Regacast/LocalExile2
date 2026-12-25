@@ -121,7 +121,7 @@ partial class Program
     {
         var triggers = new List<Poe2QuestObjects.Trigger>();
         string id = Poe2AreaId(hash);
-        if (Poe2QuestObjectsOn) triggers.AddRange(Poe2QuestObjects.GateTriggers(objects));
+        if (Poe2QuestObjectsOn) triggers.AddRange([.. Poe2QuestObjects.GateTriggers(objects), .. Poe2Act3Quests.Triggers(objects)]);
         if (Poe2QuestKillsOn && !Poe2Bosses.Enabled && id.StartsWith("G1_", StringComparison.Ordinal))
         {
             // Only the bosses with kill flags: Count Geonor has none, his room's trigger is the Putrid Wolf's.

@@ -273,7 +273,7 @@ public static class Poe2Areas
         return (x, y);
     }
 
-    const string WaypointType = "Metadata/MiscellaneousObjects/Waypoint";
+    public const string WaypointType = "Metadata/MiscellaneousObjects/Waypoint";
 
     /// <summary>Where a player travelling by waypoint appears: a walkable cell 8 to 20 cells from the area's waypoint
     /// object (<see cref="Near"/>); null when the capture places none. Any waypoint type counts: the Grelwood's is

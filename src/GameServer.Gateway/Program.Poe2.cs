@@ -916,11 +916,12 @@ partial class Program
         var exits = Poe2Areas.Exits(area, objects, notes, layout.Entrances, Poe2InAreaTags(layout), layout.RoomDestinations,
             Poe2LaterEntrancePoints(area, layout));
         exits = [.. exits, .. Poe2Lifts(area, layout, notes)];
+        if (Poe2AnyLift && Poe2InAreaOn) exits = [.. exits, .. Poe2OtherLifts(area, layout, exits)];
         foreach (var note in notes) Console.WriteLine($"[gateway] {remote} {id}: {note}");
         Console.WriteLine($"[gateway] {remote} {id}_seed{seed}: {objects.Count} objects ({layout.Source}), exits " +
             string.Join(", ", exits.Select(e => $"({e.GridX}, {e.GridY}) → " +
                 (e.InAreaTarget is { } to ? $"({to.X}, {to.Y}) in the area" : Poe2AreaId(e.DestinationHash16)))));
-        return (exits, objects);
+        return (exits, Poe2Act3Quests.WithCampWaypoint(objects));
     }
 
     static readonly Lazy<IReadOnlyDictionary<string, Poe2Monsters.Variety>> Poe2Varieties = new(() =>
@@ -1117,7 +1118,7 @@ partial class Program
         }
         if (came is { ByPortal: true } && Poe2PortalArrival(remote, came, objects, walkable) is { } byPortal) return byPortal;
         if (mapSpawn is { } entryCell) return entryCell;
-        if (came is { ByWaypoint: true } && Poe2Areas.WaypointArrival(objects, walkable) is { } byWaypoint)
+        if (came is not null && (came.ByWaypoint || !came.ByPortal && Poe2Act3Quests.ArrivesByWaypoint(Poe2AreaId(hash), Poe2AreaId(from))) && Poe2Areas.WaypointArrival(objects, walkable) is { } byWaypoint)
         {
             Console.WriteLine($"[gateway] {remote} arrives at ({byWaypoint.X}, {byWaypoint.Y}), by the waypoint");
             return byWaypoint;
