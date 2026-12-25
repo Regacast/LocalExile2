@@ -15,7 +15,7 @@ py -m poe2agent sim
 
 `check` tests the server and the LLM without pressing a key. `sim` plays a small stand-in world, so it works before the server is set up.
 
-It follows a speedrunner's route through Act 1: straight from area to area, past monsters that are not in the way, fighting for experience only when it is short of the level runners enter the next area at. The LLM decides when to go on. The areas and levels are in `[route]` in `config.toml`; `enabled = false` lets the LLM choose among every area instead. After three deaths in an area it goes back until it has gained a level.
+It follows a speedrunner's route through Act 1: straight from area to area, past monsters that are not in the way, fighting for experience only when it is short of the level runners enter the next area at. From that level on the LLM decides when to go. The areas and levels are in `[route]` in `config.toml`; `enabled = false` lets the LLM choose among every area instead. After three deaths in an area it goes back until it has gained a level.
 
 In the game: turn on WASD movement, use windowed fullscreen, and set the graphics low enough to leave about 3 GB of GPU memory for the LLM. Put your attack on Q or change `config.toml`.
 
@@ -25,9 +25,22 @@ In the game: turn on WASD movement, use windowed fullscreen, and set the graphic
 py -m poe2agent offline --minutes 60
 ```
 
-This starts the server itself, puts a new level 1 character in Clearfell Encampment and plays it. Areas, monsters, loot and quests are the server's, made from the private dataset; no client, login or game window is used. A page opens with a live map: the known walls, the character and its path, monsters, loot and exits, with level, kills, deaths and the LLM's reason. It is at `http://127.0.0.1:8791/`, only on this PC. Ctrl+C stops everything. Nothing is saved between runs.
+This starts the server itself, puts a new level 1 Witch in Clearfell Encampment and plays it. Areas, monsters, loot and quests are the server's, made from the private dataset; no client, login or game window is used. A page opens with a live map: the known walls, the character and its path, monsters, loot and exits, with level, kills, deaths and the LLM's reason. It is at `http://127.0.0.1:8791/`, only on this PC. Ctrl+C stops everything. Nothing is saved between runs.
 
 The dataset must be in the repository's `data` folder. `[offline]` in `config.toml` sets the class, the first area and the server's switches.
+
+### The Witch
+
+She plays a minion build after two levelling guides: [Act 1](https://allthings.how/path-of-exile-2-witch-minion-leveling-build/) and [levels 9 to 24](https://allthings.how/path-of-exile-2-minion-witch-levels-9-24/). She starts with what the Riverbank gives, which these runs skip: a wand, a Rattling Sceptre with its two Skeletal Warriors, and an uncut gem.
+
+- **Fight:** Contagion on packs, Ice Nova when they are close, Unearth on corpses, Essence Drain once she has it, else the wand's bolt. Hurt or surrounded, she steps back and casts on.
+- **Gems:** `[gems]` is the order she cuts and raises them in, as uncut gems drop.
+- **Passives:** `[passives]` lists the first points by node id. After those she takes the best value for the points it costs, by `[passives.weights]`.
+- **Gear:** she wears what is worth more by `[gear.weights]`, identifies better-looking finds with Scrolls of Wisdom, and drops the rest.
+
+What differs from the guides: this server's passive tree has no nodes of the Witch's own for minion damage, so her points raise her spells and energy shield. She cuts no support or spirit gems and raises no Spectres.
+
+Another class: set `class` in `[offline]`, empty the two `order` lists, and change the weights.
 
 ## Play the game's client
 
@@ -44,15 +57,16 @@ Before every key press the agent checks that the window in front is a game conne
 | Setting | Change it when |
 | --- | --- |
 | `llm.device = "cpu"` | the game stutters or runs out of GPU memory |
-| `fight.reach`, `keep_distance` | the character uses a bow or spells (about 35 and 15) |
+| `fight.reach`, `keep_distance` | the character uses a bow (about 35 and 15); a wand has its own in `fight.caster` |
+| `fight.caster.retreat_below`, `stand_seconds` | the Witch dies too often, or runs more than she casts |
 | `screen.pixels_across`, `pixels_up` | clicks miss the loot |
 | `llm.model` | you want to compare models, such as `gemma3:4b` or `qwen3:4b` (`ollama pull` them first) |
 | `llm.enabled = false` | you want to compare with plain rules |
 
 ## Limits
 
-It does not choose passives, gems or gear, talk to NPCs, or know boss attacks. It leaves everything but gold on the ground (`loot.only`), because it cannot wear it. `offline` uses the class's starting slam on groups when it has one, else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
+It does not talk to NPCs, trade, craft, or know boss attacks. It chooses passives, gems and gear in `offline` only; with the client it picks up gold and leaves those to you. Besides better gear, uncut gems and scrolls it leaves everything but gold on the ground (`loot.only`). A Warrior in `offline` uses the class's starting slam on groups else the weapon's basic attack. The respawn button's place on the screen and the two pixel settings are guesses until checked with the real client.
 
 ## Tests
 
-From this folder: `py -m unittest tests.test_agent tests.test_offline tests.test_windows`. They use the stand-in world and an answer written by the server's own code.
+From this folder: `py -m unittest tests.test_agent tests.test_build tests.test_offline tests.test_windows`. They use the stand-in world and an answer written by the server's own code.

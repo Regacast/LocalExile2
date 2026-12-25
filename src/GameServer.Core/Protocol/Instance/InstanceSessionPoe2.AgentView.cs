@@ -12,13 +12,15 @@ public sealed record AgentPlayer(string Name, int Level, uint Experience, uint G
 public sealed record AgentArea(string? Id, int Act, int Level, bool Town);
 public sealed record AgentMonster(uint Id, string Name, string Type, string Rarity, int Level, double Life, double MaximumLife,
     double X, double Y, double Distance, bool Aggro);
-public sealed record AgentItem(uint Id, string? Name, string? Class, string Rarity, int Stack, int X, int Y, double Distance);
+public sealed record AgentItem(uint Id, string? Name, string? Class, string Rarity, int Stack, int X, int Y, double Distance,
+    AgentGear? Gear);
 public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance);
 public sealed record AgentObject(uint Id, string Type, int X, int Y, double Distance);
 public sealed record AgentQuest(string Id, string Name, string Objective);
 public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, AgentPlayer Player, IReadOnlyList<AgentMonster> Monsters,
     IReadOnlyList<AgentItem> Items, IReadOnlyList<AgentExit> Exits, IReadOnlyList<AgentObject> Objects, IReadOnlyList<AgentObject> Chests,
-    IReadOnlyList<AgentQuest> Quests);
+    IReadOnlyList<AgentQuest> Quests, IReadOnlyList<AgentGear> Gear, AgentPassives? Passives, IReadOnlyList<AgentGem> Gems,
+    IReadOnlyList<AgentUncut> Uncut, IReadOnlyList<AgentMinion> Minions, int Raisable, int Scrolls);
 
 /// <param name="Left">The grid cell of the first character of the first row (with <paramref name="Top"/>); a row is one y.</param>
 /// <param name="Rows">'.' a cell the player can walk on, '#' one it cannot.</param>
@@ -34,7 +36,8 @@ public sealed partial class InstanceSessionPoe2
     {
         lock (_lock)
             return _gems.Keys.Order().Select(slot => (uint?)(InstanceGemsPoe2.FirstGemSkillId + slot))
-                .FirstOrDefault(id => GemCombat(id!.Value) is { Hits.Count: > 0 } combat && combat.Mana <= _playerMana && !GemUnusable(id.Value, now));
+                .FirstOrDefault(id => GemOf(id!.Value) is { } g && g.Gem.Effect.Is("Attack") && GemCombat(id.Value) is { Hits.Count: > 0 } combat
+                    && combat.Mana <= _playerMana && !GemUnusable(id.Value, now));
     }
 
     /// <summary>The session as an agent reads it at <paramref name="now"/> (the clock <see cref="Handle"/> takes), or null
@@ -56,11 +59,12 @@ public sealed partial class InstanceSessionPoe2
                     _monsterStates[i].Aggro);
             }).Where(m => m.Distance <= radius).OrderBy(m => m.Distance).ToArray();
 
+            var sheet = CurrentSheet();
             var items = _groundItems.Select(g =>
             {
                 var type = _itemTypesByHash.GetValueOrDefault(g.Value.Item.TypeHash);
                 return new AgentItem(g.Key, type?.Name, type?.ClassName, g.Value.Item.Rarity.ToString(), g.Value.Item.StackSize,
-                    g.Value.GridX, g.Value.GridY, From(g.Value.GridX, g.Value.GridY));
+                    g.Value.GridX, g.Value.GridY, From(g.Value.GridX, g.Value.GridY), GearOf(g.Key, g.Value.Item, sheet));
             }).Where(i => i.Distance <= radius).OrderBy(i => i.Distance).ToArray();
 
             var flasks = _flasks.Items.OrderBy(f => f.X).Select(f =>
@@ -87,7 +91,9 @@ public sealed partial class InstanceSessionPoe2
                     .Where(c => !c.Opened && c.Chest.Distance <= radius).Select(c => c.Chest).OrderBy(c => c.Distance)],
                 [.. _quests.Definitions.OrderBy(q => q.Value.Act).ThenBy(q => q.Value.Row)
                     .Select(q => (q.Key, q.Value.Name, Stage: _quests.CurrentStage(q.Key, _questFlags)))
-                    .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))]);
+                    .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))],
+                AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
+                _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize));
         }
     }
 

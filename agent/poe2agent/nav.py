@@ -60,6 +60,16 @@ class AreaMap:
     def node(at):
         return round(at[0] / STEP), round(at[1] / STEP)
 
+    def is_open(self, at):
+        return bool(self.nodes.get(self.node(at)))
+
+    def sees(self, start, goal):
+        """Whether no known wall is on the straight line between two cells."""
+        steps = max(1, math.ceil(distance(start, goal) / STEP))
+        way = [self.node((start[0] + (goal[0] - start[0]) * k / steps, start[1] + (goal[1] - start[1]) * k / steps)) for k in range(steps)]
+        return all(a == b or a not in self.edges or (b[0] - a[0], b[1] - a[1]) in {(dx, dy) for dx, dy, _ in self.edges[a]}
+                   for a, b in zip(way, way[1:]))
+
     def _nearest(self, at):
         """The walkable node nearest a cell (the player can stand beside a wall)."""
         nx, ny = self.node(at)

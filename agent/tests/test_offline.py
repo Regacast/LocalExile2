@@ -37,7 +37,8 @@ class Body(unittest.TestCase):
                                               {"dodge": [1, 1]}, {"respawn": True}, {"move": [0, 0]}])
 
     def test_a_click_names_the_item_it_is_on(self):
-        self.world.items = [{"id": 7, "distance": 9.0}, {"id": 8, "distance": 5.0}]
+        self.world.at = 100, 100
+        self.world.items = [{"id": 7, "x": 97, "y": 104}, {"id": 8, "x": 103, "y": 104}]      # as far away as each other
         self.world.click(3, 4)
         self.assertEqual(self.commands, [{"pick_up": 8}])
         self.world.items = []

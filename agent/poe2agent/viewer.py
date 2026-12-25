@@ -28,6 +28,14 @@ def in_words(event, values):
         return f"Reached level {values['level']}"
     if event == "death":
         return f"Died at level {values['level']} in {name(values['area'])}"
+    if event == "passive":
+        return f"Took the passive {values['name']}"
+    if event == "gem":
+        return f"Cut {values['name']}, level {values['gem_level']}"
+    if event == "equip":
+        return f"Put on {values['name']}" + (f" instead of {values['instead_of']}" if values["instead_of"] else "")
+    if event == "identify":
+        return f"Identified {values['name']}"
     if event == "llm_ignored":
         return "The AI gave no usable answer, so the built-in rules chose"
     if event == "goal_set":
@@ -98,6 +106,8 @@ class Viewer:
             "map": key, "seconds": round(seconds), "name": name(area["id"]), "area": area, "player": player, "trail": self.trail, "path": agent.path[:80],
             "goal": goal_in_words(agent.goal), "why": agent.planner.reason, "deaths": memory["deaths"], "kills": memory["kills"], "areas": len(memory["visits"]),
             "monsters": [[m["x"], m["y"], m["rarity"], m["name"], m["life"] / max(1, m["maximum_life"])] for m in state["monsters"]],
+            "minions": [[m["x"], m["y"], m["name"]] for m in state["minions"]],
+            "gear": [g["name"] for g in state["gear"] if g["slot"]], "gems": [f"{g['name']} {g['level']}" for g in state["gems"]],
             "items": [[i["x"], i["y"], i["rarity"], i["name"]] for i in state["items"]],
             "exits": [[e["x"], e["y"], name(e["destination"])] for e in state["exits"]],
             "chests": [[c["x"], c["y"]] for c in state["chests"]],

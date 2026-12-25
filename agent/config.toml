@@ -35,20 +35,96 @@ areas = [
 ]
 
 [fight]
-reach = 8                         # cells; about 8 for melee, 35 or more for bows and spells
-keep_distance = 0                 # step back when a monster is nearer; 0 for melee, about 15 for ranged
+reach = 8                         # cells, with a melee weapon; [fight.caster] has the wand's
+keep_distance = 0                 # step back when a monster is nearer
 notice = 45                       # fight monsters within this distance
 notice_running = 12               # the same on the way to an exit: the rest is run past
 life_flask_below = 0.55
 mana_flask_below = 0.25
 dodge_below = 0.35                # dodge out when life is this low and several monsters are close
+raise_at = 2                      # corpses worth an Unearth after a fight
+
+[fight.caster]                    # with a wand: from behind the minions
+reach = 40
+keep_distance = 15
+notice_running = 30
+retreat_below = 0.75              # hurt, or with retreat_from monsters nearer than keep_distance, it hits and runs
+retreat_from = 3
+retreat_cells = 24
+retreat_seconds = 0.7
+stand_seconds = 1.6               # two casts between two retreats
 
 [loot]
 enabled = true
 within = 40
 within_running = 12
-only = ["Gold"]                   # the agent cannot wear or sell what it finds, and the bag fills; [] takes everything
-skip = ["Scroll of Wisdom"]
+only = ["Gold"]                   # besides better gear and uncut gems it can use: it sells nothing, and the bag fills; [] takes everything
+skip = []
+
+[gear]                            # it wears what is worth at_least more than what comes off
+enabled = true
+at_least = 3
+unidentified = { Magic = 15, Rare = 40, Unique = 40 }   # what one is hoped to be worth, for a Scroll of Wisdom
+
+[gear.weights]                    # what one point of a stat is worth (Stats Ids, and the feed's own names)
+attack_dps = 3
+spell_dps = 5
+grants_minions = 100              # a sceptre's skeletons hold the line: nothing else in the off hand is worth them
+spirit = 0.1
+"minion_skill_gem_level_+" = 25
+"spell_skill_gem_level_+" = 20
+"chaos_spell_skill_gem_level_+" = 20
+"minion_damage_+%" = 0.8
+"spell_damage_+%" = 0.8
+"wand_mod_all_spell_damage_+%_final" = 1
+"chaos_damage_+%" = 0.8
+"base_cast_speed_+%" = 1
+energy_shield = 1
+armour = 0.15
+evasion = 0.2
+block = 0.5
+base_maximum_life = 1
+base_maximum_mana = 0.4
+base_maximum_energy_shield = 1
+additional_intelligence = 0.8
+additional_strength = 0.4
+"base_movement_velocity_+%" = 2
+"mana_regeneration_rate_+%" = 0.3
+base_life_regeneration_rate_per_minute = 0.05
+"base_fire_damage_resistance_%" = 0.5
+"base_cold_damage_resistance_%" = 0.5
+"base_lightning_damage_resistance_%" = 0.5
+"base_chaos_damage_resistance_%" = 0.5
+flask_life = 0.3
+flask_mana = 0.1
+
+[passives]                        # a levelling guide's points first, then the best value for the points it takes
+enabled = true
+order = [                         # the Witch's, https://allthings.how/path-of-exile-2-witch-minion-leveling-build/
+    4739, 44871, 18845, 30346, 1755, 41965, 51184,    # level 2 to 8: Spell Damage and Energy Shield in turn, Raw Power
+    2254, 9642,                   # Pure Energy, Dampening Shield (the guide's sequel, level 9 to 24)
+]
+
+[passives.weights]
+"spell_damage_+%" = 1
+"minion_damage_+%" = 1
+"attack_damage_+%" = 0            # raise this and melee_damage_+% to play a melee class
+"melee_damage_+%" = 0
+"damage_+%" = 1
+"base_cast_speed_+%" = 1.5
+base_maximum_energy_shield = 1
+"maximum_energy_shield_+%" = 0.6
+base_maximum_life = 0.8
+base_intelligence = 0.6
+"mana_regeneration_rate_+%" = 0.3
+
+[gems]                            # what to cut from uncut skill gems, and to which level: the same guide's order
+enabled = true
+order = [
+    ["Contagion", 1], ["Ice Nova", 1],
+    ["Contagion", 2], ["Skeletal Sniper", 2], ["Ice Nova", 2], ["Unearth", 2],
+    ["Essence Drain", 3], ["Contagion", 3], ["Unearth", 3], ["Skeletal Sniper", 3],
+]
 
 [screen]                          # rough pixels per map cell at 1920x1080, only used to aim and to click loot
 pixels_across = 14
@@ -59,7 +135,7 @@ enabled = true
 port = 8791
 
 [offline]                         # "offline": the server plays without the game's window
-class = "Warrior"
+class = "Witch"                   # with a wand, and a sceptre's two Skeletal Warriors
 area = "G1_town"                  # where the new character starts; G1_1 is the Riverbank
 
 [offline.server]                  # the server's own settings for these runs; empty: not set
@@ -68,3 +144,5 @@ Game_POE2_BUNDLES = ""            # the game's Bundles2 folder, when Steam is no
 Game_POE2_LEVEL_CHECK = "0"
 Game_POE2_BOSSES = "1"
 Game_POE2_CHESTS = "1"
+Game_POE2_PASSIVE_RULES = "1"     # passive points work: one a level, and the nodes' damage counts
+Game_POE2_PASSIVE_DAMAGE = "1"

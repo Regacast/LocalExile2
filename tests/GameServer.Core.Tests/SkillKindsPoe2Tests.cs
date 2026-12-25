@@ -169,6 +169,39 @@ public class SkillKindsPoe2Tests
         Assert.Equal([Slot0], session.ActivePersistent);
     }
 
+    // The Rattling Sceptre grants its two warriors by itself, without a gem, from either hand.
+    [Theory]
+    [InlineData(3, true, 2)]
+    [InlineData(4, true, 2)]
+    [InlineData(4, false, 0)]
+    public void A_worn_sceptres_own_warriors_come_out(byte inventory, bool grants, int warriors)
+    {
+        var type = Sceptre with { Grants = grants ? new(4289, "SummonSkeletalWarriorsPlayer", "Skeletal Warrior", 0, [[1, 1, 1, 0, 0]]) : null };
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(GridX: 200, GridY: 200, Life: 58, Mana: 200),
+            monsters: [Monster("Metadata/Monsters/Live", 1735, 300, 30)], gemTable: new Poe2Gems([Warriors], []), random: new Random(1),
+            itemTypes: new Dictionary<string, Poe2Items.ItemType> { [type.Id] = type }, items: [new SavedItem(inventory, 0, 0, type.Hash, 1)])
+        { MinionOf = MinionOf };
+
+        var entered = session.Handle(AreaGenerated, 0);
+        session.Tick(0.1);
+        session.Tick(0.7);
+
+        Assert.Equal(warriors, session.MinionsOf(InstanceSessionPoe2.SceptreSkillId).Count);
+        Assert.Equal(0, session.SpiritReserved);
+        Assert.Equal(grants, entered.Any(m => m.SequenceEqual(InstanceProtocolPoe2.MonsterTypes([(1735, 2), (1653, 2)]))));
+        Assert.Equal(warriors, session.AgentView(0.7, 100)!.Minions.Count);
+    }
+
+    [Theory]
+    [InlineData("Sceptre", true)]
+    [InlineData("Wand", false)]
+    public void The_off_hand_takes_a_sceptre_and_no_other_one_handed_weapon(string kind, bool fits)
+    {
+        var type = Sceptre with { ClassName = kind };
+        Assert.True(Poe2Equipment.Fits(type, Poe2Equipment.Weapon1Row));
+        Assert.Equal(fits, Poe2Equipment.Fits(type, Poe2Equipment.Offhand1Row));
+    }
+
     [Fact]
     public void A_persistent_skill_needs_the_Spirit_it_reserves()
     {

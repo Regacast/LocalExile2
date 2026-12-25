@@ -86,11 +86,13 @@ public static class Poe2Equipment
 
     /// <summary>Whether the item goes in this equipment row: a weapon in the main hand, a shield, buckler, focus or
     /// quiver in the off hand, each armour piece and each piece of jewellery in its own (a ring in either ring row).
-    /// Both weapon sets take the same. Dual wielding (a one-handed weapon in the off hand) is not allowed yet.</summary>
+    /// Both weapon sets take the same. A sceptre goes in either hand, as beside a Witch's wand. Dual wielding (any other
+    /// one-handed weapon in the off hand) is not allowed yet.</summary>
     public static bool Fits(Poe2Items.ItemType type, byte row) => (KindOf(type), row) switch
     {
         (Kind.OneHandWeapon or Kind.TwoHandWeapon, Weapon1Row or Weapon2Row) => true,
         (Kind.Offhand or Kind.Quiver, Offhand1Row or Offhand2Row) => true,
+        (Kind.OneHandWeapon, Offhand1Row or Offhand2Row) => IsSceptre(type),
         (Kind.BodyArmour, BodyArmourRow) or (Kind.Helmet, HelmRow) or (Kind.Gloves, GlovesRow) or (Kind.Boots, BootsRow) => true,
         (Kind.Ring, Ring1Row or Ring2Row) or (Kind.Amulet, AmuletRow) or (Kind.Belt, BeltRow) => true,
         _ => false,
@@ -101,6 +103,9 @@ public static class Poe2Equipment
     public static bool Together(Poe2Items.ItemType? main, Poe2Items.ItemType? off) =>
         main is null || off is null || KindOf(main) != Kind.TwoHandWeapon
         || (KindOf(off) == Kind.Quiver && (main.ClassName ?? ClassOfFolder(main)) == "Bow");
+
+    /// <summary>Whether the item is a sceptre, the one weapon the off hand takes.</summary>
+    public static bool IsSceptre(Poe2Items.ItemType type) => (type.ClassName ?? ClassOfFolder(type)) == "Sceptre";
 
     static string? ClassOfFolder(Poe2Items.ItemType type) =>
         type.Id.Split('/') is { Length: >= 2 } parts ? ByFolder.GetValueOrDefault(parts[^2]) : null;

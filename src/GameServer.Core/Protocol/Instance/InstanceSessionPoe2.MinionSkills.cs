@@ -37,10 +37,29 @@ public sealed partial class InstanceSessionPoe2
     // A gem skill's gem, level, combat values (supports applied) and kind; null for any other skill.
     private (Poe2Gems.Gem Gem, int Level, Poe2Gems.Combat Combat, Poe2SkillKinds.Info Info)? SkillKind(uint skillId)
     {
+        if (skillId == SceptreSkillId) return SceptreSkill();
         uint slot = skillId - InstanceGemsPoe2.FirstGemSkillId;
         if (skillId < InstanceGemsPoe2.FirstGemSkillId || slot >= InstanceGemsPoe2.SkillSlotCount
             || !_gems.TryGetValue((byte)slot, out var g) || Poe2SkillKinds.Of(g.Gem.Effect.Id) is not { } info) return null;
         return (g.Gem, g.Level, GemCombat(skillId) ?? new Poe2Gems.Combat(0, 0, []), info);
+    }
+
+    // The skill slot a sceptre's own minions count under: no gem has it, and the gems' come first for the Spirit.
+    private const byte SceptreSlot = 0xfe;
+
+    /// <summary>The id the minions of a worn sceptre's own skill have (the Rattling Sceptre's two Skeletal Warriors).</summary>
+    public const uint SceptreSkillId = InstanceGemsPoe2.FirstGemSkillId + SceptreSlot;
+
+    // The persistent minions the sceptre in either hand grants, at the skill's first level as a weapon's own spell
+    // (Poe2StartingSkills.Granted); null without one. The client is not told of the skill: it only sees the minions.
+    private (Poe2Gems.Gem Gem, int Level, Poe2Gems.Combat Combat, Poe2SkillKinds.Info Info)? SceptreSkill()
+    {
+        foreach (byte row in new[] { Poe2Equipment.OffRow(_weaponSet), Poe2Equipment.MainRow(_weaponSet) })
+            if (WornType(row) is { Grants: { } grants } type && Poe2Equipment.IsSceptre(type)
+                && Poe2SkillKinds.Of(grants.Id) is { Kind: Poe2SkillKinds.Kind.PersistentMinion } info
+                && _gemTable.Gems.FirstOrDefault(g => g.Effect.Id == grants.Id) is { } gem && gem.At(1) is { Combat: { } combat })
+                return (gem, 1, combat, info);
+        return null;
     }
 
     // The minion level of a gem's level (gems.json "minionLevel"), the player's without one.
@@ -59,6 +78,8 @@ public sealed partial class InstanceSessionPoe2
         foreach (var (gem, level) in _gems.Values)
             if (SummonedVariety(gem) is { } variety)
                 yield return (variety, MinionLevelOf(gem.At(level)?.Combat ?? new Poe2Gems.Combat(0, 0, [])));
+
+        if (SceptreSkill() is { Info.Variety: { } granted } own) yield return (granted, MinionLevelOf(own.Combat));
 
         if (_gemTable.UncutGems.Count == 0) yield break;
         foreach (var gem in _gemTable.Gems)
@@ -479,7 +500,9 @@ public sealed partial class InstanceSessionPoe2
         _offerings.Where(o => now < o.Until && (double.IsPositiveInfinity(o.Radius) || Distance(MinionCell(m, now), o.Centre) <= o.Radius));
 
     // Its skill's supports and the offerings on it, each once.
-    private double MinionDamageMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(m.DamageMore, (a, o) => a * o.DamageMore);
+    // With the passives' damage on (Game_POE2_PASSIVE_DAMAGE), their increased minion damage too.
+    private double MinionDamageMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(m.DamageMore, (a, o) => a * o.DamageMore)
+        * (_passiveDamage ? Math.Max(0, 100 + PassiveModifiers().Where(s => s.Id == "minion_damage_+%").Sum(s => s.Value)) / 100.0 : 1);
     private double MinionSpeedMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(1.0, (a, o) => a * o.SpeedMore);
     private double MinionTakenMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(m.DamageTakenMore, (a, o) => a * o.TakenMore);
 

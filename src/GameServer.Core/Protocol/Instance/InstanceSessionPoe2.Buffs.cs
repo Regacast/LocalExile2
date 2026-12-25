@@ -141,7 +141,7 @@ public sealed partial class InstanceSessionPoe2
             changed = true;
         }
         _switchedOff.RemoveWhere(s => !_gems.ContainsKey(s));
-        foreach (var slot in _gems.Keys.Where(s => !GemUnusable(InstanceGemsPoe2.FirstGemSkillId + s, now)).ToList())
+        foreach (var slot in _gems.Keys.Where(s => !GemUnusable(InstanceGemsPoe2.FirstGemSkillId + s, now)).Concat(SceptreSkill() is null ? [] : [SceptreSlot]).ToList())
         {
             if (_activePersistent.ContainsKey(slot) || _switchedOff.Contains(slot)) continue;
             var sent = Activate(slot, now);

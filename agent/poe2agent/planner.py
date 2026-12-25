@@ -34,9 +34,9 @@ def on_route(state, explored_out, memory, route):
     def need(where):
         """The level to be there at: a runner's, or one more than it kept dying at."""
         return max(needs[where], memory.get("died_at", {}).get(where, 0) + 1) if deaths.get(where, 0) >= 3 else needs[where]
-    # Far too weak for the next area, it is not even offered: a small LLM goes all the same.
+    # Too weak for the next area, it is not even offered: a small LLM goes all the same.
     can_fight = not area["town"] and not explored_out
-    if onward and can_fight and need(onward) - level > (0 if deaths.get(onward, 0) >= 3 else 1):
+    if onward and can_fight and need(onward) > level:
         onward = None
     if onward:
         short = need(onward) - level
@@ -44,8 +44,7 @@ def on_route(state, explored_out, memory, route):
         found[f"exit:{onward}"] = f"the next area of the speedrun route. Enter it at level {need(onward)}: " + (
             f"you are {short} levels short" if short > 0 else "you are ready") + died
     if can_fight:
-        fight = f"stay in {area['id']} and fight for experience, {memory.get('kills_here', 0)} killed this visit, you died here {deaths.get(area['id'], 0)} times"
-        found = {"explore": fight, **found} if onward and need(onward) > level else {**found, "explore": fight}
+        found["explore"] = f"stay in {area['id']} and fight for experience, {memory.get('kills_here', 0)} killed this visit, you died here {deaths.get(area['id'], 0)} times"
     # Back only when it is clearly too hard here: turning round costs more than it gives.
     if here > 0 and deaths.get(area["id"], 0) >= 3 and level < need(area["id"]) and order[here - 1] in exits:
         found[f"exit:{order[here - 1]}"] = "back to the easier area before this one"

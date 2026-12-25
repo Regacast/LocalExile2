@@ -160,7 +160,7 @@ class Route(unittest.TestCase):
     def test_it_goes_on_at_the_runners_level_and_not_before(self):
         clearfell = ["G1_town", "G1_3", "G1_4"]
         self.assertEqual(self.goals("G1_town", 1, ["G1_1", "G1_2"], town=True), ("exit:G1_2", ["exit:G1_2"]))
-        self.assertEqual(self.goals("G1_2", 1, clearfell), ("explore", ["explore", "exit:G1_4"]))
+        self.assertEqual(self.goals("G1_2", 1, clearfell), ("explore", ["explore"]))
         self.assertEqual(self.goals("G1_2", 2, clearfell), ("exit:G1_4", ["exit:G1_4", "explore"]))
         self.assertEqual(self.goals("G1_2", 1, clearfell, explored_out=True), ("exit:G1_4", ["exit:G1_4"]))
 
@@ -169,11 +169,13 @@ class Route(unittest.TestCase):
         self.assertNotIn("exit:G1_2", self.goals("G1_4", 2, ["G1_2", "G1_5", "G1_6"], deaths=2)[1])
         self.assertIn("exit:G1_2", self.goals("G1_4", 2, ["G1_2", "G1_5", "G1_6"], deaths=3)[1])
 
-    def test_it_does_not_go_far_too_early_or_straight_back_to_where_it_kept_dying(self):
+    def test_it_does_not_go_too_early_or_straight_back_to_where_it_kept_dying(self):
         grelwood = {"area": {"id": "G1_4", "town": False}, "player": {"level": 2}, "exits": [{"destination": e} for e in ("G1_2", "G1_6")]}
         tangle = {"area": {"id": "G1_6", "town": False}, "player": {"level": 4}, "exits": [{"destination": e} for e in ("G1_4", "G1_7")]}
         self.assertEqual(list(options(grelwood, False, {}, self.ROUTE)), ["explore"])
         self.assertEqual(list(options(grelwood, True, {}, self.ROUTE)), ["exit:G1_6"])
+        grelwood["player"]["level"] = 3         # one level short is too early too
+        self.assertEqual(list(options(grelwood, False, {}, self.ROUTE)), ["explore"])
         died = {"deaths_by_area": {"G1_6": 3}, "died_at": {"G1_6": 4}}
         self.assertIn("exit:G1_4", options(tangle, False, died, self.ROUTE))
         grelwood["player"]["level"] = 4

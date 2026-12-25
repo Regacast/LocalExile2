@@ -99,6 +99,7 @@ function draw() {
   view.monsters.forEach(([x, y, rarity, name, life]) => { dot(x, y, rarity === "Normal" ? 5 : 7, RARITY[rarity] || RARITY.Normal);
     if (life < 1) { g.fillStyle = "#000"; g.fillRect(X(x) - 11, Y(y) + 8, 22, 4); g.fillStyle = "#e0574a"; g.fillRect(X(x) - 11, Y(y) + 8, 22 * life, 4); }
     if (!whole && rarity !== "Normal") label(name, x, y, RARITY[rarity] || "#fff"); });
+  view.minions.forEach(([x, y]) => dot(x, y, 4, "#b79cf0"));
   dot(p.x, p.y, 8, "#121110"); dot(p.x, p.y, 6, p.alive ? "#ffffff" : "#777777");
 }
 function panel() {
@@ -106,7 +107,8 @@ function panel() {
   $("area").textContent = view.name + (p.alive ? "" : ", dead");
   $("time").textContent = `Area level ${view.area.level}. Playing for ${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
   for (const pool of ["life", "mana"]) $(pool).style.width = 100 * p[pool].current / Math.max(1, p[pool].maximum) + "%";
-  const facts = { Level: p.level, Life: `${p.life.current} of ${p.life.maximum}`, Kills: view.kills, Deaths: view.deaths, Gold: p.gold, "Areas seen": view.areas };
+  const facts = { Level: p.level, Life: `${p.life.current} of ${p.life.maximum}`, Kills: view.kills, Deaths: view.deaths, Gold: p.gold, "Areas seen": view.areas,
+    ...(view.minions.length && { Minions: view.minions.length }), ...(view.gems.length && { Skills: view.gems.join(", ") }), ...(view.gear.length && { Wears: view.gear.join(", ") }) };
   $("facts").replaceChildren(...Object.entries(facts).flatMap(([k, v]) => [make("dt", k), make("dd", v)]));
   $("goal").textContent = view.goal;
   $("why").textContent = view.why || "";

@@ -6,7 +6,7 @@ using GameServer.Core.World;
 // Game_POE2_HEADLESS=1: one new character on this server without a client, for the agent (agent/README.md). It needs no
 // Auth, no login and no game window, listens on no game port and saves nothing. The agent reads and plays it through the
 // feed (Poe2AgentFeed: Game_POE2_AGENT_FEED_PORT, 8790 when unset). Game_POE2_HEADLESS_CLASS, _AREA and _SEED choose the
-// character's class (Warrior), its first area (G1_town) and the areas' layouts (random).
+// character's class (Witch), its first area (G1_town) and the areas' layouts (random).
 partial class Program
 {
     const string HeadlessName = "Agent";
@@ -20,7 +20,7 @@ partial class Program
         public int Level => Math.Max(1, Poe2Experience.LevelStarts.Count(start => start <= Experience));
     }
 
-    sealed record Poe2HeadlessArea(InstanceSessionPoe2 Session, double AttackSeconds, Func<Poe2HeadlessCharacter> Leave);
+    sealed record Poe2HeadlessArea(InstanceSessionPoe2 Session, Func<Poe2HeadlessCharacter> Leave);
 
     static async Task<int> RunPoe2Headless()
     {
@@ -29,7 +29,7 @@ partial class Program
             Console.Error.WriteLine("[headless] no game data in data/poe2 (Agents/docs/poe2-1.0.md).");
             return 2;
         }
-        if (!Enum.TryParse(Environment.GetEnvironmentVariable("Game_POE2_HEADLESS_CLASS") is { Length: > 0 } wanted ? wanted : nameof(CharacterClass.Warrior),
+        if (!Enum.TryParse(Environment.GetEnvironmentVariable("Game_POE2_HEADLESS_CLASS") is { Length: > 0 } wanted ? wanted : nameof(CharacterClass.Witch),
                 ignoreCase: true, out CharacterClass kind) || !Enum.IsDefined(kind))
         {
             Console.Error.WriteLine("[headless] Game_POE2_HEADLESS_CLASS: one of " + string.Join(", ", Enum.GetNames<CharacterClass>()));
@@ -56,7 +56,8 @@ partial class Program
             if (feed is null) return 1;
             StartPoe2LaterActs();
             // The Miller's Riverbank is behind a character that starts further on.
-            var character = new Poe2HeadlessCharacter(kind, QuestFlags: startId == "G1_1" ? [] : ["MillerDefeated", "MillerRewardTaken", "TreeOfSoulsQuestReceived"]);
+            var character = new Poe2HeadlessCharacter(kind, Items: startId == "G1_1" ? null : HeadlessRiverbankItems(kind),
+                QuestFlags: startId == "G1_1" ? [] : ["MillerDefeated", "MillerRewardTaken", "TreeOfSoulsQuestReceived"]);
             await PlayPoe2Headless(character, start, seeds, stop.Token);
         }
         catch (OperationCanceledException) { }
@@ -68,6 +69,13 @@ partial class Program
         Console.WriteLine("[headless] stopped");
         return 0;
     }
+
+    // What a Witch wears when she comes to the camp: her wand and, from a chest on the Riverbank, a Rattling Sceptre. The other
+    // classes have their starting weapon.
+    static IReadOnlyList<SavedItem>? HeadlessRiverbankItems(CharacterClass kind) =>
+        kind == CharacterClass.Witch && Poe2Items.StartingWeapon(Poe2ItemTypes.Value, Poe2Classes.Of(kind).Index) is { } wand
+            && Poe2ItemTypes.Value.Values.FirstOrDefault(t => t.Id.EndsWith("/Sceptres/FourSceptre1", StringComparison.Ordinal)) is { } sceptre
+            ? [new(Poe2Equipment.Weapon1Row + 1, 0, 0, wand.Hash, 1), new(Poe2Equipment.Offhand1Row + 1, 0, 0, sceptre.Hash, 1)] : null;
 
     static async Task PlayPoe2Headless(Poe2HeadlessCharacter character, Poe2Areas.Area start, Random seeds, CancellationToken stop)
     {
@@ -89,7 +97,7 @@ partial class Program
             if (from != 0) Poe2Areas.CameFrom[++ticket] = new(from);
             var visit = EnterPoe2Headless(character, area, ticket, made.Seed, made.Layout, closed);
             var session = visit.Session;
-            var player = new Poe2HeadlessPlayer(session, visit.AttackSeconds);
+            var player = new Poe2HeadlessPlayer(session);
             player.Enter(clock.Elapsed.TotalSeconds);
             var source = new Poe2AgentFeed.Source(radius => session.AgentView(clock.Elapsed.TotalSeconds, radius),
                 radius => session.AgentMapView(clock.Elapsed.TotalSeconds, radius), player.Act);
@@ -160,7 +168,8 @@ partial class Program
             levelStarts: Poe2Experience.LevelStarts, itemTypes: Poe2ItemTypes.Value, weapon: weapon, serverObjects: serverObjects,
             questFlags: flags, waypoints: character.Waypoints, quests: Poe2QuestTables.Value, area: Poe2Areas.ByHash(area),
             passives: passives, passiveNodes: Poe2PassiveNodes.Value, gold: character.Gold,
-            gems: gems, gemTable: Poe2GemTable.Value, startingGem: character.Gems is null, items: character.Items, startingFlasks: true,
+            gems: gems, gemTable: Poe2GemTable.Value, startingGem: character.Gems is null, startingUncutGem: character.Gems is null && flags.Contains("MillerRewardTaken"),
+            items: character.Items, startingFlasks: true,
             skillSlots: slots, onSkillSlots: list => slots = [.. list], weaponSet: character.WeaponSet, mods: Poe2ModTable.Value,
             chests: chests, openedChests: Poe2OpenedChests.GetValueOrDefault(key), onChests: list => Poe2OpenedChests[key] = [.. list],
             heldBlockers: Poe2HeldBlockers(remote, area, objects, Poe2QuestObjectTypes.Value))
@@ -177,7 +186,7 @@ partial class Program
         };
         session.Uniques = Poe2Uniques.Current.DropPool(Poe2ItemTypes.Value);
         session.SetUpPassiveRules(Poe2PassiveTreeTable.Value, Poe2PassiveRulesOn, Poe2AscendancyOn, Poe2PassiveDamageOn);
-        return new(session, (weapon?.Weapon?.AttackMs ?? Poe2StartingSkills.UnarmedAttackMs) / 1000.0, () =>
+        return new(session, () =>
         {
             Poe2LeaveInstance(visit, session);
             return character with

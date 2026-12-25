@@ -74,10 +74,10 @@ class Sim:
                                "life": m["life"], "maximum_life": m["maximum"], "x": m["x"], "y": m["y"],
                                "distance": self._far(m["x"], m["y"]), "aggro": m["aggro"]} for i, m in self.monsters.items()]),
             "items": near([{"id": i, "name": n, "class": None, "rarity": "Normal", "stack": 1, "x": x, "y": y,
-                            "distance": self._far(x, y)} for i, (n, x, y) in self.items.items()]),
+                            "distance": self._far(x, y), "gear": None} for i, (n, x, y) in self.items.items()]),
             "exits": [{"id": k, "destination": to, "x": x, "y": y, "distance": self._far(x, y)}
                       for k, (to, (x, y)) in enumerate(self.exits)],
-            "objects": [], "chests": [], "quests": []}
+            "objects": [], "chests": [], "quests": [], "gear": [], "passives": None, "gems": [], "uncut": [], "minions": [], "raisable": 0, "scrolls": 0}
 
     def map(self, radius=150):
         left, top = int(self.x) - radius, int(self.y) - radius

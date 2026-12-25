@@ -11,10 +11,19 @@ $env:Game_POE2_AGENT_FEED_PORT = '8790'
 | Request | Answer |
 | --- | --- |
 | `GET /health` | `server` and `in_world` |
-| `GET /state?radius=100` | Area, player (life, mana, energy shield, flasks, skill bar), monsters, ground items, exits, objects, closed chests and quest objectives |
+| `GET /state?radius=100` | Area, player (life, mana, energy shield, flasks, skill bar), monsters, ground items, exits, objects, closed chests, quest objectives, gear, passives, gems and minions |
 | `GET /map?radius=40` | Rows of `.` (walkable) and `#` (blocked) round the player. `left` and `top` are the cell of the first character |
 
 Positions are grid cells and lists are sorted by distance from the player. `/state` lists what is within `radius` (at most 1000) except exits, which are always listed. `/map` takes at most 150. Before a player is in the world both answer 503, and so does `/map` in an area without a walk map.
+
+What the character is built from:
+
+| Field | Meaning |
+| --- | --- |
+| `gear` | Worn (`slot`) and in the bag (`slot` null): `identified`, `usable`, `stats` by Stats Id with the feed's own `attack_dps`, `spell_hit`, `spell_seconds`, `spirit` and `grants_minions`, and `places`: each slot it fits with what comes off. Item ids count per inventory. An item on the ground has the same under `gear` |
+| `passives` | Points left and the nodes that can be taken; null without the tree or a point to spend |
+| `gems`, `uncut` | Socketed skill gems, and uncut ones in the bag with the level most gems cut from them need |
+| `minions`, `raisable`, `scrolls` | Living minions, corpses in Unearth's reach, Scrolls of Wisdom |
 
 ## The player without a client
 
@@ -25,10 +34,14 @@ With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new charac
 | Field | Meaning |
 | --- | --- |
 | `move: [x, y]` | Walk that way until the next `move`; `[0, 0]` stops |
-| `attack: true`, `aim: [x, y]` | Hold the basic attack on the monster at that place, at the weapon's own rate |
+| `attack: true`, `aim: [x, y]` | Hold the attack on the monster at that place: with a wand the best of the socketed spells, else the starting slam on groups or the basic attack, at their own rates |
 | `dodge: [x, y]`, `flask: 1` or `2`, `pick_up: id`, `respawn: true` | Once |
+| `equip: id`, `slot: name` | Wear an item of the bag; what comes off falls to the ground. Not in a town |
+| `identify: id`, `drop: id` | Use a Scroll of Wisdom on an item of the bag, or drop it (not in a town) |
+| `passive: [node, choice]` | Spend a point; `choice` is 0 for a node without one |
+| `cut: id`, `gem: name` | Cut an uncut gem, or raise the socketed gem of that name to its level |
 
-The Gateway turns these into the messages the client sends for the same keys, so the session's rules hold. `Game_POE2_HEADLESS_CLASS`, `Game_POE2_HEADLESS_AREA` and `Game_POE2_HEADLESS_SEED` choose the class (Warrior), the first area (G1_town) and the layouts (random). Nothing is saved. The code is `Program.Poe2Headless.cs` and `Poe2HeadlessPlayer.cs`.
+The Gateway turns these into the messages the client sends for the same keys, so the session's rules hold. `Game_POE2_HEADLESS_CLASS`, `Game_POE2_HEADLESS_AREA` and `Game_POE2_HEADLESS_SEED` choose the class (Witch), the first area (G1_town) and the layouts (random). Nothing is saved. The code is `Program.Poe2Headless.cs` and `Poe2HeadlessPlayer.cs`.
 
 Names, quests and items come from the private dataset. Without it they are empty or fall back to type ids.
 

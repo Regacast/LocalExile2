@@ -4,7 +4,8 @@ using GameServer.Core.Protocol.Login;
 /// <summary>What an agent asks of the headless player. Move, Attack and Aim are held until the next command that names
 /// them; the others happen once. Directions and aims are grid cells from the player.</summary>
 internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null, double[]? Aim = null, int? Flask = null,
-    int[]? Dodge = null, uint? PickUp = null, bool Respawn = false)
+    int[]? Dodge = null, uint? PickUp = null, bool Respawn = false, uint? Equip = null, string? Slot = null, ushort[]? Passive = null,
+    uint? Cut = null, string? Gem = null, uint? Identify = null, uint? Drop = null)
 {
     const int Farthest = 1000;
 
@@ -14,6 +15,9 @@ internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null,
         : Dodge is { } d && !Near(d) ? "dodge: two whole numbers, a direction"
         : Aim is { } a && (a.Length != 2 || a.Any(v => !(Math.Abs(v) <= Farthest))) ? "aim: two numbers, cells from the player"
         : Flask is not (null or 1 or 2) ? "flask: 1 or 2"
+        : Equip is not null && !InstanceSessionPoe2.AgentSlots.ContainsKey(Slot ?? "") ? "equip: an item of the bag, with its slot"
+        : Cut is not null && string.IsNullOrEmpty(Gem) ? "cut: an uncut gem of the bag, with the gem's name"
+        : Passive is { } p && p.Length != 2 ? "passive: a node and its choice or 0"
         : null;
 
     static bool Near(int[] cells) => cells.Length == 2 && cells.All(v => Math.Abs((long)v) <= Farthest);
@@ -23,7 +27,7 @@ internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null,
 /// A player without a client (Game_POE2_HEADLESS=1): it plays a session with the messages the client sends for the same
 /// keys, so every rule (reach, attack time, walls, flask charges, the exits) stays the session's.
 /// </summary>
-internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double attackSeconds)
+internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
 {
     // A held button's cursor is over a monster this near the aim.
     const double AimReach = 6;
@@ -32,8 +36,12 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double att
     const int SlamAt = 2;
     const double SlamReach = 12;
 
+    // Unearth is worth its cast for this many corpses in a fight; its cast time, which the session leaves to the client.
+    const int RaiseAt = 2;
+    const double UnearthSeconds = 0.95, PackSize = 15, RetryCast = 0.1;
+
     static readonly byte[] AreaGenerated = Convert.FromHexString("009A000000000000000000"), Loaded = [0x02, 0x21, 0],
-        ReleaseButton = [0x01, 0xac, 0], ReleaseDodge = [0x02, 0xe6, 0, 0], Resurrect = [0, (byte)InstanceCombatPoe2.ResurrectId, 0, 0],
+        ReleaseButton = [0x01, 0xac, 0], ReleaseDodge = [0x02, 0xe6, 0, 0], DropHeld = [0, (byte)Poe2ClientMessages.DropHeldId, 0], Resurrect = [0, (byte)InstanceCombatPoe2.ResurrectId, 0, 0],
         Leaving = [0x03, 0x55];
 
     readonly Lock _input = new();
@@ -58,7 +66,8 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double att
             if (command.Move is [int x, int y]) _direction = (x, y);
             if (command.Attack is { } attack) _attacking = attack;
             if (command.Aim is [double ax, double ay]) _aim = (ax, ay);
-            if (command.Flask is not null || command.Dodge is not null || command.PickUp is not null || command.Respawn)
+            if (command.Flask is not null || command.Dodge is not null || command.PickUp is not null || command.Respawn
+                || command.Equip is not null || command.Passive is not null || command.Cut is not null || command.Identify is not null || command.Drop is not null)
             {
                 if (_once.Count >= 16) return "too many actions waiting";
                 _once.Enqueue(command);
@@ -121,12 +130,57 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double att
             session.Handle(Use(Poe2StartingSkills.DodgeRollId, null, (int)Math.Round(dx * 16 / length), (int)Math.Round(dy * 16 / length)), now);
             session.Handle(ReleaseDodge, now);
         }
+        if (command.Passive is [ushort node, ushort choice])
+            session.Handle(new LoginWriter().U16(InstancePassivesPoe2.AllocateId).U8(0).U16(node).U8(0).U16(choice).U8(0).ToArray(), now);
+        if (command.Equip is { } gear) Equip(gear, command.Slot!, now);
+        if (command.Identify is { } unknown && session.AgentScrollItem is { } scroll)
+            session.Handle(new LoginWriter().U16(InstanceItemsPoe2.UseOnId).U8(0).U32(session.AgentBag).U32(scroll).U32(session.AgentBag).U32(unknown).ToArray(), now);
+        if (command.Drop is { } unwanted && session.Held is null && session.AgentView(now, 0) is { Area.Town: false } here && here.Gear.Any(g => g.Slot is null && g.Id == unwanted))
+        {
+            session.Handle(Lift(session.AgentBag, unwanted), now);
+            session.Handle(DropHeld, now);
+        }
+        if (command.Cut is { } uncut) Cut(uncut, command.Gem!, now);
         if (command.PickUp is { } item && session.AgentView(now, 60)?.Items.FirstOrDefault(i => i.Id == item) is { } there)
         {
             session.Handle(Use(0x20000000u | InstanceSessionPoe2.InteractionActionId, there.Id, there.X, there.Y), now);
             session.Handle(ReleaseButton, now);
         }
     }
+
+    // Engraves an uncut gem: a socketed gem of that name goes up to its level, any other becomes a new skill.
+    void Cut(uint uncut, string name, double now)
+    {
+        if (session.AgentView(now, 0)?.Uncut.FirstOrDefault(u => u.Id == uncut) is not { } gem || session.AgentCutKey(name, gem.Level) is not { } key) return;
+        var w = new LoginWriter();
+        if (session.AgentSocketed(name) is { } socketed)
+        {
+            if (gem.Level > socketed.Level)
+                session.Handle(w.U16(InstanceGemsPoe2.CutGemIntoSlotId).U8(0).U32(session.AgentBag).U32(uncut).U32(socketed.Inventory).U32(socketed.Item).U8(0xff).ToArray(), now);
+        }
+        else session.Handle(w.U16(InstanceGemsPoe2.CutGemId).U8(0).U32(key).U32(session.AgentBag).U32(uncut).ToArray(), now);
+    }
+
+    // A click on the item, one on its slot, and one on the ground with what comes off. The client drops nothing in a town.
+    void Equip(uint item, string slot, double now)
+    {
+        if (session.AgentView(now, 0) is not { Area.Town: false } view || session.Held is not null
+            || view.Gear.FirstOrDefault(g => g.Slot is null && g.Id == item) is not { Identified: true, Usable: true } gear
+            || gear.Places.FirstOrDefault(p => p.Slot == slot) is not { } place) return;
+        foreach (string other in place.TakesOff.Where(s => s != slot))
+            if (session.AgentSlot(other) is { Item: { } inTheWay } hand)
+            {
+                session.Handle(Lift(hand.Inventory, inTheWay), now);
+                session.Handle(DropHeld, now);
+            }
+        if (session.AgentSlot(slot) is not { } at) return;
+        session.Handle(Lift(session.AgentBag, item), now);
+        session.Handle(new LoginWriter().U16(InstanceItemsPoe2.GridPlaceId).U8(0).U32(at.Inventory).U32(at.X).U32(0).U8(0).U16(0).ToArray(), now);
+        if (session.Held is not null) session.Handle(DropHeld, now);
+    }
+
+    static byte[] Lift(uint inventory, uint item) =>
+        new LoginWriter().U16(InstanceItemsPoe2.GridPickUpId).U8(0).U32(inventory).U32(item).U8(0).U16(0).ToArray();
 
     void Attack((double X, double Y) aim, double now)
     {
@@ -143,11 +197,40 @@ internal sealed class Poe2HeadlessPlayer(InstanceSessionPoe2 session, double att
             _nextAttack = now + RetrySlam;
             return;
         }
+        if (session.AgentWandSpell is { } bolt)
+        {
+            Cast(bolt, target, monsters, at, now);
+            return;
+        }
         session.Handle(target is null
             ? Use(Poe2StartingSkills.PunchId, null, (int)Math.Round(aim.X), (int)Math.Round(aim.Y))
             : Use(Poe2StartingSkills.PunchId, target.Id, (int)target.X, (int)target.Y), now);
         session.Handle(ReleaseButton, now);
-        _nextAttack = now + attackSeconds;
+        _nextAttack = now + session.AgentAttackSeconds;
+    }
+
+    // A minion Witch's turn (agent/README.md, "The Witch"): Bone Constructs from the corpses, Contagion on a pack, Essence
+    // Drain on what has it, Ice Nova when something is close, and the wand's own bolt the rest of the time.
+    void Cast(uint bolt, AgentMonster? target, IReadOnlyList<AgentMonster> monsters, (int X, int Y) at, double now)
+    {
+        if (session.AgentRaisable(now) is var raisable && raisable >= (target is null ? 1 : RaiseAt)
+            && session.AgentSpell("UnearthPlayer", now) is { } unearth && session.AgentCorpse(now) is { } corpse)
+        {
+            session.Handle(Use(unearth, null, corpse.X - at.X, corpse.Y - at.Y), now);
+            session.Handle(ReleaseButton, now);
+            _nextAttack = now + UnearthSeconds;
+            return;
+        }
+        if (target is null) return;
+        uint skill = bolt;
+        uint? contagion = session.AgentSpell("ContagionPlayer", now);
+        bool worth = target.Rarity is "Rare" or "Unique" || monsters.Count(m => Math.Abs(m.X - target.X) + Math.Abs(m.Y - target.Y) <= PackSize) >= SlamAt;
+        if (session.AgentSpell("IceNovaPlayer", now) is { } nova && monsters.Count(m => m.Distance <= SlamReach) >= SlamAt) skill = nova;
+        else if (contagion is { } spread && worth && !session.AgentAfflicted(target.Id, spread, now)) skill = spread;
+        else if (session.AgentSpell("EssenceDrainPlayer", now) is { } drain && worth && !session.AgentAfflicted(target.Id, drain, now)) skill = drain;
+        session.Handle(Use(skill, target.Id, (int)target.X, (int)target.Y), now);
+        session.Handle(ReleaseButton, now);
+        _nextAttack = now + RetryCast;
     }
 
     // A target object goes with its cell; without one the cell is relative to the player.

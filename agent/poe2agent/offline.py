@@ -21,10 +21,11 @@ class OfflineWorld(Feed):
     def __init__(self, url, keys):
         super().__init__(url)
         self.keys, self.items, self.sent, self.heading, self.area = keys, [], {}, (0, 0), None
+        self.at = 0, 0
 
     def state(self, radius=120):
         state = super().state(radius)
-        self.items = state["items"]
+        self.items, self.at = state["items"], (state["player"]["x"], state["player"]["y"])
         if state["area"]["id"] != self.area:
             self.area, self.sent = state["area"]["id"], {}      # a new area starts with nothing held
         return state
@@ -49,7 +50,7 @@ class OfflineWorld(Feed):
 
     def click(self, right, up):
         """Picks up the item under the cursor. The offsets are the item's own cells from the player."""
-        near = min(self.items, key=lambda i: abs(i["distance"] - math.hypot(right, up)), default=None)
+        near = min(self.items, key=lambda i: math.hypot(i["x"] - self.at[0] - right, i["y"] - self.at[1] - up), default=None)
         if near:
             self._act(pick_up=near["id"])
 
@@ -58,6 +59,21 @@ class OfflineWorld(Feed):
             self._act(dodge=self.heading)
         else:
             self._act(flask=1 if key == self.keys["life_flask"] else 2)
+
+    def equip(self, item, slot):
+        self._act(equip=item, slot=slot)
+
+    def identify(self, item):
+        self._act(identify=item)
+
+    def drop(self, item):
+        self._act(drop=item)
+
+    def allocate(self, node, choice):
+        self._act(passive=[node, choice])
+
+    def cut(self, uncut, name):
+        self._act(cut=uncut, gem=name)
 
     def respawn(self):
         self._act(respawn=True)

@@ -1,6 +1,7 @@
 """The fast part: walks, fights, drinks and loots, about ten times a second. No LLM in here."""
 import math
 
+from .build import next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
 
@@ -59,6 +60,8 @@ class Agent:
         self.fleeing_until = 0.0
         self.died, self.running, self.running_until = float("-inf"), False, 0.0
         self.at_exit, self.stepping_off = None, None
+        self.refused, self.raising = set(), 0.0
+        self.retreat, self.retreat_until, self.stand_until = None, 0.0, 0.0
 
     # ---- one step -------------------------------------------------------------------------------------------------
 
@@ -81,7 +84,8 @@ class Agent:
             return self.calibrate(at, now)
         self.choose(state, now)
         self.drink(player, now)
-        if now >= self.running_until and (self.fight(state, at, now) or self.loot(state, at, now)):
+        self.improve(state, now)
+        if now >= self.running_until and (self.fight(state, at, now) or self.raise_dead(state, now) or self.loot(state, at, now)):
             return
         self.body.attack(False)
         self.follow_goal(state, at, now)
@@ -250,6 +254,71 @@ class Agent:
         self.body.move(self.calibration.keys(self.path[0][0] - at[0], self.path[0][1] - at[1]))
         return True
 
+    # ---- gear, passives and gems ----------------------------------------------------------------------------------
+
+    def improve(self, state, now):
+        """Puts on what is better, spends the points and cuts the gems, one thing at a time. Only a body that can."""
+        if not hasattr(self.body, "equip") or now < self.ready_at.get("improve", 0):
+            return
+        self.ready_at["improve"] = now + 1
+        level = state["player"]["level"]
+        passive = next_passive(state["passives"], self.config["passives"], {what for kind, what in self.refused if kind == "passive"})
+        if passive:
+            name = next(n["name"] for n in state["passives"]["nodes"] if n["id"] == passive[0])
+            if self.first_time("passive", passive[0], now):
+                self.log("passive", name=name, level=level)
+                return self.body.allocate(*passive)
+        gem = next_gem(state["uncut"], state["gems"], level, self.config["gems"])
+        if gem and self.first_time("gem", gem, now):
+            self.log("gem", name=gem[1], gem_level=next(u["level"] for u in state["uncut"] if u["id"] == gem[0]), level=level)
+            return self.body.cut(*gem)
+        unknown = next((g for g in state["gear"] if not g["identified"]), None)
+        if unknown and state["scrolls"] and self.first_time("identify", self.kind(unknown), now):
+            self.log("identify", name=unknown["name"], rarity=unknown["rarity"])
+            return self.body.identify(unknown["id"])
+        # What comes off is dropped, which the game allows nowhere in a town; and nobody changes in a fight.
+        if state["area"]["town"] or any(m["distance"] < 30 for m in state["monsters"]):
+            return
+        worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
+        for item in state["gear"]:
+            slot = None if item["slot"] else upgrade(item, worn, self.config["gear"])
+            if slot and self.first_time("gear", self.kind(item), now):
+                self.log("equip", name=item["name"], rarity=item["rarity"], slot=slot, level=level,
+                         instead_of=worn[slot]["name"] if slot in worn else None)
+                return self.body.equip(item["id"], slot)
+            # Nothing it would wear stays: the bag is small.
+            if not item["slot"] and not slot and (item["identified"] or not state["scrolls"]) and self.once(("drop", item["id"]), now, 30, lambda: self.body.drop(item["id"])):
+                return
+
+    @staticmethod
+    def kind(item):
+        """What an item is whatever its id, which changes as it is moved."""
+        return item["name"], item["rarity"], tuple(sorted(item["stats"].items()))
+
+    def first_time(self, kind, what, now):
+        """Whether to try it. What the server did not take after three tries is left alone."""
+        tries = self.ready_at.get(("tries", kind, what), 0) + 1
+        self.ready_at["tries", kind, what] = tries
+        if tries <= 3:
+            return True
+        if (kind, what) not in self.refused:
+            self.refused.add((kind, what))
+            self.log("refused", kind=kind, what=str(what))
+        return False
+
+    def raise_dead(self, state, now):
+        """Once the fight is over: Bone Constructs from what lies there, for the next one."""
+        if state["area"]["town"] or state["raisable"] < self.config["fight"]["raise_at"] or now < self.ready_at.get("raise", 0):
+            self.raising = 0.0
+            return False
+        self.raising = self.raising or now
+        if now - self.raising > 3:
+            self.ready_at["raise"] = now + 10
+        self.body.move(())
+        self.body.aim(0, 0)
+        self.body.attack(True)
+        return True
+
     # ---- fighting, flasks, loot -----------------------------------------------------------------------------------
 
     def drink(self, player, now):
@@ -263,6 +332,9 @@ class Agent:
 
     def fight(self, state, at, now):
         rules, player = self.config["fight"], state["player"]
+        # A wand's spell is used from afar, any other weapon next to the monster.
+        caster = any(g["slot"] == "weapon" and "spell_hit" in g["stats"] for g in state["gear"])
+        rules = rules | rules["caster"] if caster else rules
         # On the way to an exit it runs past what does not stand in the way.
         notice = rules["notice"] if self.goal == "explore" else rules["notice_running"]
         near = [m for m in state["monsters"] if m["distance"] <= notice
@@ -281,7 +353,9 @@ class Agent:
             self.body.move(self.calibration.keys(*away))
             self.once("dodge", now, 1.0, lambda: self.body.tap(self.config["keys"]["dodge"]))
             return True
-        if target["distance"] > rules["reach"]:
+        if caster and self.step_back(at, near, player, rules, now):
+            return True
+        if target["distance"] > rules["reach"] or caster and not self.map.sees(at, (target["x"], target["y"])):
             self.body.attack(False)
             if not self.walk(at, (target["x"], target["y"]), now):
                 self.skipped_loot[target["id"]] = now + 15     # behind a wall
@@ -293,9 +367,49 @@ class Agent:
         self.anchor = None
         self.body.aim(*self.calibration.screen(-away[0], -away[1]))
         self.body.attack(True)
-        back = any(away) and target["distance"] < rules["keep_distance"]
+        back = not caster and any(away) and target["distance"] < rules["keep_distance"]
         self.body.move(self.calibration.keys(*away) if back else ())
         return True
+
+    def step_back(self, at, near, player, rules, now):
+        """A caster hits and runs: hurt or surrounded, it goes where the monsters are not, then casts again."""
+        if now < self.retreat_until:
+            self.body.attack(False)
+            self.body.move(self.calibration.keys(*self.retreat))
+            return True
+        close = [m for m in near if m["distance"] < rules["keep_distance"]]
+        hurt = player["life"]["current"] < rules["retreat_below"] * player["life"]["maximum"]
+        if now < self.stand_until or not close or not hurt and len(close) < rules["retreat_from"]:
+            return False
+
+        def room(way):
+            """How far the nearest monster is from the end of a way, 0 where a wall is in it."""
+            there = at[0] + way[0], at[1] + way[1]
+            return min(distance(there, (m["x"], m["y"])) for m in near) if self.map.is_open(there) and self.map.sees(at, there) else 0
+        far = rules["retreat_cells"]
+        ways = [(far * math.cos(k * math.pi / 4), far * math.sin(k * math.pi / 4)) for k in range(8)]
+        best = max(ways, key=room)
+        self.stand_until = now + rules["retreat_seconds"] + rules["stand_seconds"]
+        if room(best) <= min(m["distance"] for m in close) + 3:
+            return False        # nowhere to go: fight on
+        self.retreat, self.retreat_until = best, now + rules["retreat_seconds"]
+        return self.step_back(at, near, player, rules, now)
+
+    def wants(self, item, state):
+        """Gear it would put on, uncut gems it has a use for, and scrolls to see what the better gear is."""
+        if not hasattr(self.body, "equip"):
+            return False
+        if item["name"] == "Scroll of Wisdom":
+            return state["scrolls"] < 10
+        level = uncut_level(item["name"])
+        if level:
+            found = {"id": item["id"], "level": level, "required_level": 0}
+            return not any(u["level"] == level for u in state["uncut"]) and next_gem([found], state["gems"], 0, self.config["gems"]) is not None
+        worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
+        if item["gear"] and not item["gear"]["identified"]:
+            return state["scrolls"] > sum(not g["identified"] for g in state["gear"]) and worth_a_scroll(item["gear"], worn, self.config["gear"])
+        return item["gear"] is not None and ("gear", self.kind(item["gear"])) not in self.refused and \
+            upgrade(item["gear"], worn, self.config["gear"]) is not None
 
     def loot(self, state, at, now):
         rules = self.config["loot"]
@@ -305,7 +419,7 @@ class Agent:
         for item in state["items"]:
             if item["distance"] > within or self.skipped_loot.get(item["id"], 0) > now:
                 continue
-            if item["name"] in rules["skip"] or rules["only"] and item["name"] not in rules["only"]:
+            if item["name"] in rules["skip"] or rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
                 continue
             self.body.attack(False)
             first = self.ready_at.setdefault(f"loot{item['id']}", now)
