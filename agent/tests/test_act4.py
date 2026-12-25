@@ -34,7 +34,7 @@ SERVER = {
     "a4_cured": (("Act4CompleteGoToInterlude",), ("Act4HoodedMentorOnTavakaiCured",), ()),
 }
 # The end of Act 3: everything before it done.
-START = {"DoryaniDefeated"} | {f for act in quests.ACTS[:3] for s in act.STEPS for f in s.done[0]}
+START = set(quests.flags_before("G4_town"))
 POINTS = {"A4BlindBeastSkillBookUsed", "A4Tattoo4Used"}
 MAIN = ["a4_krutog", "a4_scourge", "a4_prisoner", "a4_torvian", "a4_benedictus", "a4_tavakai"]
 
@@ -94,6 +94,34 @@ class Act4(unittest.TestCase):
         self.assertNotIn("G4_4_2", quests.hops_to("G4_4_3", {"G4AscendancyIslandRevealed"}))
         self.assertNotIn(act4.TOWN, quests.hops_to("G4_10", {"Act4WeaponPiecesObtained2"}))
         self.assertNotIn(act4.TOWN, quests.hops_to("G4_11_2", {"Act4WeaponPiecesObtained3"}))
+
+    def test_a_test_start_leaves_its_step_to_be_done(self):
+        """The steps a character without the quest items on it can be started at."""
+        carried = {"a4_dannig", "a4_freya", "a4_navali"}       # the coin, ore or spikes in the bag, which a start does not give
+        for step in act4.STEPS:
+            if step.id not in carried | {"a4_matiki_shrike", "a4_diamora"}:     # and those that stand in for another step
+                self.assertIn(step.id, [s.id for s in quests.open_steps(set(quests.flags_before(step.area, step.id)))], step.id)
+
+    def test_the_feeds_ways_lead_to_every_step(self):
+        """From Kingsmarch by its pins, from an island by the port's, over the ways on foot: no island but its own is on the way."""
+        def feed(area, exits=(), travel=()):
+            return {"area": {"id": area, "town": area == "G4_town"}, "quest_flags": sorted(play()[0]), "landmarks": [], "waypoints": ["G4_town"],
+                    "exits": [{"destination": e, "distance": 50.0} for e in exits], "travel": [{"area": a, "by": by, "at": None, "missing": []} for a, by in travel]}
+        islands = [a for a in act4.NEXT_TO["G4_town"]]
+        for step in act4.STEPS:
+            if step.area == "G4_town":
+                continue
+            here, way = "G4_town", []
+            while here != step.area:
+                on = [a for a in act4.NEXT_TO[here] if a != "G4_town"]
+                how, there = quests.way_to(feed(here, on, [(a, "town") for a in islands]) if here == "G4_town" else feed(here, on, [("G4_town", "isle")]), step.area)
+                way.append(there)
+                self.assertLess(len(way), 4, step.id)
+                here = there
+            self.assertEqual(quests.way_to(feed(here, [a for a in act4.NEXT_TO[here] if a != "G4_town"], [("G4_town", "isle")]), "G4_town")[1], "G4_town")
+        lost = feed("G4_town", travel=[(a, "town") for a in islands if a != "G4_8b"]) | {"closed": ["G4_8b"]}
+        self.assertIsNone(quests.way_to(lost, "G4_8b"))        # nothing else leads on to the Excavation
+        self.assertIsNone(quests.way_to(lost, "G4_10"))
 
     def test_the_tables_agree(self):
         self.assertEqual(set(SERVER), {s.id for s in act4.STEPS})

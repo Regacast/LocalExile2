@@ -33,7 +33,8 @@ public sealed record MonsterObjectPoe2(int GridX, int GridY, uint Life, IReadOnl
     static readonly HashSet<string> Extras = ["Transitionable", "StateMachine", "DiesAfterTime"];
 
     /// <summary>What Yama the White adds after his fight's states (Act 4), written as a monster-shaped NPC's
-    /// (<see cref="ServerObjectPoe2.Blob"/>). Not seen live on a boss, so only with <see cref="AllowNoDataExtras"/>.</summary>
+    /// (<see cref="ServerObjectPoe2.Blob"/>): only the three together, as there. Not seen live on a boss, so only with
+    /// <see cref="AllowNoDataExtras"/>.</summary>
     static readonly HashSet<string> NpcExtras = ["InteractionAction", "NPC", "MinimapIcon"];
 
     /// <summary>
@@ -64,7 +65,7 @@ public sealed record MonsterObjectPoe2(int GridX, int GridY, uint Life, IReadOnl
 
     public static bool CanSerialize(IReadOnlyList<string> components) =>
         components.Count >= BaseComponents.Length && components.Take(BaseComponents.Length).SequenceEqual(BaseComponents) &&
-        components.Skip(BaseComponents.Length).All(c => Extras.Contains(c) || AllowNoDataExtras && (NoDataExtras.Contains(c) || NpcExtras.Contains(c)));
+        components.Skip(BaseComponents.Length).All(c => Extras.Contains(c) || AllowNoDataExtras && (NoDataExtras.Contains(c) || NpcExtras.Contains(c) && NpcExtras.IsSubsetOf(components)));
 
     /// <summary>The StateMachine's shared state values (in <see cref="SharedStates"/> order; missing ones are 0), as the
     /// creation blob and <see cref="StateMachineData"/> send them (wave 75: a boss's <c>introsequence</c>).</summary>
