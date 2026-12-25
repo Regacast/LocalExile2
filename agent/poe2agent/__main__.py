@@ -94,7 +94,7 @@ def offline(config, minutes, browser=False, resume=None, test=None):
     """The agent on this PC's server without the game's window: real areas and monsters, and the map page to watch.
     resume: the save to go on from, "" for the newest campaign's, None for a new character. test: offline.test_start's, for a
     test character put into a later area."""
-    from .offline import Keeper, OfflineWorld, Server, keep_memory, newest_save, recall
+    from .offline import LATER_DATA, Keeper, OfflineWorld, Server, keep_memory, newest_save, recall, switches
     save = None
     if resume is not None:
         save = pathlib.Path(resume).resolve() if resume else newest_save(HOME / "runs")
@@ -104,6 +104,7 @@ def offline(config, minutes, browser=False, resume=None, test=None):
     clock = lambda: time.monotonic() * speed        # the game's, as the server runs it
     log = RunLog(clock, kind="test" if test or save and save.name.startswith("test-") else "run")
     save = save or log.path.with_suffix(".save.json")
+    log("later_acts", on=switches(config["offline"]).get("Game_POE2_LATER_ACTS") == "1", missing_data=[p.name for p in LATER_DATA if not p.is_file()])
     print("Starting the server. The first area takes a while.")
     with Server(config["offline"], url, log.path.with_suffix(".server.log"), save, resume is not None, test) as server:
         world = OfflineWorld(url, config["keys"])

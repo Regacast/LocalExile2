@@ -79,7 +79,9 @@ The Gateway turns these into the messages the client sends for the same keys, so
 
 An area keeps its layout for the run. A seed that does not generate, or whose exits the ground does not join, gives way to another; an area no seed works for is closed for 15 minutes and the character goes back to where it came from, or to its act's town.
 
-`Game_POE2_HEADLESS_SAVE` names a JSON file for the character: experience, gold, items, flags, waypoints, passives, gems, skill slots, weapon set, area, deaths and time per act. It is written at every area change and every 30 seconds, to a temporary file that then replaces it; the version before stays as `.bak`. `Game_POE2_HEADLESS_RESUME=1` goes on from it. It is this character's own save and has nothing to do with the client's. Without the variable nothing is saved.
+`Game_POE2_HEADLESS_SAVE` names a JSON file for the character: experience, gold, items, flags, waypoints, passives, gems, skill slots, weapon set, area, deaths and time per act. It is written at every area change and every 30 seconds, to a temporary file that then replaces it; the version before stays as `.bak`. `Game_POE2_HEADLESS_RESUME=1` goes on from it. It is this character's own save and has nothing to do with the client's. Without the variable nothing is saved. `Game_POE2_HEADLESS_RESUME_IN_TOWN=1` starts in the act's town instead of the area it was saved in.
+
+For developers, `Game_POE2_HEADLESS_TEST_START=G3_town:33` with `Game_POE2_HEADLESS_TEST_FLAGS=A,B` makes a character for a later area with a level, gear and gems it did not earn (`Program.Poe2HeadlessTestStart.cs`). The log, the save and `run.test_start` say so.
 
 The code is `Program.Poe2Headless.cs`, `Poe2HeadlessPlayer.cs`, `Poe2HeadlessLayouts.cs`, `Poe2HeadlessRun.cs` and `InstanceSessionPoe2.AgentTravel.cs`.
 
