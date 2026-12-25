@@ -46,8 +46,8 @@ public sealed partial class InstanceSessionPoe2
         {
             if (all.Area.Town || OnScreen(place.Distance)) sight.Places[place.Id] = place;
             if (!sight.Places.TryGetValue(place.Id, out var known)) continue;
-            // Out of sight it is where, and as, she last saw it.
-            places.Add(known with { Distance = Math.Round(Math.Sqrt(Math.Pow(known.X - at.Item1, 2) + Math.Pow(known.Y - at.Item2, 2)), 1) });
+            // Out of sight it is where, and as, she last saw it; the way there is from where she is now.
+            places.Add(known with { Via = place.Via, Distance = Math.Round(Math.Sqrt(Math.Pow(known.X - at.Item1, 2) + Math.Pow(known.Y - at.Item2, 2)), 1) });
         }
         double Far(double x, double y) => Math.Sqrt(Math.Pow(x - at.Item1, 2) + Math.Pow(y - at.Item2, 2));
         var monsters = all.Monsters.Where(m => Sees(m.X, m.Y, m.Distance)).ToList();

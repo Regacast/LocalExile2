@@ -37,10 +37,13 @@ The unlock works from Doryani on. On the campaign seeds a character cannot walk 
 - No exit is created from `G6_1` to `G6_5`, from `G6_5` to `G6_6_1` or from `G6_6_1` to `G6_6_2`.
 - The ground of `G6_6_2` is in separate parts joined by `PortalTransition` and other transitions the server does not create.
   Its waypoint and Doryani are in different parts.
-- The Beast is not placed: its room points are `mapboss1` and `force:mapboss2`, and the server uses `mapboss`. `bosses.json` names no
-  kill flag for it, so nothing sets `Beast_Killed`. The hub does not ask for that flag.
+- The Beast's two forms stand at `mapboss1` and `force:mapboss2` with `Game_POE2_BOSSES=1` and the later acts on. `bosses.json` names no kill flag for
+  it; the death of the second form sets `Beast_Killed` (inferred). Doryani's book in the hub asks for it, the hub itself does not.
 - Doryani's second option, "Travel to Utzaal", runs `globals.endgame_transition.TriggerInteraction`, which the server does not
   do. The exit beside him (`AreaTransitionEndgameTown`) is not created either. The World panel is the way to the hub.
+
+The headless player gets the missing ways from `Poe2HeadlessWays`: to the next area, and between parts of the ground. No client is
+told of them.
 
 His first option also has no condition for the Beast in the table. Whether the client hides him until the Beast is dead is not known.
 

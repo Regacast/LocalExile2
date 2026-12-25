@@ -152,7 +152,9 @@ public sealed class Poe2Quests
 
     // What a character has done itself, or was told or given, though neither its log nor its things name it.
     static readonly string[] Deeds = ["GrimTangleRootsUnblocked", "ZarkaA2EssenceReceived", "ZarkaA2RubyReceived", "ZarkaA2TusksReceived",
-        "ZarkaA2AllComponentsGatheredSeen", "MatriarchGatesRewardTaken", "G3_6_1BlackJawKilled", "Act4Unlocked", "CradleOfTheNineBossDefeated", "Act5GladiatorArenaRewardTaken"];
+        "ZarkaA2AllComponentsGatheredSeen", "MatriarchGatesRewardTaken", "G3_6_1BlackJawKilled", "Act4Unlocked", "Act4BossDefeated",
+        "CradleOfTheNineBossDefeated", "NobleTerracesBossDefeated", "ElwynianDoorSequenceSeen", "Act5GladiatorArenaRewardTaken",
+        "AsalasNightmareBossKilled", "DoryaniNightmareBossKilled", "TavakaiNightmareBossKilled", "Act6OrianaBossDefeated"];
     HashSet<string>? _playersOwn;
 
     /// <summary>Whether a player knows of this flag without the server's help: its quest log reads it, or it is a quest item or

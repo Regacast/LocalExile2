@@ -966,6 +966,7 @@ public sealed partial class InstanceSessionPoe2
             sent.AddRange(LiftTick(now));
             sent.AddRange(TownPortalTick(now));   // the town portal: its cast, lists and the walk to it
             sent.AddRange(QuestTriggerTick(now));   // wave 102
+            sent.AddRange(SceneTick(now));          // Act 5 and the interludes (Poe2LateScenes)
             sent.AddRange(SummonTick(now));         // a summoned ally out of its portal
             sent.AddRange(EssenceTick(now));        // the Water Goddess' Essence, once she has burned
             sent.AddRange(NightmareTick(now));      // Freya Hartlin's nightmare in Journey's End

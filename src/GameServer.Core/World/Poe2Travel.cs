@@ -75,12 +75,17 @@ public static class Poe2Travel
     }
 
     /// <summary>The area a 0x5b from the town <paramref name="here"/> travels to without a waypoint: one of the town's
-    /// own connections that is served (not the town itself); else null.</summary>
+    /// own connections that is served (not the town itself), or an area of the next act that has the town among its own: the
+    /// harbour of Oriath (G5_1) names Kingsmarch, which it is reached from by ship (inferred; its flags are asked for as ever). Else null.</summary>
     public static Poe2Areas.Area? TownConnection(Poe2Areas.Area? here, ushort destination)
     {
         if (here is not { Town: true } || destination == here.Hash) return null;
-        return Poe2Areas.ByHash(destination) is { } to && here.Connections.Contains(to.Id) ? to : null;
+        return Poe2Areas.ByHash(destination) is { } to && (here.Connections.Contains(to.Id) || NextAct(here).Contains(to)) ? to : null;
     }
+
+    /// <summary>The next act's areas that name this town among their connections.</summary>
+    public static IEnumerable<Poe2Areas.Area> NextAct(Poe2Areas.Area town) =>
+        Poe2Areas.LaterActs.Where(a => a.Act == town.Act + 1 && a.Connections.Contains(town.Id));
 
     const string ArrivalType = "Metadata/MiscellaneousObjects/AreaTransition_Auto";
 

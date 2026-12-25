@@ -14,13 +14,13 @@ public sealed partial class InstanceSessionPoe2
     private bool LaterActsQuests => LaterActsTravel;
 
     private IEnumerable<string> LaterBossSeenFlags(int monster) =>
-        LaterActsQuests ? [.. Poe2LaterQuests.SeenFlags(_monsters[monster].VarietyId), .. Poe2Act4Quests.SeenFlags(_monsters[monster].VarietyId)] : [];
+        LaterActsQuests ? [.. Poe2LaterQuests.SeenFlags(_monsters[monster].VarietyId), .. Poe2Act4Quests.SeenFlags(_monsters[monster].VarietyId), .. Poe2LateScenes.SeenFlags(_monsters[monster].VarietyId)] : [];
 
     private IEnumerable<string> LaterBossKillFlags(int monster) =>
-        LaterActsQuests ? [.. Poe2LaterQuests.KillFlags(_monsters[monster].VarietyId), .. Poe2Act4Quests.KillFlags(_monsters[monster].VarietyId, _questFlags)] : [];
+        LaterActsQuests ? [.. Poe2LaterQuests.KillFlags(_monsters[monster].VarietyId), .. Poe2Act4Quests.KillFlags(_monsters[monster].VarietyId, _questFlags), .. Poe2LateScenes.KillFlags(_monsters[monster].VarietyId)] : [];
 
     private static string? LaterBossItemId(string varietyId) =>
-        Poe2LaterQuests.BossQuestItems.GetValueOrDefault(varietyId) ?? Poe2Act4Quests.BossQuestItems.GetValueOrDefault(varietyId);
+        Poe2LaterQuests.BossQuestItems.GetValueOrDefault(varietyId) ?? Poe2Act4Quests.BossQuestItems.GetValueOrDefault(varietyId) ?? Poe2LateScenes.BossQuestItem(varietyId);
 
     // An Act 2/3 boss's quest item, once (as Act 1's, Poe2Drops.BossQuestItem).
     private Item? LaterBossQuestItem(string varietyId) =>
@@ -29,7 +29,7 @@ public sealed partial class InstanceSessionPoe2
 
     // The flags being set with the ones they imply (Zarka's ZarkaA2RubyReceived uses the Flame Ruby ...).
     private IEnumerable<string> WithLaterImplied(IEnumerable<string> flags) =>
-        LaterActsQuests ? Poe2LaterQuests.WithImplied(flags) : flags;
+        LaterActsQuests ? Poe2LateScenes.WithImplied(Poe2LaterQuests.WithImplied(flags), _questFlags) : flags;
 
     // Quest items a dialogue flag takes although their used flag is not that flag (the Hammer of Kamasa to Oswald).
     private List<byte[]> HandOverLaterItems(IReadOnlyList<string> added)

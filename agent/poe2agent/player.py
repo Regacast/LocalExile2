@@ -73,6 +73,7 @@ class Agent:
         self.quests = config.get("quests", {}).get("enabled", False) and hasattr(body, "use")
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
         self.quest_since, self.idle_since, self.way, self.last_at = 0.0, None, None, None
+        self.taking, self.ways_taken = None, set()      # the stairs it went by to look at another floor
         self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
 
     def start_over(self):
@@ -105,6 +106,8 @@ class Agent:
             self.map.look_again()
         if self.last_at and distance(at, self.last_at) > 30:
             self.path = []          # stairs, a lift or a portal: the way it was on is somewhere else
+            self.ways_taken.add(self.taking)
+            self.taking = None
         self.last_at = at
         if self.map.wants(at):
             self.map.add(self.feed.map())
@@ -332,9 +335,15 @@ class Agent:
         self.click(place, at, now)
 
     def look_round(self, at, now):
-        """Fair play: the place is not known yet, so it looks for it. False once all is seen."""
+        """Fair play: the place is not known yet, so it looks for it. False once all is seen, by every stair and lift it came upon too."""
         if self.map.unexplored(at) is None:
-            return False
+            new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]
+            if not new:
+                return False
+            way = min(new, key=lambda l: l.get("via") is not None)      # one on this floor first, else the way to its floor
+            way = way.get("via") or way["id"]
+            self.taking, self.idle_since, self.ready_at["looked"] = (self.entered, way), None, now
+            return self.by_way({"via": way}, self.state, at, now)
         goal, passed = self.goal, now - self.ready_at.get("looked", now)
         self.explore(at, now)
         self.goal, self.idle_since, self.ready_at["looked"] = goal, None, now

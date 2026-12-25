@@ -4,6 +4,7 @@ import unittest
 from poe2agent import quests
 from poe2agent.sim import Sim
 
+from .campaign import Campaign, Place, play
 from .test_agent import run
 
 VIEW = 70
@@ -41,7 +42,24 @@ class Ways(unittest.TestCase):
         self.assertIsNone(quests.way_to(self.state(fair=False), "G1_4"))
 
 
+class Floors(Campaign):
+    """A place is told once it was near, on the floor it stands on."""
+
+    def state(self):
+        state = super().state()
+        seen = self.__dict__.setdefault("told", set())
+        seen |= {l["id"] for l in state["landmarks"] if l["distance"] <= VIEW}
+        return state | {"fair": True, "player": state["player"] | {"level": 66}, "landmarks": [l for l in state["landmarks"] if l["id"] in seen]}
+
+
 class Playing(unittest.TestCase):
+    def test_what_is_on_no_floor_it_knows_is_looked_for_by_the_stairs(self):
+        flags = {*quests.flags_before("G5_1"), "TwilightOrderBossBruteKilled", "Visited-G5_town"}
+        rat = {"G5_3_1": [Place("boss", "/RatKing", ((), (), ("CisternRatKingDefeated",)), floor=2)]}
+        world = Floors(rat, ("G5_town",), "G5_3_1", flags, floors={"G5_3_1": [("Stairs", 0, 1), ("Stairs", 1, 0), ("Lift", 1, 2), ("Lift", 2, 1)]})
+        done, log = play(world, "CisternRatKingDefeated", 900)
+        self.assertEqual(done[-1:], ["a5_ratking"], [e for e in log if e[0] != "goal_set"][-5:])
+
     def test_it_finds_the_way_to_the_grelwood(self):
         agent, _ = run(Hidden(), 6, route=quests.ROUTE)
         self.assertIn("G1_4", agent.memory["visits"])

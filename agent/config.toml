@@ -190,6 +190,7 @@ Game_POE2_BUNDLES = ""            # the game's Bundles2 folder, when Steam is no
 Game_POE2_LEVEL_CHECK = "0"
 Game_POE2_LATER_ACTS = "auto"     # the acts past the first; "auto": when their data is there (README, "The later acts")
 Game_POE2_LATER_OBJECTS = "all"   # their NPCs and objects, also those no client has been seen to take
+Game_POE2_ENDGAME = "auto"         # the Ziggurat Refuge, where Doryani gives the campaign's last book
 Game_POE2_QUEST_TRAVEL = "auto"   # an NPC's "Travel East" goes there
 Game_POE2_BOSSES = "1"            # with the late acts' own moves when data/poe2/bosses-late.json is there
 Game_POE2_QUEST_OBJECTS = "1"     # the quests' objects are there, and the ways they close

@@ -110,4 +110,16 @@ public class AgentFairPoe2Tests
         Assert.Equal(all.Count(Seen), fair.Sum(v => v.Dangers.Count));
         Assert.True(all.Any(Seen) && fair.SelectMany(v => v.Dangers).All(Seen));
     }
+
+    /// <summary>The planner waits for these: without them a player who has done the deed would be sent to do it again.</summary>
+    [Theory]
+    [InlineData("Act4BossDefeated")]
+    [InlineData("NobleTerracesBossDefeated")]
+    [InlineData("ElwynianDoorSequenceSeen")]
+    [InlineData("AsalasNightmareBossKilled")]
+    [InlineData("DoryaniNightmareBossKilled")]
+    [InlineData("TavakaiNightmareBossKilled")]
+    [InlineData("Act6OrianaBossDefeated")]
+    public void The_deeds_of_act_5_and_the_interludes_are_a_players_own(string flag) =>
+        Assert.Contains(flag, Session(new(), flags: [flag]).AgentView(0, 120)!.QuestFlags);
 }

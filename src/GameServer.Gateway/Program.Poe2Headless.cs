@@ -22,6 +22,7 @@ partial class Program
             return 2;
         }
         StartPoe2LaterActs();
+        StartPoe2Endgame();     // Doryani gives the Beast's book in the Ziggurat Refuge
         Poe2HeadlessRun run;
         try { run = HeadlessRun(); }
         catch (InvalidDataException e)
@@ -109,7 +110,9 @@ partial class Program
         {
             Poe2HeadlessArea? entered = null;
             (ushort, ulong) here = default;
-            if (await layouts.Get(area) is { } made)
+            // One that could not be made a moment ago, and that lies on the way to another: straight on (Poe2HeadlessWays.Past).
+            ushort? past = back is { } before ? Poe2HeadlessWays.Past(area, before) : null;
+            if ((past is null || !layouts.Closed(Now()).Contains(area)) && await layouts.Get(area) is { } made)
             {
                 here = (area, made.Instance);
                 // A portal back leads into its own instance; when that is gone, to the area's usual way in.
@@ -120,7 +123,13 @@ partial class Program
             }
             if (entered is not { } visit)
             {
-                layouts.Close(area, Now());
+                if (!layouts.Closed(Now()).Contains(area)) layouts.Close(area, Now());
+                if (past is { } on)
+                {
+                    Console.WriteLine($"[headless] {Poe2AreaId(area)} cannot be made on this server: past it from {Poe2AreaId(back!.Value)} to {Poe2AreaId(on)}");
+                    (area, came) = (on, new(area));
+                    continue;
+                }
                 ushort? to = back ?? HeadlessRescue(area);
                 Console.Error.WriteLine($"[headless] {Poe2AreaId(area)} cannot be made on this server: " + (to is { } t ? $"back to {Poe2AreaId(t)}" : "nowhere else to go"));
                 if (to is null) return;
@@ -211,7 +220,7 @@ partial class Program
         var walkable = layout.Walkable!;
         var (allExits, objects) = Poe2Layout(remote, area, seed, layout);
         allExits = Poe2CaravanExits(remote, ticket, HeadlessName, area, objects, allExits);
-        IReadOnlyList<AreaTransitionObjectPoe2> exits = [.. allExits.Where(e => e.InAreaTarget is not null || !closed.Contains(e.DestinationHash16))];
+        IReadOnlyList<AreaTransitionObjectPoe2> exits = [.. allExits.Where(e => e.InAreaTarget is not null || !closed.Contains(e.DestinationHash16) || Poe2HeadlessWays.Past(e.DestinationHash16, area) is not null)];
         var spawn = Poe2Spawn(remote, ticket, area, allExits, objects, walkable, layout.Points);
         IReadOnlyList<(int X, int Y)> clear = [spawn, .. exits.Select(e => (e.GridX, e.GridY))];
         var (monsters, visit) = Poe2InstanceMonstersFor(remote, key, () => Poe2AreaMonsters(remote, area, seed, objects, layout, clear, key));
@@ -219,6 +228,9 @@ partial class Program
         IReadOnlyList<ChestObjectPoe2> chests = [.. Poe2AreaChests(remote, area, seed, instance, objects, walkable, clear,
                 [.. monsters.Select(m => (m.Object.GridX, m.Object.GridY)), .. serverObjects.Select(o => (o.GridX, o.GridY))]),
             .. Poe2QuestChests(remote, area, layout, flags)];
+        var scenes = Poe2Scenes(remote, area, objects, exits, layout);
+        exits = Poe2LateWays(area, exits, layout, spawn, objects, [.. monsters.Where(m => Poe2BossTable.Value.Find(m.VarietyId) is not null).Select(m => (m.Object.GridX, m.Object.GridY)),
+            .. serverObjects.Where(o => o.IsNpc || o.IsWaypoint).Select(o => (o.GridX, o.GridY)), .. scenes.Select(s => s.At).OfType<(int, int)>()]);
         var weapon = Poe2Items.StartingWeapon(Poe2ItemTypes.Value, row.Index);
         var basic = Poe2StartingSkills.For(row, weapon);
         IReadOnlyList<int> gems = [.. character.Gems ?? []];
@@ -257,7 +269,8 @@ partial class Program
             TownPortalOn = Poe2TownPortalOn, TownPortalCast = Poe2TownPortalCast, TownPortalType = Poe2TownPortalType,
             TownPortalCostsScroll = Poe2TownPortalCost, PortalCharacter = HeadlessName, PortalInstance = instance,
             TownPortalSpot = Poe2TownPortals.Spot(objects),
-            AgentClosed = [.. closed.Select(Poe2AreaId)],
+            Scenes = scenes, EndgameOn = Poe2EndgameOn && Poe2Endgame.Enabled, EndgameCharacter = HeadlessName,
+            AgentClosed = [.. closed.Where(c => !Poe2HeadlessWays.LeadsOn(c)).Select(Poe2AreaId)],
         };
         session.PortalLog = line => Console.WriteLine($"[headless] portal: {line}");
         session.Uniques = Poe2Uniques.Current.DropPool(Poe2ItemTypes.Value);

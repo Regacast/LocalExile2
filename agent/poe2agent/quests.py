@@ -13,7 +13,7 @@ ROUTE = [row for act in ACTS for row in act.ROUTE]
 AREA_COST = 400     # cells: about what crossing one more area takes
 LOOK_COST = 600     # to find an exit not seen yet (fair play)
 PORTAL_COST = 500   # the cast and the way through the town, dearer than a waypoint near by
-ACT_WAYS = (("G1_town", "G2_1"), ("G2_town", "G3_1"), ("G3_town", "G4_town"), ("G4_town", "G5_1"), ("G5_town", "G6_town"))
+ACT_WAYS = (("G1_town", "G2_1"), ("G2_town", "G3_1"), ("G3_town", "G4_town"), ("G4_town", "G5_1"), ("G5_16", "G6_town"))
 
 # Each gives 2 passive points and 2 weapon set points for good (the game's QuestFlags with both rewards), act by act.
 BOOKS = (
@@ -56,8 +56,8 @@ def finished(step, flags):
 
 
 def act_of(area):
-    """The act an area belongs to, by its number, as in G2_4_1."""
-    return next((act for act in ACTS if act.TOWN.split("_")[0] == (area or "").split("_")[0]), act1)
+    """The act an area belongs to, by its number, as in G2_4_1, or the one whose list has it: the Ziggurat Refuge has no number."""
+    return next((act for act in ACTS if act.TOWN.split("_")[0] == (area or "").split("_")[0] or area in act.NEXT_TO), act1)
 
 
 def opened(flags):
@@ -98,12 +98,15 @@ def _passable(a, b, flags):
     flag = CLOSED_UNTIL.get((a, b)) or CLOSED_UNTIL.get((b, a))
     if flag is not None and flag not in flags:
         return False
-    return _act(a) == _act(b) or all(f in flags for f in act_of(max(a, b, key=_act)).OPEN)
+    return act_of(a) is act_of(b) or all(f in flags for f in act_of(max(a, b, key=_act)).OPEN)
 
 
 def graph(rows=()):
-    """The areas next to each: as the acts' files have it, the server's own list for what they leave out, and the ways between acts."""
-    ways = [(a, b) for a, to in NEXT_TO.items() for b in to] + list(ACT_WAYS)
+    """The areas next to each: as the acts' files have it, the server's own list for what they leave out, and the ways between acts.
+    A way to an area the files say nothing more of is a guess, which the server's list overrules."""
+    listed = {row["id"]: row["connections"] for row in rows}
+    ways = [(a, b) for a, to in NEXT_TO.items() for b in to
+            if b in NEXT_TO or _act(a) != _act(b) or a not in listed or b not in listed or b in listed[a] or a in listed[b]] + list(ACT_WAYS)
     ways += [(row["id"], b) for row in rows for b in row["connections"]
              if _act(row["id"]) != _act(b) or row["id"] not in NEXT_TO or b not in NEXT_TO]
     found = {}
