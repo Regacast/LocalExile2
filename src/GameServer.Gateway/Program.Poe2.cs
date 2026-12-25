@@ -443,6 +443,7 @@ partial class Program
                     Console.WriteLine($"[gateway] {remote} no {Poe2Gems.DefaultPath}: no gem skills, no uncut gems (scripts/re/poe2/gems.py)");
                 if (Poe2ModTable.Value.Count == 0)
                     Console.WriteLine($"[gateway] {remote} no {GameServer.Core.World.Poe2ModTable.DefaultPath}: currency changes no item (scripts/re/poe2/mods.py)");
+                session.AgentSight = Poe2AgentSight();
                 var clock = Stopwatch.StartNew();
                 agentSource = new(radius => session.AgentView(clock.Elapsed.TotalSeconds, radius),
                     radius => session.AgentMapView(clock.Elapsed.TotalSeconds, radius));

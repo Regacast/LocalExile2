@@ -90,6 +90,7 @@ partial class Program
     internal static async Task PlayPoe2Headless(Poe2HeadlessRun run, Random seeds, Func<string, uint, Task<ServerLevelsPoe2.AreaData>> load,
         Action<Poe2AgentFeed.Source> show, CancellationToken stop)
     {
+        var sights = new Dictionary<(ushort Area, ulong Instance), AgentSight>();   // what she has seen of each area
         var layouts = new Poe2HeadlessLayouts(seeds, load, (area, seed, layout) => Poe2Layout("headless", area.Hash, seed, layout).Exits);
         // A save can name an area this server no longer serves.
         ushort area = (Poe2Areas.ById(run.Area) ?? Poe2Areas.ById("G1_town")!).Hash;
@@ -106,8 +107,10 @@ partial class Program
         while (true)
         {
             Poe2HeadlessArea? entered = null;
+            (ushort, ulong) here = default;
             if (await layouts.Get(area) is { } made)
             {
+                here = (area, made.Instance);
                 // A portal back leads into its own instance; when that is gone, to the area's usual way in.
                 if (came is { At: not null } && through != made.Instance) came = new(came.From);
                 if (came is not null) Poe2Areas.CameFrom[++ticket] = came;
@@ -125,6 +128,7 @@ partial class Program
             }
             var session = visit.Session;
             session.AgentRunOf = run.View;
+            session.AgentSight = Poe2AgentSight() is { } view ? sights.TryGetValue(here, out var seen) ? seen : sights[here] = view : null;
             int act = Poe2Areas.ByHash(area)?.Act ?? 1;
             void Save()
             {

@@ -150,6 +150,17 @@ public sealed class Poe2Quests
     /// <summary>The quest item of this BaseItemTypes Id (QuestItems), or null for any other item.</summary>
     public QuestItem? QuestItemOf(string itemTypeId) => _questItems.GetValueOrDefault(itemTypeId);
 
+    // What a character has done itself, or was told or given, though neither its log nor its things name it.
+    static readonly string[] Deeds = ["GrimTangleRootsUnblocked", "ZarkaA2EssenceReceived", "ZarkaA2RubyReceived", "ZarkaA2TusksReceived",
+        "ZarkaA2AllComponentsGatheredSeen", "MatriarchGatesRewardTaken", "G3_6_1BlackJawKilled", "Act4Unlocked", "CradleOfTheNineBossDefeated", "Act5GladiatorArenaRewardTaken"];
+    HashSet<string>? _playersOwn;
+
+    /// <summary>Whether a player knows of this flag without the server's help: its quest log reads it, or it is a quest item or
+    /// reward the character had, someone it met, an area it was in, or a deed of its own.</summary>
+    public bool PlayerKnows(string flag) => flag.StartsWith("Visited-", StringComparison.Ordinal) || flag.StartsWith("Met", StringComparison.Ordinal)
+        || (_playersOwn ??= [.. Deeds, .. Definitions.Values.SelectMany(d => d.States).SelectMany(s => s.Present.Concat(s.Missing)),
+            .. _rewards.Keys, .. _questItems.Values.SelectMany(q => new[] { q.Held, q.Used }).OfType<string>(), .. _offers.Values.Select(o => o.Taken).OfType<string>()]).Contains(flag);
+
     /// <summary>The flag a dialogue with the NPC of this NPCs row sets (its QuestFlags column: Met-Renly), or null.</summary>
     public string? NpcMetFlag(int? npcRow) => npcRow is int row ? _metFlags.GetValueOrDefault(row) : null;
 

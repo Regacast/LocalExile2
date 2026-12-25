@@ -52,6 +52,10 @@ An item on the ground has `quest` true when a quest needs it.
 | `portal` | A portal to the act's town, cast on the spot (`0xd0`, 1.5 seconds) and walked into |
 | `back` | The town's portal back to where the last one was cast |
 
+## Fair play
+
+Unless `Game_POE2_AGENT_FAIR=0`, the feed tells only what a player would know, and `fair` in the state is true (`InstanceSessionPoe2.AgentFair.cs`). Monsters, items, objects and chests are left out beyond `Game_POE2_AGENT_VIEW` cells (70, an estimate of half the screen) or behind a wall. Exits and landmarks are told once they were that near, and stay known for that instance of the area; in a town all are. The map goes no further than the view, whatever `radius` asks. `quest_flags` and `missing` hold only flags the quest log reads or that are the character's own items, rewards, meetings, visits and deeds (`Poe2Quests.PlayerKnows`). It also holds for the feed beside a graphical client.
+
 ## The player without a client
 
 With `Game_POE2_HEADLESS=1` the Gateway takes no client. It plays one new character itself, and the feed (port 8790 when unset) also takes input:

@@ -11,6 +11,7 @@ CLOSED_UNTIL = {way: flag for act in ACTS for way, flag in act.CLOSED_UNTIL.item
 NAMES = {area: name for act in ACTS for area, name in act.NAMES.items()}
 ROUTE = [row for act in ACTS for row in act.ROUTE]
 AREA_COST = 400     # cells: about what crossing one more area takes
+LOOK_COST = 600     # to find an exit not seen yet (fair play)
 PORTAL_COST = 500   # the cast and the way through the town, dearer than a waypoint near by
 ACT_WAYS = (("G1_town", "G2_1"), ("G2_town", "G3_1"), ("G3_town", "G4_town"), ("G4_town", "G5_1"), ("G5_town", "G6_town"))
 
@@ -140,7 +141,7 @@ def travels(state):
 
 def way_to(state, target):
     """The next move to another area: (how, the area it leads to), or None without a way. How is "exit", or what the feed says
-    under "travel": "waypoint", "caravan", "town", "isle", "portal", "back"."""
+    under "travel": "waypoint", "caravan", "town", "isle", "portal", "back"; or "look" for an exit it has not seen yet."""
     flags, here, shut = set(state["quest_flags"]), state["area"]["id"], state.get("shut", ())
     if target in state.get("closed", ()):
         return None
@@ -150,6 +151,10 @@ def way_to(state, target):
         there = exit_["destination"]
         if there in hops and _passable(here, there, flags) and ("exit", there) not in shut:
             ways.append((exit_["distance"] + AREA_COST * hops[there], "exit", there))
+    if state.get("fair") and not state["area"]["town"]:     # which areas lie beside this one the World map tells, not where the way is
+        seen = {e["destination"] for e in state["exits"]}
+        ways += [(LOOK_COST + AREA_COST * hops[there], "look", there) for there in (state.get("world") or GRAPH).get(here, ())
+                 if there in hops and there not in seen and _passable(here, there, flags) and ("look", there) not in shut]
     places = {l["id"]: l.get("distance", 0) for l in state["landmarks"]}
     for travel in travels(state):
         there, by = travel["area"], travel["by"]
