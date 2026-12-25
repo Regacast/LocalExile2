@@ -61,6 +61,8 @@ def play(root, packs, seeds, strength, show):
             if method == "POST":
                 return wire.ask("act", command=body)
             op, _, query = path.partition("?")
+            if op == "/areas":
+                return []
             radius = re.search(r"radius=(\d+)", query)
             return wire.ask(op.strip("/"), **({"radius": int(radius[1])} if radius else {}))
 
@@ -114,6 +116,8 @@ def main():
                                            stdout=subprocess.PIPE, text=True) for root in roots for pack in packs}
     for (root, pack), run in runs.items():
         rows = [json.loads(line) for line in run.communicate()[0].splitlines()]
+        if run.returncode:
+            sys.exit(f"{root.name} {pack}: the run failed")
         print(f"{root.name:12} {pack:9} deaths {sum(r['deaths'] for r in rows):3} in {len(rows)} fights, seconds {[r['seconds'] for r in rows]}, "
               f"monsters left {sum(r['left'] for r in rows)}, lowest life {[r['lowest'] for r in rows]}")
     print(f"took {time.monotonic() - began:.0f} s")

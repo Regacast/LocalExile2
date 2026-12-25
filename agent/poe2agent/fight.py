@@ -4,6 +4,7 @@ import math
 
 SOON = 0.9              # seconds ahead it looks
 SAMPLES = (0.15, 0.3, 0.45, 0.6, 0.75, 0.9)
+TURNS = 0.3
 WINDUP = 0.35           # a monster that has come up still needs so long to strike
 
 
@@ -54,7 +55,8 @@ def arrival(monster, at):
 
 def blows(monsters, dangers, at):
     """When she would be struck if she stood here: the seconds from now, the next first."""
-    coming = [arrival(m, at) for m in monsters if m["on_you"] and m["reach"] < 25]
+    # One at a minion beside her may turn on her at any moment.
+    coming = [arrival(m, at) + (0 if m["on_you"] else TURNS) for m in monsters if m["reach"] < 25 and (m["on_you"] or m["aggro"] and m["distance"] < m["reach"] + 4)]
     for d in dangers:
         when = strikes_at(d, at)
         if when >= 0 and struck(d, at, when):

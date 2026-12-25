@@ -159,7 +159,7 @@ class Agent:
             self.planner.hurry()
         self.memory["seconds_here"] = now - self.entered
         life = player["life"]["current"] / max(1, player["life"]["maximum"])
-        self.blow = min(0.6, max(self.blow * 0.999, self.life - life, 0.08))      # the hardest blow lately, as a share of her life
+        self.blow = min(1.0, max(self.blow * 0.999, self.life - life, 0.08))      # the hardest blow lately, as a share of her life
         self.life = life
         if self.level != player["level"]:
             if self.level is not None:
@@ -679,7 +679,7 @@ class Agent:
         self.retreat = way
         self.body.attack(False)
         self.body.move(self.calibration.keys(*way))
-        if player["busy"] > 0.2 and left(player["busy"]) < rules["roll_below"] and self.once("roll", now, 1.0, lambda: None):
+        if player["busy"] > 0.2 and left(player["busy"] + 0.3) < rules["roll_below"] and self.once("roll", now, 1.0, lambda: None):
             self.body.tap(self.config["keys"]["dodge"])         # a roll breaks off a cast
         return True
 
