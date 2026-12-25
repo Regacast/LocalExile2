@@ -86,6 +86,7 @@ public sealed partial class InstanceSessionPoe2
                 Add(ServerObjectId(i), "gate", Last(o.TypePath), o.TypePath, o.GridX, o.GridY,
                     _questFlags.Contains("GraveyardKey1Held") && _questFlags.Contains("GraveyardKey2Held"));
         }
+        AgentAct4Places((id, kind, name, type, x, y, ready) => Add(id, kind, name, type, x, y, ready));
         for (int i = 0; i < _chests.Length; i++)
             if (_chests[i] is { Opened: false, QuestDrop: not null } c)
                 Add(ChestId(i), "chest", Last(c.TypePath), c.TypePath, c.GridX, c.GridY, true);

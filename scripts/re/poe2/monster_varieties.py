@@ -295,6 +295,11 @@ ACT1 = ["G1_town", "G1_1", "G1_2", "G1_3", "G1_4", "G1_5", "G1_6", "G1_7", "G1_8
         "G1_13_1", "G1_13_2", "G1_14", "G1_15"]
 
 
+# Quest bosses past Act 1 that no area's Bosses column lists, so that only the server's quest rules place them
+# (Poe2Act4Quests): Omniphobia of Journey's End.
+LATER_QUEST_BOSSES = {"Metadata/Monsters/LeagueAffliction/JourneyEndAfflictionDemonBoss"}
+
+
 def later_campaign_areas():
     """The campaign areas past Act 1 that GameServer.Data's Poe2Campaign.IsLaterCampaign serves: G2_… to G9_… and the
     interludes' P1_…, with topologies, not an act's world map, a map or a hideout (wave 90)."""
@@ -376,6 +381,7 @@ def main():
     out_path, packs_path = (LATER_OUT, LATER_PACKS_OUT) if later else (OUT, PACKS_OUT)
     if later:
         areas = sorted(set(areas) | later_campaign_areas())
+        placed |= LATER_QUEST_BOSSES
     links = None
     if endgame:
         out_path, packs_path = ENDGAME_OUT, ENDGAME_PACKS_OUT
