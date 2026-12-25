@@ -46,11 +46,10 @@ internal sealed partial class Poe2HeadlessPlayer
     }
 
     // A currency orb used on a thing that is worn or in the bag, as a scroll is.
-    void UseOrb(uint orb, uint on, double now)
+    void UseOrb(uint orb, string slot, double now)
     {
-        if (session.AgentView(now, 0) is not { } bag || bag.Orbs.All(o => o.Id != orb) || bag.Gear.FirstOrDefault(g => g.Id == on) is not { Identified: true } gear) return;
-        uint inventory = gear.Slot is { } worn ? session.AgentSlot(worn)!.Value.Inventory : session.AgentBag;
-        session.Handle(new LoginWriter().U16(InstanceItemsPoe2.UseOnId).U8(0).U32(session.AgentBag).U32(orb).U32(inventory).U32(gear.Id).ToArray(), now);
+        if (session.AgentView(now, 0) is not { } bag || bag.Orbs.All(o => o.Id != orb) || bag.Gear.FirstOrDefault(g => g.Slot == slot) is not { Identified: true } gear) return;
+        session.Handle(new LoginWriter().U16(InstanceItemsPoe2.UseOnId).U8(0).U32(session.AgentBag).U32(orb).U32(session.AgentSlot(slot)!.Value.Inventory).U32(gear.Id).ToArray(), now);
     }
 
     // A minion Witch's turn (agent/README.md, "The Witch"): Bone Constructs from the corpses, Contagion on a pack, Essence

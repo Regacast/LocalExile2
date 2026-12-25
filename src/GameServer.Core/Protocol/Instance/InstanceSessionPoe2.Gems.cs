@@ -107,7 +107,7 @@ public sealed partial class InstanceSessionPoe2
     {
         int more = GearLevelsOf(gem) + (_handsWorn.SwordLevels != 0 && gem.Kind == Poe2Gems.SkillKind && gem.Weapons is { Count: > 0 } weapons
             && weapons.All(w => w is 3 or 8) ? _handsWorn.SwordLevels : 0);
-        return more == 0 ? level : gem.At(level + more)?.GemLevel ?? level;
+        return more == 0 ? level : gem.At(KnownLevel(gem, level + more, level))?.GemLevel ?? level;
     }
 
     // The Actor skill of the gem behind a skill id (FirstGemSkillId + slot) with its supports, for a hand.

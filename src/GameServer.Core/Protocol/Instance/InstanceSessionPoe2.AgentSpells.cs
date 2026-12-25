@@ -10,9 +10,10 @@ public sealed record AgentGem(string Name, int Level, int Mana, bool Usable, str
 
 /// <param name="RequiredLevel">The character level most gems cut from it need.</param>
 /// <param name="Kind">skill, spirit or support.</param>
-/// <param name="Spirits">What an uncut spirit gem can become.</param>
+/// <param name="Spirits">The persistent skills it can become.</param>
 /// <param name="Fits">What an uncut support gem can become and for which gem.</param>
-public sealed record AgentUncut(uint Id, int Level, int RequiredLevel, string Kind, IReadOnlyList<AgentSpiritGem>? Spirits = null, IReadOnlyList<AgentSupport>? Fits = null);
+/// <param name="Raises">The socketed gems it can raise that the character could still use then.</param>
+public sealed record AgentUncut(uint Id, int Level, int RequiredLevel, string Kind, IReadOnlyList<AgentSpiritGem>? Spirits = null, IReadOnlyList<AgentSupport>? Fits = null, IReadOnlyList<string>? Raises = null);
 
 public sealed record AgentMinion(uint Id, string Name, int X, int Y, int Life, int MaximumLife);
 

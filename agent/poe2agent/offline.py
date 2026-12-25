@@ -91,8 +91,8 @@ class OfflineWorld(Feed):
         """Puts a support gem of the bag into the socketed gem of this name."""
         self._act(socket=support, gem=name)
 
-    def use_orb(self, orb, item):
-        self._act(orb=orb, on=item)
+    def use_orb(self, orb, slot):
+        self._act(orb=orb, on=slot)
 
     def use(self, place):
         """Clicks an NPC, a quest's object or chest, or a waypoint. The server's player follows a dialogue to its end."""

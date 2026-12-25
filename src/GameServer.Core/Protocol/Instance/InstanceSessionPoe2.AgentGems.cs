@@ -9,8 +9,8 @@ public sealed record AgentSupport(string Gem, string Name, double Damage, double
 /// <summary>A support gem in the bag and where it fits.</summary>
 public sealed record AgentLoose(uint Id, string Name, IReadOnlyList<AgentSupport> Fits);
 
-/// <summary>A skill an uncut spirit gem can become, and the Spirit it takes.</summary>
-public sealed record AgentSpiritGem(string Name, int Spirit);
+/// <summary>A persistent skill an uncut gem can become, the Spirit it takes and whether it keeps minions out.</summary>
+public sealed record AgentSpiritGem(string Name, int Spirit, bool Minions);
 
 /// <summary>A currency orb in the bag, by its type's last part (CurrencyUpgradeToMagic).</summary>
 public sealed record AgentOrb(uint Id, string Kind, string Name, int Stack);
@@ -38,11 +38,12 @@ public sealed partial class InstanceSessionPoe2
         var uncut = _mainInventory.Items.Select(e => (e.Id, Uncut: _gemTable.UncutByHash(e.Item.TypeHash))).Where(u => u.Uncut is not null).ToList();
         var loose = _mainInventory.Items.Select(e => (e.Id, Gem: _gemTable.FindHash(e.Item.TypeHash), e.Item)).Where(e => e.Gem?.Kind == Poe2Gems.SupportKind).ToList();
         if (uncut.Count == 0 && loose.Count == 0) return ([], []);
-        string key = $"{_level}|{SpiritMaximumUnlocked()}|{string.Join(',', uncut.Select(u => u.Id).Concat(loose.Select(l => l.Id)))}|{string.Join(',', EncodedGems())}|{_handsWorn.Levels}";
+        string key = $"{_level}|{CurrentSheet().ForGems}|{SpiritMaximumUnlocked()}|{string.Join(',', uncut.Select(u => u.Id).Concat(loose.Select(l => l.Id)))}|{string.Join(',', EncodedGems())}|{_handsWorn.Levels}";
         if (_agentCuts.Key != key)
             _agentCuts = (key,
                 [.. uncut.Select(u => (u.Id, u.Uncut!.Kind, Level: Math.Max(1, u.Uncut.Tier))).Select(u => new AgentUncut(u.Id, u.Level, u.Kind == Poe2Gems.SupportKind ? 1 : CutNeeds(u.Kind, u.Level), u.Kind,
-                    u.Kind == Poe2Gems.SpiritKind ? SpiritGems(u.Level) : null, u.Kind == Poe2Gems.SupportKind ? SupportsFor(Cuttable(u.Level)) : null))],
+                    u.Kind == Poe2Gems.SupportKind ? null : SpiritGems(u.Kind, u.Level), u.Kind == Poe2Gems.SupportKind ? SupportsFor(Cuttable(u.Level)) : null,
+                    [.. _gems.Where(g => g.Value.Gem.Kind == u.Kind && g.Value.Level < u.Level && HasFor(g.Value.Gem, u.Level) && StaysOn(g.Key, g.Value.Gem, u.Level)).Select(g => g.Value.Gem.Name)]))],
                 [.. loose.Select(l => new AgentLoose(l.Id, l.Gem!.Name, SupportsFor([(l.Gem!, l.Gem!.SupportLevel(l.Item.GemExperience))])))]);
         return (_agentCuts.Uncut, _agentCuts.Loose);
     }
@@ -54,15 +55,24 @@ public sealed partial class InstanceSessionPoe2
     private IEnumerable<(Poe2Gems.Gem Gem, int Level)> Cuttable(int tier) => _gemTable.Gems.Where(g => g.Kind == Poe2Gems.SupportKind && _itemTypesByHash.ContainsKey(g.Hash)
         && g.SupportData is { CraftingLevel: > 0 } data && data.CraftingLevel <= tier).Select(g => (g, 1));
 
-    // Only the persistent skills the server plays, with the attributes for them.
-    private IReadOnlyList<AgentSpiritGem> SpiritGems(int level)
+    private bool HasFor(Poe2Gems.Gem gem, int level)
     {
         var (strength, dexterity, intelligence) = CurrentSheet().ForGems;
-        return [.. _gemTable.Gems.Where(g => g.Kind == Poe2Gems.SpiritKind && _itemTypesByHash.ContainsKey(g.Hash) && g.At(level)?.Combat is not null
+        return Poe2GemRequirements.Of(gem, level) is not { } needs || needs.Level <= _level && needs.Strength <= strength && needs.Dexterity <= dexterity && needs.Intelligence <= intelligence;
+    }
+
+    // A persistent skill whose higher level takes more Spirit than there is would go off.
+    private bool StaysOn(byte slot, Poe2Gems.Gem gem, int level) => _activePersistent.GetValueOrDefault(slot) is not { } on || gem.At(level)?.Combat is not { } combat
+        || Reservation(on.Info, combat) <= SpiritMaximumUnlocked() - SpiritReserved + on.Reservation;
+
+    // Only the persistent skills the server plays, with the attributes for them.
+    private IReadOnlyList<AgentSpiritGem> SpiritGems(string kind, int level)
+    {
+        return [.. _gemTable.Gems.Where(g => g.Kind == kind && _itemTypesByHash.ContainsKey(g.Hash) && g.At(level)?.Combat is not null
                 && Poe2SkillKinds.Of(g.Effect.Id) is { } info && IsPersistent(info) && (info.Variety is null || SkillMinionType(info.Variety, g.At(level)!.Combat!) is not null)
-                && (Poe2GemRequirements.Of(g, level) is not { } needs || needs.Level <= _level && needs.Strength <= strength && needs.Dexterity <= dexterity && needs.Intelligence <= intelligence))
+                && HasFor(g, level))
             .GroupBy(g => g.Name).Select(g => g.MaxBy(x => x.SkillGemsRow)!)
-            .Select(g => new AgentSpiritGem(g.Name, Reservation(Poe2SkillKinds.Of(g.Effect.Id)!, g.At(level)!.Combat!)))];
+            .Select(g => new AgentSpiritGem(g.Name, Reservation(Poe2SkillKinds.Of(g.Effect.Id)!, g.At(level)!.Combat!), Poe2SkillKinds.Of(g.Effect.Id)!.Kind == Poe2SkillKinds.Kind.PersistentMinion))];
     }
 
     // What each of these supports does in each socketed gem with a free socket. The same casting code says it as for a real use.

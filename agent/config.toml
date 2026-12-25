@@ -68,36 +68,45 @@ skip = []
 enabled = true
 at_least = 3
 unidentified = { Magic = 15, Rare = 40, Unique = 40 }   # what one is hoped to be worth, for a Scroll of Wisdom
+resist_to = 75                    # fire, cold and lightning resistance in percent, no more
+resist_later = 30                 # the acts after the third take so much off
+resist = 0.8                      # what one percent is worth until then; nothing while the server does not count them
+orb_names = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Orb of Alchemy"]    # it picks them up
+orb_slots = ["weapon", "offhand", "body", "helmet", "gloves", "boots", "amulet", "ring1", "ring2", "belt"]
+orbs = [                          # an orb, what it is used on, and the item's level as a share of hers: what is soon replaced gets no dear one
+    ["CurrencyUpgradeToRare", "Normal", 0.6], ["CurrencyUpgradeToMagic", "Normal", 0], ["CurrencyAddModToMagic", "Magic", 0],
+    ["CurrencyUpgradeMagicToRare", "Magic", 0.6], ["CurrencyAddModToRare", "Rare", 0.6],
+]
 
-[gear.weights]                    # what one point of a stat is worth (Stats Ids, and the feed's own names)
+[gear.weights]                    # what one point of a stat is worth (Stats Ids, and the feed's own names). Low: this server does not count it on gear
 attack_dps = 3
 spell_dps = 5
 grants_minions = 100              # a sceptre's skeletons hold the line: nothing else in the off hand is worth them
-spirit = 0.1
+granted_minion_level = 8          # Game_POE2_GEAR_GEM_LEVELS, as the gem levels
 "minion_skill_gem_level_+" = 25
-"spell_skill_gem_level_+" = 20
+"spell_skill_gem_level_+" = 25
 "chaos_spell_skill_gem_level_+" = 20
-"minion_damage_+%" = 0.8
-"spell_damage_+%" = 0.8
-"wand_mod_all_spell_damage_+%_final" = 1
-"chaos_damage_+%" = 0.8
-"base_cast_speed_+%" = 1
+spirit = 0.4
+"minion_damage_+%" = 0.2
+"spell_damage_+%" = 0.5
+"wand_mod_all_spell_damage_+%_final" = 0.8
+"chaos_damage_+%" = 0.2
+"base_cast_speed_+%" = 0.3
 energy_shield = 1
-armour = 0.15
-evasion = 0.2
-block = 0.5
 base_maximum_life = 1
+"maximum_life_+%" = 1.5
 base_maximum_mana = 0.4
 base_maximum_energy_shield = 1
 additional_intelligence = 0.8
+additional_all_attributes = 1
 additional_strength = 0.4
 "base_movement_velocity_+%" = 2
-"mana_regeneration_rate_+%" = 0.3
-base_life_regeneration_rate_per_minute = 0.05
-"base_fire_damage_resistance_%" = 0.5
-"base_cold_damage_resistance_%" = 0.5
-"base_lightning_damage_resistance_%" = 0.5
-"base_chaos_damage_resistance_%" = 0.5
+"mana_regeneration_rate_+%" = 0.2
+armour = 0.05
+evasion = 0.05
+block = 0.2
+base_life_regeneration_rate_per_minute = 0.02
+"base_chaos_damage_resistance_%" = 0.1
 flask_life = 0.3
 flask_mana = 0.1
 
@@ -120,26 +129,45 @@ order = [                         # the Witch's, https://allthings.how/path-of-e
     2254, 9642,                   # Pure Energy, Dampening Shield (the guide's sequel, level 9 to 24)
 ]
 
-[passives.weights]
-"spell_damage_+%" = 1
-"minion_damage_+%" = 1
+[passives.weights]                # what this server counts of the tree; its damage over time takes no increase from it
+"minion_damage_+%" = 1.3
+"spell_damage_+%" = 0.6
+"area_damage_+%" = 0.3
+"projectile_damage_+%" = 0.3
 "attack_damage_+%" = 0            # raise this and melee_damage_+% to play a melee class
 "melee_damage_+%" = 0
-"damage_+%" = 1
-"base_cast_speed_+%" = 1.5
+"damage_+%" = 0.6
 base_maximum_energy_shield = 1
-"maximum_energy_shield_+%" = 0.6
+"maximum_energy_shield_+%" = 1
 base_maximum_life = 0.8
+"maximum_life_+%" = 1.5
 base_intelligence = 0.6
-"mana_regeneration_rate_+%" = 0.3
+"base_movement_velocity_+%" = 1
 
-[gems]                            # what to cut from uncut skill gems, and to which level: the same guide's order
+[gems]                            # what to cut from uncut gems, and to which level: the same guide's order, with what this server plays
 enabled = true
 order = [
-    ["Contagion", 1], ["Ice Nova", 1],
-    ["Contagion", 2], ["Skeletal Sniper", 2], ["Ice Nova", 2], ["Unearth", 2],
+    ["Contagion", 1], ["Unearth", 1], ["Ice Nova", 1],
+    ["Contagion", 2], ["Skeletal Sniper", 2], ["Unearth", 2], ["Ice Nova", 2],
     ["Essence Drain", 3], ["Contagion", 3], ["Unearth", 3], ["Skeletal Sniper", 3],
 ]
+raise = ["Contagion", "Essence Drain", "Unearth", "Skeletal Sniper"]    # after that each better one goes to the first of these it raises, then to any other
+first = ["Contagion", "Unearth", "Essence Drain"]       # nothing new before these are there
+later = [["Enfeeble", 5]]         # new ones, from an uncut gem of at least that level: a fifth less damage from a pack or a boss
+persistent = [                    # more minions as far as the Spirit goes, the best first; from uncut skill or spirit gems
+    "Skeletal Sniper", "Skeletal Arsonist", "Skeletal Storm Mage", "Skeletal Frost Mage", "Skeletal Reaver", "Skeletal Brute", "Skeletal Warrior",
+    "Summon Infernal Hound", "Infernal Hound",
+]
+
+[gems.supports]                   # uncut support gems: the one that does most, as this server counts it
+at_least = 0.03
+damage = 1
+speed = 0.7
+area = 0.4
+life = 0.5                        # the minions'
+taken = 0.5
+cost = 0.2
+gems = { "Contagion" = 1.3, "Essence Drain" = 1.2, "Unearth" = 1.2, "Skeletal Sniper" = 1, "Ice Nova" = 0.3, "Enfeeble" = 0.1, "other" = 0.8 }
 
 [screen]                          # rough pixels per map cell at 1920x1080, only used to aim and to click loot
 pixels_across = 14
@@ -166,3 +194,4 @@ Game_POE2_QUEST_OBJECTS = "1"     # the quests' objects are there, and the ways 
 Game_POE2_CHESTS = "1"
 Game_POE2_PASSIVE_RULES = "1"     # passive points work: one a level, and the nodes' damage counts
 Game_POE2_PASSIVE_DAMAGE = "1"
+Game_POE2_GEAR_GEM_LEVELS = "1"   # "+1 to Level of all Minion Skills" and a weapon's own skill at the weapon's level count

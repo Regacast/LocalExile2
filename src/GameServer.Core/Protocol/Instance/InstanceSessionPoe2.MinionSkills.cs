@@ -55,7 +55,7 @@ public sealed partial class InstanceSessionPoe2
     private (Poe2Gems.Gem Gem, int Level, Poe2Gems.Combat Combat, Poe2SkillKinds.Info Info)? SceptreSkill()
     {
         if (SceptreItem() is { } worn && _gemTable.Gems.FirstOrDefault(g => g.Effect.Id == worn.Type.Grants!.Id) is { } gem
-            && gem.At(Math.Max(1, _handsWorn.Levels.Sceptre)) is { Combat: { } combat } level)
+            && gem.At(KnownLevel(gem, Math.Max(1, _handsWorn.Levels.Sceptre), 1)) is { Combat: { } combat } level)
             return (gem, level.GemLevel, combat, Poe2SkillKinds.Of(worn.Type.Grants!.Id)!);
         return null;
     }
@@ -85,7 +85,11 @@ public sealed partial class InstanceSessionPoe2
     {
         foreach (var (gem, level) in _gems.Values)
             if (SummonedVariety(gem) is { } variety)
+            {
                 yield return (variety, MinionLevelOf(gem.At(level)?.Combat ?? new Poe2Gems.Combat(0, 0, [])));
+                for (int more = _gearGemLevels ? _handsWorn.Levels.Minion + LevelsPutOnLater : 0; more > 0; more--)
+                    if (gem.At(level + more)?.Combat is { } raised) yield return (variety, MinionLevelOf(raised));
+            }
 
         if (SceptreSkill() is { Info.Variety: { } granted } own) yield return (granted, MinionLevelOf(own.Combat));
 

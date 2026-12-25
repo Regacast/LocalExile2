@@ -59,6 +59,17 @@ public sealed partial class InstanceSessionPoe2
         bool Is(string type) => gem.Effect.Is(type) || gem.Is(type);
     }
 
+    // Gear put on in the area can give a gem this many levels more than it had on the way in.
+    private const int LevelsPutOnLater = 3;
+
+    // The client learns a minion's levels on the way into an area (SkillMinionTypes): the best of those until the next one.
+    private int KnownLevel(Poe2Gems.Gem gem, int level, int atLeast)
+    {
+        if (!_gearGemLevels || _skillTypes.Count == 0 || SummonedVariety(gem) is not { } variety) return level;
+        while (level > atLeast && !(gem.At(level)?.Combat is { } combat && _skillTypes.ContainsKey((variety, MinionLevelOf(combat))))) level--;
+        return level;
+    }
+
     /// <summary>The level of the skill an item of this level grants by itself.</summary>
     internal int GrantedLevel(Item item) => !_gearGemLevels ? 1 : Math.Max(1, _gemTable.UncutGems
         .Where(u => u.Kind == Poe2Gems.SkillKind && _itemTypesByHash.GetValueOrDefault(u.Hash)?.DropLevel <= item.ItemLevel).Select(u => u.Tier).DefaultIfEmpty(1).Max());

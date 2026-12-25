@@ -9,7 +9,7 @@ internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null,
     uint? Cut = null, string? Gem = null, uint? Identify = null, uint? Drop = null,
     uint? Use = null, uint? UseItem = null, string? Travel = null, uint? Shop = null, uint? Buy = null, uint? Sell = null, bool Leave = false,
     string? By = null, string? Fresh = null, bool Save = false,
-    uint? Socket = null, uint? Orb = null, uint? On = null, bool? Sprint = null)
+    uint? Socket = null, uint? Orb = null, string? On = null, bool? Sprint = null)
 {
     const int Farthest = 1000;
 
@@ -22,7 +22,7 @@ internal sealed record Poe2AgentCommand(int[]? Move = null, bool? Attack = null,
         : Equip is not null && !InstanceSessionPoe2.AgentSlots.ContainsKey(Slot ?? "") ? "equip: an item of the bag, with its slot"
         : Cut is not null && string.IsNullOrEmpty(Gem) ? "cut: an uncut gem of the bag, with the gem's name"
         : Socket is not null && string.IsNullOrEmpty(Gem) ? "socket: a support gem of the bag, with the socketed gem's name"
-        : Orb is not null && On is null ? "orb: a currency orb of the bag, with the item it is used on"
+        : Orb is not null && !InstanceSessionPoe2.AgentSlots.ContainsKey(On ?? "") ? "orb: a currency orb of the bag, with the slot of the worn item it is used on"
         : Travel is { } to && Poe2Areas.ById(to) is null ? "travel: an area's id"
         : Fresh is { } anew && Poe2Areas.ById(anew) is null ? "fresh: an area's id"
         : Passive is { } p && p.Length != 2 ? "passive: a node and its choice or 0"
@@ -189,7 +189,7 @@ internal sealed partial class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
         if (command.Save) OnSave?.Invoke();
         if (command.Cut is { } uncut) Cut(uncut, command.Gem!, now);
         if (command.Socket is { } support) Socket(support, command.Gem!, now);
-        if (command.Orb is { } orb) UseOrb(orb, command.On!.Value, now);
+        if (command.Orb is { } orb) UseOrb(orb, command.On!, now);
         if (command.PickUp is { } item && session.AgentView(now, 60)?.Items.FirstOrDefault(i => i.Id == item) is { } there)
         {
             session.Handle(Use(0x20000000u | InstanceSessionPoe2.InteractionActionId, there.Id, there.X, there.Y), now);

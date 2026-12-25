@@ -2,7 +2,7 @@
 import math
 
 from . import quests
-from .build import junk, kind, next_buy, next_gem, next_passive, uncut_level, upgrade, worth_a_scroll
+from .build import junk, kind, next_buy, next_gem, next_orb, next_passive, next_socket, uncut_level, upgrade, worth_a_scroll
 from .fight import best_way, blows
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
@@ -454,7 +454,7 @@ class Agent:
         self.ready_at["trade"] = now + 1
         player, refused = state["player"], {what for kind, what in self.refused if kind == "buy"}
         offers = [o for o in state["shop"] if self.of_offer(o) not in refused]
-        offer, self.memory["saving"] = next_buy(offers, state["gear"], player["gold"], self.config["gear"], self.config["shop"],
+        offer, self.memory["saving"] = next_buy(offers, state["gear"], player["gold"], self.gear_rules(state), self.config["shop"],
                                                  0 if self.shop_kind == self.config["shop"]["vendors"][0] else self.memory.get("saving", 0), state["scrolls"])
         if offer is None:
             self.shops[self.shop_kind] = player["level"]
@@ -533,7 +533,7 @@ class Agent:
         """Puts on what is better, spends the points and cuts the gems, one thing at a time. Only a body that can."""
         if not hasattr(self.body, "equip") or now < self.ready_at.get("improve", 0):
             return
-        self.ready_at["improve"] = now + 1
+        self.ready_at["improve"] = now + 0.35
         level = state["player"]["level"]
         book = next(iter(state.get("quest_items", ())), None)
         if book and self.first_time("quest_item", book["name"], now):
@@ -545,7 +545,13 @@ class Agent:
             if self.first_time("passive", passive[0], now):
                 self.log("passive", name=name, level=level)
                 return self.body.allocate(*passive)
-        gem = next_gem(state["uncut"], state["gems"], level, self.config["gems"])
+        socket = next_socket(state.get("supports", ()), self.config["gems"])
+        if socket and self.first_time("socket", socket, now):
+            self.log("socket", support=next(s["name"] for s in state["supports"] if s["id"] == socket[0]), gem=socket[1], level=level)
+            return self.body.socket(*socket)
+        spirit = state["player"].get("spirit", {"current": 0})["current"]
+        refused = {what[0] for kind, what in self.refused if kind == "gem"}
+        gem = next_gem([u for u in state["uncut"] if u["id"] not in refused and not (socket and u.get("kind") == "support")], state["gems"], level, self.config["gems"], spirit)
         if gem and self.first_time("gem", gem, now):
             self.log("gem", name=gem[1], gem_level=next(u["level"] for u in state["uncut"] if u["id"] == gem[0]), level=level)
             return self.body.cut(*gem)
@@ -558,9 +564,12 @@ class Agent:
         # What comes off is dropped, which the game allows nowhere in a town; and nobody changes in a fight.
         if state["area"]["town"] or any(m["distance"] < 30 for m in state["monsters"]):
             return
+        for orb, item in next_orb(state.get("orbs", ()), state["gear"], level, self.config["gear"]):
+            if self.once(("orb", orb["kind"], kind(item)), now, 1e9, lambda: self.body.use_orb(orb["id"], item["slot"])):       # one that did nothing is not used on it again
+                return self.log("orb", name=orb["name"], on=item["name"], level=level)
         worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
         for item in state["gear"]:
-            slot = None if item["slot"] else upgrade(item, worn, self.config["gear"])
+            slot = None if item["slot"] else upgrade(item, worn, self.gear_rules(state))
             if slot and self.first_time("gear", kind(item), now):
                 self.log("equip", name=item["name"], rarity=item["rarity"], slot=slot, level=level,
                          instead_of=worn[slot]["name"] if slot in worn else None)
@@ -568,6 +577,12 @@ class Agent:
             # What is worth nothing to it or a vendor does not stay: the bag is small.
             if item in spare and not self.sells(item) and self.once(("drop", item["id"]), now, 30, lambda: self.body.drop(item["id"])):
                 return
+
+    def gear_rules(self, state):
+        """[gear], with the resistances that still help: none where the server does not count them (its combat rules are off)."""
+        rules = self.config["gear"]
+        needed = rules["resist_to"] + (rules["resist_later"] if state["area"].get("act", 1) > 3 else 0) if state["player"].get("resists") else 0
+        return rules | {"resist_needed": needed}
 
     def first_time(self, kind, what, now):
         """Whether to try it. What the server did not take after three tries is left alone."""
@@ -689,16 +704,25 @@ class Agent:
             return False
         if item["name"] == "Scroll of Wisdom":
             return state["scrolls"] < 10
-        level = uncut_level(item["name"])
-        if level:
-            found = {"id": item["id"], "level": level, "required_level": 0}
-            return not any(u["level"] == level for u in state["uncut"]) and next_gem([found], state["gems"], 0, self.config["gems"]) is not None
+        if item["name"] in self.config["gear"]["orb_names"]:
+            return True
+        uncut = uncut_level(item["name"])
+        if uncut:
+            return self.wants_uncut(*uncut, item["id"], state)
         worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
         if item["gear"] and not item["gear"]["identified"]:
-            waiting = sum(not g["identified"] and worth_a_scroll(g, worn, self.config["gear"]) for g in state["gear"])
-            return state["scrolls"] > waiting and worth_a_scroll(item["gear"], worn, self.config["gear"])
+            waiting = sum(not g["identified"] and worth_a_scroll(g, worn, self.gear_rules(state)) for g in state["gear"])
+            return state["scrolls"] > waiting and worth_a_scroll(item["gear"], worn, self.gear_rules(state))
         return item["gear"] is not None and ("gear", kind(item["gear"])) not in self.refused and \
-            upgrade(item["gear"], worn, self.config["gear"]) is not None
+            upgrade(item["gear"], worn, self.gear_rules(state)) is not None
+
+    def wants_uncut(self, kind, level, id, state):
+        if any(u["level"] == level and u.get("kind", "skill") == kind for u in state["uncut"]):
+            return False        # one of them waits already
+        if kind == "support":
+            return any(g.get("sockets") for g in state["gems"])
+        # What it could become the feed only says in the bag: a spirit gem is worth a look.
+        return kind == "spirit" or next_gem([{"id": id, "level": level, "required_level": 0}], state["gems"], 0, self.config["gems"]) is not None
 
     def sells(self, item):
         """Whether it carries a thing it would not wear to the camp for the gold."""
@@ -706,7 +730,7 @@ class Agent:
 
     def junk(self, state):
         worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
-        return junk(state["gear"], worn, self.config["gear"], state["scrolls"], self.gambled, {what for name, what in self.refused if name == "gear"})
+        return junk(state["gear"], worn, self.gear_rules(state), state["scrolls"], self.gambled, {what for name, what in self.refused if name == "gear"})
 
     def make_room(self, state):
         """The bag is full and something better lies there: the cheapest junk goes."""
