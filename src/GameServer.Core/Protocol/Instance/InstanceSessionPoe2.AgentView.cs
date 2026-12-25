@@ -98,7 +98,7 @@ public sealed partial class InstanceSessionPoe2
                     .Where(q => !string.IsNullOrWhiteSpace(q.Stage?.Text)).Select(q => new AgentQuest(q.Key, q.Name, q.Stage!.Text))],
                 AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
-                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), [.. _waypoints.Order(StringComparer.Ordinal)], _talkingTo != 0, AgentShopView(), AgentBagFree);
+                AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), AgentWaypoints(), _talkingTo != 0, AgentShopView(), AgentBagFree);
         }
     }
 
