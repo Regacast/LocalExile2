@@ -10,7 +10,6 @@ using GameServer.Core.World;
 partial class Program
 {
     const string HeadlessName = "Agent";
-    const int HeadlessSeeds = 4;
 
     // What the character takes from one area to the next, as Auth keeps it for a client's character.
     sealed record Poe2HeadlessCharacter(CharacterClass Class, uint Experience = 0, uint Gold = 0, IReadOnlyList<SavedItem>? Items = null,
@@ -37,6 +36,7 @@ partial class Program
             Console.Error.WriteLine("[headless] Game_POE2_HEADLESS_CLASS: one of " + string.Join(", ", Enum.GetNames<CharacterClass>()));
             return 2;
         }
+        StartPoe2LaterActs();
         string startId = Environment.GetEnvironmentVariable("Game_POE2_HEADLESS_AREA") is { Length: > 0 } named ? named : "G1_town";
         if (Poe2Areas.ById(startId) is not { } start)
         {
@@ -56,7 +56,6 @@ partial class Program
         {
             await using var feed = Poe2AgentFeed.StartFromEnvironment(stop.Token);
             if (feed is null) return 1;
-            StartPoe2LaterActs();
             // The Miller's Riverbank is behind a character that starts further on.
             var character = new Poe2HeadlessCharacter(kind, Items: startId == "G1_1" ? null : HeadlessRiverbankItems(kind),
                 QuestFlags: startId == "G1_1" ? [] : ["MillerDefeated", "MillerRewardTaken", "TreeOfSoulsQuestReceived"]);
@@ -81,10 +80,11 @@ partial class Program
 
     static async Task PlayPoe2Headless(Poe2HeadlessCharacter character, Poe2Areas.Area start, Random seeds, CancellationToken stop)
     {
-        var layouts = new Dictionary<ushort, (uint Seed, ServerLevelsPoe2.AreaData Layout)>();
-        var closed = new HashSet<ushort>();   // areas this server cannot make: their exits are taken away
-        ushort area = start.Hash, from = 0;
-        bool byWaypoint = false;
+        var layouts = new Poe2HeadlessLayouts(seeds, LoadPoe2Layout, (area, seed, layout) => Poe2Layout("headless", area.Hash, seed, layout).Exits);
+        ushort area = start.Hash;
+        ushort? back = null;    // where it came from, when the way on fails
+        Poe2Areas.Transfer? came = null;
+        ulong through = 0;      // the instance a portal led back into
         uint ticket = 0;
         // The game's clock runs Game_POE2_HEADLESS_SPEED times as fast as the PC's, in the same frames.
         double speed = double.TryParse(Environment.GetEnvironmentVariable("Game_POE2_HEADLESS_SPEED"), System.Globalization.CultureInfo.InvariantCulture, out double s)
@@ -94,18 +94,33 @@ partial class Program
         double Now() => pc.Elapsed.TotalSeconds * speed;
         while (true)
         {
-            if (await HeadlessLayout(area, layouts, seeds) is not { } made)
+            Poe2HeadlessArea? entered = null;
+            if (await layouts.Get(area) is { } made)
             {
-                Console.Error.WriteLine($"[headless] {Poe2AreaId(area)} cannot be made on this server");
-                if (from == 0) return;
-                closed.Add(area);
-                (area, from, byWaypoint) = (from, area, false);
+                // A portal back leads into its own instance; when that is gone, to the area's usual way in.
+                if (came is { At: not null } && through != made.Instance) came = new(came.From);
+                if (came is not null) Poe2Areas.CameFrom[++ticket] = came;
+                try { entered = EnterPoe2Headless(character, area, ticket, made, layouts.Closed(Now())); }
+                catch (Exception e) when (e is not OperationCanceledException) { Console.WriteLine($"[headless] {Poe2AreaId(area)}: {e.GetType().Name}: {e.Message}\n{e.StackTrace}"); }
+            }
+            if (entered is not { } visit)
+            {
+                layouts.Close(area, Now());
+                ushort? to = back ?? HeadlessRescue(area);
+                Console.Error.WriteLine($"[headless] {Poe2AreaId(area)} cannot be made on this server: " + (to is { } t ? $"back to {Poe2AreaId(t)}" : "nowhere else to go"));
+                if (to is null) return;
+                (area, came, back) = (to.Value, back is null ? null : new(area), null);
                 continue;
             }
-            if (from != 0) Poe2Areas.CameFrom[++ticket] = new(from, ByWaypoint: byWaypoint);
-            var visit = EnterPoe2Headless(character, area, ticket, made.Seed, made.Layout, closed);
             var session = visit.Session;
-            var player = new Poe2HeadlessPlayer(session);
+            var player = new Poe2HeadlessPlayer(session)
+            {
+                OnFresh = id =>
+                {
+                    layouts.Fresh(Poe2Areas.ById(id)!.Hash);
+                    Console.WriteLine($"[headless] {id}: a new layout at the next entry");
+                },
+            };
             double played = Now();
             player.Enter(played);
             var source = new Poe2AgentFeed.Source(radius => session.AgentView(Now(), radius),
@@ -122,32 +137,29 @@ partial class Program
                 catch (Exception e) { Console.WriteLine($"[headless] frame: {e.GetType().Name}: {e.Message}\n{e.StackTrace}"); }
             }
             character = visit.Leave();
-            (from, area, byWaypoint) = (area, session.LeavingTo.Value, session.LeavingAtWaypoint);
-            Console.WriteLine($"[headless] {Poe2AreaId(from)} -> {Poe2AreaId(area)}: level {character.Level}, {character.Gold} gold");
+            var portal = session.LeavingByPortal;
+            (back, area) = (area, session.LeavingTo.Value);
+            came = new(back.Value, session.LeavingAtWaypoint, ByPortal: portal is not null, At: portal?.ArriveAt);
+            through = portal?.Instance ?? 0;
+            Console.WriteLine($"[headless] {Poe2AreaId(back.Value)} -> {Poe2AreaId(area)}: level {character.Level}, {character.Gold} gold");
         }
     }
 
-    // An area keeps its layout for the whole run. Some seeds do not generate: others are tried.
-    static async Task<(uint Seed, ServerLevelsPoe2.AreaData Layout)?> HeadlessLayout(ushort area,
-        Dictionary<ushort, (uint Seed, ServerLevelsPoe2.AreaData Layout)> layouts, Random seeds)
+    // Where a character goes whose area cannot be made and who came from nowhere: its act's town, else the first camp.
+    static ushort? HeadlessRescue(ushort area)
     {
-        if (layouts.TryGetValue(area, out var known)) return known;
-        if (Poe2Areas.ByHash(area) is not { } info) return null;
-        for (int attempt = 0; attempt < HeadlessSeeds; attempt++)
-        {
-            uint seed = info.Town ? (uint)attempt + 1 : (uint)seeds.Next(1, int.MaxValue);
-            var layout = await LoadPoe2Layout(info.Id, seed);
-            if (layout.Walkable is not null && layout.Objects is not null) return layouts[area] = (seed, layout);
-        }
-        return null;
+        var here = Poe2Areas.ByHash(area);
+        var town = Poe2TownPortals.TownFor(here) ?? Poe2Areas.ById("G1_town");
+        return town is not null && town.Hash != area ? town.Hash : null;
     }
 
-    // A session as HandlePoe2Async makes one for a client, without what only a client shows or buys.
-    static Poe2HeadlessArea EnterPoe2Headless(Poe2HeadlessCharacter character, ushort area, uint ticket, uint seed,
-        ServerLevelsPoe2.AreaData layout, IReadOnlySet<ushort> closed)
+    // A session as HandlePoe2Async makes one for a client, without what only a client shows or buys, and without the test aids
+    // that give a character something (Game_POE2_PASSIVE_POINTS, _SPIRIT, _GOLD, _QUEST_FLAGS, _MOVE_SPEED).
+    static Poe2HeadlessArea EnterPoe2Headless(Poe2HeadlessCharacter character, ushort area, uint ticket, Poe2HeadlessLayouts.Made made,
+        IReadOnlyCollection<ushort> closed)
     {
         const string remote = "headless";
-        const ulong instance = 1;
+        var (seed, instance, layout) = made;
         string key = Poe2ChestKey(area, instance);
         var row = Poe2Classes.Of(character.Class);
         var flags = new HashSet<string>(character.QuestFlags ?? [], StringComparer.Ordinal);
@@ -156,6 +168,7 @@ partial class Program
             .. Poe2QuestTables.Value.RewardStats([.. flags])]);
         var walkable = layout.Walkable!;
         var (allExits, objects) = Poe2Layout(remote, area, seed, layout);
+        allExits = Poe2CaravanExits(remote, ticket, HeadlessName, area, objects, allExits);
         IReadOnlyList<AreaTransitionObjectPoe2> exits = [.. allExits.Where(e => e.InAreaTarget is not null || !closed.Contains(e.DestinationHash16))];
         var spawn = Poe2Spawn(remote, ticket, area, allExits, objects, walkable, layout.Points);
         IReadOnlyList<(int X, int Y)> clear = [spawn, .. exits.Select(e => (e.GridX, e.GridY))];
@@ -183,6 +196,8 @@ partial class Program
             gems: gems, gemTable: Poe2GemTable.Value, startingGem: character.Gems is null, startingUncutGem: character.Gems is null && flags.Contains("MillerRewardTaken"),
             items: character.Items, startingFlasks: true,
             skillSlots: slots, onSkillSlots: list => slots = [.. list], weaponSet: character.WeaponSet, mods: Poe2ModTable.Value,
+            checkpoints: Poe2Checkpoints.GetValueOrDefault(Poe2CheckpointKey(HeadlessName, area, instance)),
+            onCheckpoints: list => Poe2Checkpoints[Poe2CheckpointKey(HeadlessName, area, instance)] = [.. list],
             chests: chests, openedChests: Poe2OpenedChests.GetValueOrDefault(key), onChests: list => Poe2OpenedChests[key] = [.. list],
             heldBlockers: Poe2HeldBlockers(remote, area, objects, Poe2QuestObjectTypes.Value))
         {
@@ -195,8 +210,16 @@ partial class Program
             OnBossKilled = boss => Poe2BossDied(remote, key, boss),
             QuestObjectsOn = Poe2QuestObjectsOn, QuestTriggers = Poe2QuestTriggers(remote, area, objects, layout),
             RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks,
+            QuestTravel = Environment.GetEnvironmentVariable("Game_POE2_QUEST_TRAVEL") == "1",
+            RequireMiller = Poe2CampaignStart && Poe2Bosses.Enabled, Benches = Poe2Benches.Enabled,
+            TownPortalOn = Poe2TownPortalOn, TownPortalCast = Poe2TownPortalCast, TownPortalType = Poe2TownPortalType,
+            TownPortalCostsScroll = Poe2TownPortalCost, PortalCharacter = HeadlessName, PortalInstance = instance,
+            TownPortalSpot = Poe2TownPortals.Spot(objects),
+            AgentClosed = [.. closed.Select(Poe2AreaId)],
         };
+        session.PortalLog = line => Console.WriteLine($"[headless] portal: {line}");
         session.Uniques = Poe2Uniques.Current.DropPool(Poe2ItemTypes.Value);
+        session.UniqueRoller = (type, random) => Poe2Uniques.Current.ChanceUnique(type, Poe2ItemTypes.Value, random);
         session.SetUpPassiveRules(Poe2PassiveTreeTable.Value, Poe2PassiveRulesOn, Poe2AscendancyOn, Poe2PassiveDamageOn);
         return new(session, () =>
         {
