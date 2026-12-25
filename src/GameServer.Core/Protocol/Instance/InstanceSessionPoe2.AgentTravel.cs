@@ -48,7 +48,7 @@ public sealed partial class InstanceSessionPoe2
             if (at is not null || here.Town)
                 foreach (var to in known.Where(a => caravan is null || !caravan.Stops.Any(s => s.Area == a?.Id))) Add(to, "waypoint", at);
             if (LaterActsTravel && here.Town)
-                foreach (var to in here.Connections.Select(Poe2Areas.ById).Where(a => a is not null && !found.Any(t => t.Area == a.Id)
+                foreach (var to in here.Connections.Select(Poe2Areas.ById).Union(Poe2Travel.NextAct(here)).Where(a => a is not null && !found.Any(t => t.Area == a.Id)
                              && !_exits.Any(e => e.InAreaTarget is null && e.DestinationHash16 == a.Hash)))
                     Add(to, "town", at);
             // An Act 4 island has no waypoint on the ground, and its way back to the port is the port's pin, from anywhere on it

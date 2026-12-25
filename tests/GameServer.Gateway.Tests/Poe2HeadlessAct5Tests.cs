@@ -9,7 +9,7 @@ namespace GameServer.Gateway.Tests;
 
 /// <summary>Act 5 and the interludes against the real session, in small stand-ins of their areas (Poe2Act5Quests, Poe2InterludeQuests,
 /// Poe2LateScenes): one character goes through every place in its order and ends with all four books.</summary>
-[Collection(nameof(LaterActsPoe2Tests))]
+[Collection("Private campaign")]   // it changes the served areas and the endgame of the whole process
 public sealed class Poe2HeadlessAct5Tests : IDisposable
 {
     const string M = "Metadata/Monsters/", Q5 = "Metadata/Items/QuestItems/Gallows/Act5/", Q6 = "Metadata/Items/QuestItems/Gallows/Act6/", N = "Metadata/NPC/Four_Act";
@@ -273,6 +273,22 @@ public sealed class Poe2HeadlessAct5Tests : IDisposable
         Assert.Equal(Beast2, Assert.Single(Program.Poe2WithPointBosses("G6_6_2", [], points, null, new HashSet<string> { placed[0].Placement! })).Type);
         Assert.Empty(Program.Poe2WithPointBosses("G6_6_1", [], points, null, new HashSet<string>()));
         Assert.Same(placed, Program.Poe2WithPointBosses("G6_6_2", placed, points, null, new HashSet<string>()));
+    }
+
+    [Fact]
+    public void Kingsmarchs_ship_goes_to_the_harbour_that_names_it()
+    {
+        // As should the port's own row not name the harbour: the harbour's names the port.
+        Poe2Areas.ServeLaterActs([.. Areas.Select(a => a.Id == "G4_town" ? a with { Connections = [] } : a)]);
+        var harbour = Poe2Areas.ById("G5_1")!;
+        Poe2Areas.ServeLaterActs([.. Poe2Areas.LaterActs.Where(a => a.Id != "G5_1"), harbour with { Connections = ["G4_town", .. harbour.Connections] }]);
+        Enter("G4_town");
+        Assert.Equal(["G5_1"], View.Travel.Where(t => t.By == "town").Select(t => t.Area));
+        _player.Act(new(Travel: "G5_1", By: "town"));
+        Run(0.5);
+        Assert.Equal(harbour.Hash, _session.LeavingTo);
+        Enter("G5_town");
+        Assert.DoesNotContain(View.Travel, t => t.Area == "G6_town");
     }
 
     // ---- Ways the levels lack ----------------------------------------------------------------------------------------
