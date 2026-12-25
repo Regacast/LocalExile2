@@ -1,0 +1,108 @@
+using GameServer.Core.Protocol.Instance;
+using GameServer.Core.World;
+
+namespace GameServer.Gateway.Tests;
+
+/// <summary>What Act 1 needs from the headless server besides the talks and clicks of <see cref="Poe2HeadlessQuestTests"/>:
+/// Ogham Manor's stairs and lift, the quest items left behind, and the bosses whose type a client's blob cannot hold.</summary>
+[Collection("Private campaign")]   // one test changes what every monster of the process may be made of
+public class Poe2HeadlessAct1Tests
+{
+    double now;
+
+    void Run(Poe2HeadlessPlayer player, double seconds)
+    {
+        for (double end = now + seconds; now < end;) player.Frame(now += InstanceSessionPoe2.FrameMs / 1000.0);
+    }
+
+    // Three floors, each 100 cells square with a wall of nothing between: the way in, the middle, and the arena.
+    static bool Floors(int x, int y) => y is >= 100 and <= 200 && (x is >= 100 and <= 200 || x is >= 300 and <= 400 || x is >= 500 and <= 600);
+
+    [Fact]
+    public void The_manors_floors_are_told_apart_and_its_stairs_and_lift_are_taken_with_a_click()
+    {
+        var manor = Poe2Areas.ById("G1_15")!;
+        AreaTransitionObjectPoe2 Stair(int x, int to) => new(x, 150, manor.Hash, InAreaTarget: (to, 150));
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(110, 150, 100), area: manor, walkable: Floors,
+            exits: [new(100, 110, Poe2Areas.ById("G1_14")!.Hash), Stair(190, 310), Stair(310, 190),
+                new(390, 150, manor.Hash, InAreaTarget: (520, 150)) { Lift = new("Metadata/Terrain/Gallows/Act1/1_15/Objects/BossElevatorTransitionDown", 1, 5, 4, 1.5) }],
+            serverObjects: [new("Metadata/MiscellaneousObjects/Waypoint", 580, 150, ["Positioned", "Animated", "InteractionAction", "MinimapIcon", "StateMachine"])]);
+        var player = new Poe2HeadlessPlayer(session);
+        player.Enter(now);
+
+        AgentLandmark Place(string kind, string name) => session.AgentView(now, 0)!.Landmarks.Single(l => l.Kind == kind && l.Name == name && l.X != 310);
+        var (stair, lift, arena) = (Place("way", "Stairs"), Place("way", "Lift"), Place("waypoint", "Waypoint"));
+        Assert.Equal((stair.Id, stair.Id, null), (arena.Via, lift.Via, stair.Via));
+        Assert.Null(Assert.Single(session.AgentView(now, 0)!.Exits).Via);
+
+        player.Act(new(Use: stair.Id));
+        Run(player, 6);
+        Assert.InRange(session.Walk.Cell(now).X, 300, 400);
+        Assert.Equal((lift.Id, null), (Place("waypoint", "Waypoint").Via, Place("way", "Lift").Via));
+        Assert.NotNull(Assert.Single(session.AgentView(now, 0)!.Exits).Via);
+
+        player.Act(new(Use: lift.Id));
+        Run(player, 12);
+        Assert.InRange(session.Walk.Cell(now).X, 500, 600);
+        Assert.Null(Place("waypoint", "Waypoint").Via);
+    }
+
+    [Fact]
+    public void An_area_without_inner_ways_needs_none()
+    {
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(110, 150, 100), walkable: Floors, area: Poe2Areas.ById("G1_7"),
+            serverObjects: [new("Metadata/MiscellaneousObjects/Waypoint", 580, 150, ["Positioned", "Animated", "InteractionAction", "MinimapIcon", "StateMachine"])]);
+        new Poe2HeadlessPlayer(session).Enter(now);
+        Assert.Null(Assert.Single(session.AgentView(now, 0)!.Landmarks).Via);
+    }
+
+    const string KeyId = "Metadata/Items/QuestItems/Gallows/Act1/GraveyardKey1";
+    static readonly Dictionary<string, Poe2Items.ItemType> Types = new[] { new Poe2Items.ItemType(KeyId, 1, "Key", 0x3001, 1, 1, 1, 1, ["Base", "Quest"]) }.ToDictionary(t => t.Id);
+    static readonly Poe2Quests Quests = new(["GraveyardKey1Held", "GraveyardKeysUsed"], [], questItems: new Dictionary<string, Poe2Quests.QuestItem>
+        { [KeyId] = new("GraveyardKey1Held", "GraveyardKeysUsed") });
+
+    (InstanceSessionPoe2 Session, Poe2HeadlessPlayer Player) Visit(IReadOnlyList<GroundQuestItem> left, params string[] flags)
+    {
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(200, 200, 100), itemTypes: Types, quests: Quests, questFlags: flags,
+            area: Poe2Areas.ById("G1_9")) { LeftQuestItems = left };
+        var player = new Poe2HeadlessPlayer(session);
+        player.Enter(now);
+        return (session, player);
+    }
+
+    // The boss that dropped it is not placed again in the same instance: without this Act 1 stops for good.
+    [Fact]
+    public void A_quest_item_left_behind_lies_there_on_the_next_visit()
+    {
+        var (session, player) = Visit([new(KeyId, 260, 200)]);
+        var key = Assert.Single(session.AgentView(now, 0)!.Landmarks);
+        Assert.Equal(("item", "Key", KeyId, 260, true), (key.Kind, key.Name, key.Type, key.X, key.Ready));
+        Assert.Equal([new(KeyId, 260, 200)], session.QuestItemsLeft);
+
+        player.Act(new(Use: key.Id));
+        Run(player, 4);
+        Assert.Contains("GraveyardKey1Held", session.QuestFlags);
+        Assert.Empty(session.QuestItemsLeft);
+        Assert.Empty(Visit([new(KeyId, 260, 200)], "GraveyardKey1Held").Session.QuestItemsLeft);
+    }
+
+    [Theory]
+    [InlineData("Metadata/Monsters/CrowBell/CrowBellBoss_", "SectorEvents")]
+    [InlineData("Metadata/Monsters/MastodonBoss/MastodonBoss", "Brackets")]
+    [InlineData("Metadata/Monsters/PerennialKingHumanBoss", "NPC")]
+    public void Bosses_a_clients_blob_cannot_hold_are_placed_when_no_client_reads_it(string id, string component)
+    {
+        string[] components = [.. MonsterObjectPoe2.BaseComponents, "StateMachine", component];
+        var varieties = new Dictionary<string, Poe2Monsters.Variety> { [id] = new(id, 7, components) };
+        IReadOnlyList<Poe2Monster> Placed() => Poe2Monsters.InArea([new(id, null, null, 5, 6, 0)], varieties, 10, [], []);
+        bool before = MonsterObjectPoe2.WithoutClient;
+        try
+        {
+            MonsterObjectPoe2.WithoutClient = false;
+            Assert.Empty(Placed());
+            MonsterObjectPoe2.WithoutClient = true;
+            Assert.NotEmpty(Assert.Single(Placed()).Object.Blob());
+        }
+        finally { MonsterObjectPoe2.WithoutClient = before; }
+    }
+}

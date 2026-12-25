@@ -19,6 +19,8 @@ partial class Program
     {
         // As the Gateway keeps it for a client's character: a stock outlives the visit to the camp.
         public Poe2VendorStocks VendorStocks { get; } = new();
+        /// <summary>The quest items it left on the ground, per area instance.</summary>
+        public Dictionary<string, IReadOnlyList<GroundQuestItem>> QuestItemsLeft { get; } = [];
         public int Level => Math.Max(1, Poe2Experience.LevelStarts.Count(start => start <= Experience));
     }
 
@@ -57,6 +59,7 @@ partial class Program
             await using var feed = Poe2AgentFeed.StartFromEnvironment(stop.Token);
             if (feed is null) return 1;
             StartPoe2LaterActs();
+            MonsterObjectPoe2.WithoutClient = Poe2AllTeleports = true;
             // The Miller's Riverbank is behind a character that starts further on.
             var character = new Poe2HeadlessCharacter(kind, Items: startId == "G1_1" ? null : HeadlessRiverbankItems(kind),
                 QuestFlags: startId == "G1_1" ? [] : ["MillerDefeated", "MillerRewardTaken", "TreeOfSoulsQuestReceived"]);
@@ -194,13 +197,14 @@ partial class Program
             BossTable = Poe2Bosses.Enabled ? Poe2BossTable.Value : Poe2Bosses.Empty,
             OnBossKilled = boss => Poe2BossDied(remote, key, boss),
             QuestObjectsOn = Poe2QuestObjectsOn, QuestTriggers = Poe2QuestTriggers(remote, area, objects, layout),
-            RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks,
+            RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks, LeftQuestItems = character.QuestItemsLeft.GetValueOrDefault(key) ?? [],
         };
         session.Uniques = Poe2Uniques.Current.DropPool(Poe2ItemTypes.Value);
         session.SetUpPassiveRules(Poe2PassiveTreeTable.Value, Poe2PassiveRulesOn, Poe2AscendancyOn, Poe2PassiveDamageOn);
         return new(session, () =>
         {
             Poe2LeaveInstance(visit, session);
+            character.QuestItemsLeft[key] = session.QuestItemsLeft;
             return character with
             {
                 Experience = session.Experience, Gold = session.Gold, Items = session.SavedItems, QuestFlags = session.QuestFlags,

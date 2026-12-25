@@ -15,7 +15,7 @@ public sealed record AgentMonster(uint Id, string Name, string Type, string Rari
 /// <param name="Fits">Whether the bag has room for it.</param>
 public sealed record AgentItem(uint Id, string? Name, string? Class, string Rarity, int Stack, int X, int Y, double Distance,
     AgentGear? Gear, bool Quest = false, bool Fits = true);
-public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance);
+public sealed record AgentExit(uint Id, string? Destination, int X, int Y, double Distance, uint? Via = null);
 public sealed record AgentObject(uint Id, string Type, int X, int Y, double Distance);
 public sealed record AgentQuest(string Id, string Name, string Objective);
 public sealed record AgentSnapshot(double Time, bool Leaving, AgentArea Area, AgentPlayer Player, IReadOnlyList<AgentMonster> Monsters,
@@ -87,7 +87,7 @@ public sealed partial class InstanceSessionPoe2
             return new(now, LeavingTo is not null, new(_area?.Id, _area?.Act ?? 0, _area?.Level ?? 0, _area?.Town ?? false), player, monsters, items,
                 // Where the exit is taken: a gate set into a cliff is taken from the walkable cell nearest to it.
                 [.. _exits.Select((e, i) => (Exit: e, Index: i, At: (_exitTriggers ??= [.. _exits.Select(ExitTrigger)])[i])).Where(e => e.Exit.InAreaTarget is null)
-                    .Select(e => new AgentExit(ExitId(e.Index), Poe2Areas.ByHash(e.Exit.DestinationHash16)?.Id, e.At.X, e.At.Y, From(e.At.X, e.At.Y)))
+                    .Select(e => new AgentExit(ExitId(e.Index), Poe2Areas.ByHash(e.Exit.DestinationHash16)?.Id, e.At.X, e.At.Y, From(e.At.X, e.At.Y), AgentVia(now, e.At.X, e.At.Y)))
                     .OrderBy(e => e.Distance)],
                 [.. _objects.Select((o, i) => new AgentObject(ServerObjectId(i), o.TypePath, o.GridX, o.GridY, From(o.GridX, o.GridY)))
                     .Where(o => o.Distance <= radius).OrderBy(o => o.Distance)],

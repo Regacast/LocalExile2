@@ -23,6 +23,9 @@ public sealed record InAreaLiftPoe2(string TypePath, int? LabelRow, int Reach, d
     /// answers their clicks itself.</summary>
     internal const byte Interactable = 1;
 
+    /// <summary>The room starts it disabled: a script of the game opens it.</summary>
+    public bool Disabled { get; init; }
+
     /// <summary>From the start of the interaction to the teleport.</summary>
     public double RideSeconds => InteractionSeconds + TeleportDelay;
 

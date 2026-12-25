@@ -3,10 +3,15 @@ using GameServer.Core.World;
 namespace GameServer.Core.Protocol.Instance;
 
 /// <summary>A place of the area a quest or a route needs, wherever it is, as the exits are listed: <paramref name="Kind"/>
-/// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate" or "waypoint".</summary>
+/// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate", "way" (stairs or a lift within the area), "item" (a quest's, on the ground)
+/// or "waypoint".</summary>
 /// <param name="Ready">Whether there is something to do there now, with the character's quest flags.</param>
 /// <param name="Shop">What an NPC sells now, a name of <see cref="Poe2Shops.Vendor"/>; null for one that sells nothing.</param>
-public sealed record AgentLandmark(uint Id, string Kind, string Name, string Type, int X, int Y, double Distance, bool Ready, string? Shop = null);
+public sealed record AgentLandmark(uint Id, string Kind, string Name, string Type, int X, int Y, double Distance, bool Ready, string? Shop = null)
+{
+    /// <summary>The "way" to take first when the place is on another floor.</summary>
+    public uint? Via { get; init; }
+}
 /// <summary>A line of the open vendor window and its price. <paramref name="Gear"/> is null for what is not worn, and for a
 /// gamble ("Random Wand"), which is only known once it is bought.</summary>
 public sealed record AgentOffer(uint Id, string Name, int Gold, AgentGear? Gear);
@@ -67,7 +72,8 @@ public sealed partial class InstanceSessionPoe2
         static string Last(string path) => path[(path.LastIndexOf('/') + 1)..];
         var found = new List<AgentLandmark>();
         void Add(uint id, string kind, string name, string type, int x, int y, bool ready, string? shop = null) =>
-            found.Add(new(id, kind, name, type, x, y, from(x, y), ready, shop));
+            found.Add(new(id, kind, name, type, x, y, from(x, y), ready, shop) { Via = AgentVia(now, x, y) });
+        AgentPlaces((id, kind, name, type, x, y, ready) => Add(id, kind, name, type, x, y, ready));
 
         foreach (var (i, b) in _bosses)
             if (!b.Dead && !b.Away && MonsterAliveInWorld(i))

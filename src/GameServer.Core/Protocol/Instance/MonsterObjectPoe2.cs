@@ -55,12 +55,17 @@ public sealed record MonsterObjectPoe2(int GridX, int GridY, uint Life, IReadOnl
     /// <summary>Accept <see cref="NoDataExtras"/> (set by the Gateway from <c>Game_POE2_BOSSES=1</c>).</summary>
     public static bool AllowNoDataExtras { get; set; } = World.Poe2Bosses.Enabled;
 
+    /// <summary>Accept every component after the base list, unwritten: for the headless player only (Game_POE2_HEADLESS), where
+    /// no client reads the blob. A few bosses the campaign needs have a component this blob cannot write for a real client: Jamanra
+    /// in the Halani Gates (NPC), Ekbab in the Bone Pits (Brackets), the Crowbell (SectorEvents). Without them their acts stop.</summary>
+    public static bool WithoutClient { get; set; }
+
     /// <summary>The registered type path of a variety at a level (1..100).</summary>
     public static string TypePath(string varietyId, byte level) => $"{varietyId}@{level}";
 
     public static bool CanSerialize(IReadOnlyList<string> components) =>
         components.Count >= BaseComponents.Length && components.Take(BaseComponents.Length).SequenceEqual(BaseComponents) &&
-        components.Skip(BaseComponents.Length).All(c => Extras.Contains(c) || AllowNoDataExtras && NoDataExtras.Contains(c));
+        components.Skip(BaseComponents.Length).All(c => WithoutClient || Extras.Contains(c) || AllowNoDataExtras && NoDataExtras.Contains(c));
 
     /// <summary>The StateMachine's shared state values (in <see cref="SharedStates"/> order; missing ones are 0), as the
     /// creation blob and <see cref="StateMachineData"/> send them (wave 75: a boss's <c>introsequence</c>).</summary>
