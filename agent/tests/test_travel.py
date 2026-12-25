@@ -3,6 +3,7 @@ import json
 import unittest
 
 from poe2agent import quests
+from poe2agent.acts import act2
 from poe2agent.offline import OfflineWorld, switches
 from poe2agent.planner import Planner
 from poe2agent.player import Agent
@@ -27,11 +28,13 @@ class Ways(unittest.TestCase):
         camp = lambda *flags: there([goes("G2_1", "town", 9)], area="G1_town", town=True, landmarks=[waypoint(30)], flags=flags)
         self.assertIsNone(quests.way_to(camp(), "G2_1"))
         self.assertEqual(quests.way_to(camp("IronCountKilled"), "G2_1"), ("town", "G2_1"))
-        self.assertEqual(quests.way_to(camp("IronCountKilled"), "G2_3"), ("town", "G2_1"))      # on through it and the caravan
+        story = act2.UNLOCKED, "RisuRevealedTraitorsPassage"
+        self.assertEqual(quests.way_to(camp("IronCountKilled", *story), "G2_3"), ("town", "G2_1"))      # on through it and the caravan
 
     def test_the_caravan_takes_it_to_the_stop_next_to_where_it_goes(self):
-        caravan = there([goes("G2_1", "caravan"), goes("G2_2", "caravan")], area="G2_town", town=True, flags=("IronCountKilled",))
-        self.assertEqual(quests.way_to(caravan, "G2_3"), ("caravan", "G2_2"))
+        caravan = lambda *flags: there([goes("G2_1", "caravan"), goes("G2_2", "caravan")], area="G2_town", town=True, flags=("IronCountKilled", *flags))
+        self.assertEqual(quests.way_to(caravan("RisuRevealedTraitorsPassage"), "G2_3"), ("caravan", "G2_2"))
+        self.assertIsNone(quests.way_to(caravan(), "G2_3"))       # nobody has told it of that way yet
 
     def test_a_portal_is_taken_when_the_way_back_on_foot_is_long(self):
         far = lambda exits: there([goes("G1_town", "portal")], area="G1_15", exits=exits)

@@ -42,6 +42,7 @@ partial class Program
         {
             await using var feed = Poe2AgentFeed.StartFromEnvironment(stop.Token);
             if (feed is null) return 1;
+            MonsterObjectPoe2.WithoutClient = Poe2AllTeleports = true;
             await PlayPoe2Headless(run, seeds, LoadPoe2Layout, Poe2AgentFeed.Attach, stop.Token);
         }
         catch (OperationCanceledException) { }
@@ -245,7 +246,7 @@ partial class Program
             BossTable = Poe2Bosses.Enabled ? Poe2BossTable.Value : Poe2Bosses.Empty,
             OnBossKilled = boss => Poe2BossDied(remote, key, boss),
             QuestObjectsOn = Poe2QuestObjectsOn, QuestTriggers = Poe2QuestTriggers(remote, area, objects, layout),
-            RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks,
+            RewardWindow = Poe2RewardWindowOn, VendorStocks = character.VendorStocks, LeftQuestItems = character.QuestItemsLeft.GetValueOrDefault(key) ?? [],
             QuestTravel = Environment.GetEnvironmentVariable("Game_POE2_QUEST_TRAVEL") == "1",
             RequireMiller = Poe2CampaignStart && Poe2Bosses.Enabled, Benches = Poe2Benches.Enabled,
             TownPortalOn = Poe2TownPortalOn, TownPortalCast = Poe2TownPortalCast, TownPortalType = Poe2TownPortalType,
@@ -261,6 +262,10 @@ partial class Program
         {
             Experience = session.Experience, Gold = session.Gold, Items = session.SavedItems, QuestFlags = session.QuestFlags,
             Waypoints = session.Waypoints, Passives = session.Passives, Gems = session.Gems, SkillSlots = slots, WeaponSet = session.WeaponSet,
-        }, () => Poe2LeaveInstance(visit, session));
+        }, () =>
+        {
+            Poe2LeaveInstance(visit, session);
+            character.QuestItemsLeft[key] = session.QuestItemsLeft;
+        });
     }
 }
