@@ -114,7 +114,7 @@ partial class Program
         return chests;
     }
 
-    /// <summary>The area's proximity triggers: the memorial gate (quest objects on), and without the boss framework
+    /// <summary>The area's proximity triggers: the memorial gate and the Final Letter (quest objects on), and without the boss framework
     /// (Game_POE2_QUEST_KILLS=1) each Act 1 boss's spot with its kill flags and quest item.</summary>
     static IReadOnlyList<Poe2QuestObjects.Trigger> Poe2QuestTriggers(string remote, ushort hash, IReadOnlyList<Poe2Areas.PlacedObject> objects,
         ServerLevelsPoe2.AreaData layout)
@@ -122,6 +122,7 @@ partial class Program
         var triggers = new List<Poe2QuestObjects.Trigger>();
         string id = Poe2AreaId(hash);
         if (Poe2QuestObjectsOn) triggers.AddRange(Poe2QuestObjects.GateTriggers(objects));
+        if (Poe2QuestObjectsOn && Poe2LaterActsOn) triggers.AddRange(Poe2QuestObjects.FinalLetterTriggers(objects));
         if (Poe2QuestKillsOn && !Poe2Bosses.Enabled && id.StartsWith("G1_", StringComparison.Ordinal))
         {
             // Only the bosses with kill flags: Count Geonor has none, his room's trigger is the Putrid Wolf's.
@@ -135,7 +136,7 @@ partial class Program
                     triggers.Add(skip);
         }
         if (triggers.Count > 0)
-            Console.WriteLine($"[gateway] {remote} {id}: quest triggers " + string.Join(", ", triggers.Select(t => $"({t.X}, {t.Y}) {string.Join("+", t.Sets)}")));
+            Console.WriteLine($"[gateway] {remote} {id}: quest triggers " + string.Join(", ", triggers.Select(t => $"({t.X}, {t.Y}) {string.Join("+", t.Sets.Length > 0 ? t.Sets : [t.Drop?.Split('/')[^1] ?? "nothing"])}")));
         return triggers;
     }
 }

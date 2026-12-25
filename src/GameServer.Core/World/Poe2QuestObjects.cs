@@ -365,6 +365,21 @@ public static class Poe2QuestObjects
             .Select(o => new Trigger(o.X, o.Y, GateRadius, ["GraveyardKey1Held", "GraveyardKey2Held"], ["GraveyardKeysUsed"],
                 ["GraveyardKeysUsed", "BitterGuyGraveyardGateOpened"]));
 
+    /// <summary>The abandoned rhoa of the Path of Mourning (G2_8), its glyph.</summary>
+    public const string DeadRhoa = "Metadata/NPC/Four_Act2/DeadRhoaGlyph";
+    public const string FinalLetter = "Metadata/Items/QuestItems/Gallows/Act2/SuicideNote";
+
+    /// <summary>
+    /// Tradition's Toll: the Final Letter, which Shambrin takes for a Book of Specialisation, lies by the dead rhoa. Her quest
+    /// text sends the player to the Path of Mourning to look for an abandoned rhoa, and the glyph there stops counting once her
+    /// quest is given (its options exclude SuicideNoteQuestGiven). Ours, as no file the server reads says it: that the letter
+    /// falls when the player comes near the glyph, and that it does so before the quest is given too (Shambrin has an option
+    /// for a player who found it first).
+    /// </summary>
+    public static IEnumerable<Trigger> FinalLetterTriggers(IReadOnlyList<Poe2Areas.PlacedObject> objects) =>
+        objects.Where(o => string.Equals(o.Type, DeadRhoa, StringComparison.OrdinalIgnoreCase)).Take(1)
+            .Select(o => new Trigger(o.X, o.Y, GateRadius, [], ["SuicideNoteHeld", "SuicideNoteUnavailable", "SuicideNoteDelivered"], [], FinalLetter));
+
     public const int GateRadius = 20, BossSkipRadius = 25;
 
     /// <summary>Without the boss framework (<c>Game_POE2_QUEST_KILLS=1</c>): reaching an Act 1 boss's spot sets its seen and

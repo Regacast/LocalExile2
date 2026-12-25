@@ -3,8 +3,8 @@ using GameServer.Core.World;
 namespace GameServer.Core.Protocol.Instance;
 
 /// <summary>A place of the area a quest or a route needs, wherever it is, as the exits are listed: <paramref name="Kind"/>
-/// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate", "way" (stairs or a lift within the area), "item" (a quest's, on the ground)
-/// or "waypoint".</summary>
+/// "boss" (alive), "npc", "use" (an object to click), "chest" (a quest's), "gate", "way" (stairs or a lift within the area), "item" (a quest's, on the ground),
+/// "spot" (a quest's item turns up once the player is near) or "waypoint".</summary>
 /// <param name="Ready">Whether there is something to do there now, with the character's quest flags.</param>
 /// <param name="Shop">What an NPC sells now, a name of <see cref="Poe2Shops.Vendor"/>; null for one that sells nothing.</param>
 public sealed record AgentLandmark(uint Id, string Kind, string Name, string Type, int X, int Y, double Distance, bool Ready, string? Shop = null)
@@ -74,6 +74,7 @@ public sealed partial class InstanceSessionPoe2
         void Add(uint id, string kind, string name, string type, int x, int y, bool ready, string? shop = null) =>
             found.Add(new(id, kind, name, type, x, y, from(x, y), ready, shop) { Via = AgentVia(now, x, y) });
         AgentPlaces((id, kind, name, type, x, y, ready) => Add(id, kind, name, type, x, y, ready));
+        AgentSpots((id, kind, name, type, x, y, ready) => Add(id, kind, name, type, x, y, ready));
 
         foreach (var (i, b) in _bosses)
             if (!b.Dead && !b.Away && MonsterAliveInWorld(i))
@@ -84,10 +85,11 @@ public sealed partial class InstanceSessionPoe2
         for (int i = 0; i < _objects.Length; i++)
         {
             var o = _objects[i];
-            if (o.IsNpc) { if (AgentShown(o)) Add(ServerObjectId(i), "npc", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentTalkOptions(i).Count > 0,
+            var (x, y) = AgentStand(now, o.TypePath, o.GridX, o.GridY);
+            if (o.IsNpc) { if (AgentShown(o)) Add(ServerObjectId(i), "npc", Last(o.TypePath), o.TypePath, x, y, AgentTalkOptions(i).Count > 0,
                 AgentBuyOption(o) is null ? null : Poe2Shops.VendorOf(o.TypePath).ToString()); }
             else if (o.IsWaypoint) Add(ServerObjectId(i), "waypoint", "Waypoint", o.TypePath, o.GridX, o.GridY, true);
-            else if (QuestObjectsOn && Poe2QuestObjects.IsUseObject(o.TypePath)) Add(ServerObjectId(i), "use", Last(o.TypePath), o.TypePath, o.GridX, o.GridY, AgentUseReady(o));
+            else if (QuestObjectsOn && Poe2QuestObjects.IsUseObject(o.TypePath)) Add(ServerObjectId(i), "use", Last(o.TypePath), o.TypePath, x, y, AgentUseReady(o));
             else if (string.Equals(o.TypePath, Poe2QuestObjects.GateBlocker, StringComparison.OrdinalIgnoreCase))
                 Add(ServerObjectId(i), "gate", Last(o.TypePath), o.TypePath, o.GridX, o.GridY,
                     _questFlags.Contains("GraveyardKey1Held") && _questFlags.Contains("GraveyardKey2Held"));
