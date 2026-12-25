@@ -1,0 +1,116 @@
+"""How well the agent fights: the real server session with made-up packs (tests/GameServer.Gateway.Tests/Poe2HeadlessArena.cs),
+as fast as this machine can. Run it from anywhere, with other checkouts to compare with:
+
+    python agent/tests/arena.py [--seeds 3] [--strength 1.5] [--packs wolves,boss] [--log] [other checkout ...]
+
+Build tests/GameServer.Gateway.Tests in Release first, in each checkout. For each pack it prints the deaths and the game
+seconds until all are dead. The monsters are guesses of the right size: the numbers compare two versions, nothing more."""
+import argparse
+import copy
+import json
+import math
+import os
+import pathlib
+import re
+import socket
+import subprocess
+import sys
+import time
+import tomllib
+
+PACKS = "wolves", "ancients", "mixed", "boss"
+LONGEST = 240       # game seconds a pack may take
+
+
+class Wire:
+    """The test process that holds the session, one line of JSON for each question."""
+
+    def __init__(self, root):
+        with socket.create_server(("127.0.0.1", 0)) as door:
+            door.settimeout(120)
+            self.process = subprocess.Popen(
+                ["dotnet", "test", "tests/GameServer.Gateway.Tests", "-c", "Release", "--no-build", "--nologo", "--filter", "FullyQualifiedName~Poe2HeadlessArena"],
+                cwd=root, env=os.environ | {"AGENT_ARENA": str(door.getsockname()[1])}, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+            self.link, _ = door.accept()
+        self.link.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.lines = self.link.makefile("rw", encoding="utf-8", newline="\n")
+
+    def ask(self, op, **more):
+        self.lines.write(json.dumps({"op": op, **more}) + "\n")
+        self.lines.flush()
+        return json.loads(self.lines.readline())
+
+    def close(self):
+        self.lines.close()
+        self.link.close()
+        self.process.wait(30)
+
+
+def play(root, packs, seeds, strength, show):
+    """One checkout's results, a line of JSON for each fight."""
+    sys.path.insert(0, str(root / "agent"))
+    from poe2agent.offline import OfflineWorld
+    from poe2agent.planner import Planner
+    from poe2agent.player import Agent
+    config = tomllib.loads((root / "agent/config.toml").read_text(encoding="utf-8"))
+    config["llm"]["enabled"] = config["quests"]["enabled"] = config["shop"]["enabled"] = False
+    wire = Wire(root)
+
+    class World(OfflineWorld):
+        def _ask(self, method, path, body=None):
+            if method == "POST":
+                return wire.ask("act", command=body)
+            op, _, query = path.partition("?")
+            radius = re.search(r"radius=(\d+)", query)
+            return wire.ask(op.strip("/"), **({"radius": int(radius[1])} if radius else {}))
+
+    for pack in packs:
+        for seed in range(1, seeds + 1):
+            wire.ask("start", pack=pack, seed=seed, strength=strength)
+            now, lowest = 0.0, 1.0
+
+            def log(what, **more):
+                if show:
+                    print(f"  {now:6.1f} {what} {more}", file=sys.stderr)
+            world = World("http://127.0.0.1:1", config["keys"])
+            agent = Agent(copy.deepcopy(config), world, world, Planner(config["llm"], log, route=None), log)
+            agent.choose = lambda state, now: setattr(agent, "goal", "explore")
+            left = 1
+            while now < LONGEST and left:
+                agent.step(now)
+                wire.ask("step", seconds=0.1)
+                now += 0.1
+                player = agent.state["player"]
+                lowest = min(lowest, player["life"]["current"] / player["life"]["maximum"])
+                if agent.map.unexplored((player["x"], player["y"])) is None:
+                    agent.map.visited.clear()
+                if round(now * 10) % 10 == 0:
+                    left = len(wire.ask("state", radius=1000)["monsters"])
+            print(json.dumps({"pack": pack, "seed": seed, "seconds": round(now), "deaths": agent.memory["deaths"], "left": left, "lowest": round(lowest, 2)}), flush=True)
+    wire.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("others", nargs="*", type=pathlib.Path)
+    parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--strength", type=float, default=1.5, help="the monsters' life and damage, times this")
+    parser.add_argument("--packs", default=",".join(PACKS))
+    parser.add_argument("--log", action="store_true")
+    parser.add_argument("--play", type=pathlib.Path, help=argparse.SUPPRESS)
+    given = parser.parse_args()
+    packs = given.packs.split(",")
+    if given.play:
+        return play(given.play, packs, given.seeds, given.strength, given.log)
+    began, roots = time.monotonic(), [pathlib.Path(__file__).resolve().parents[2], *(o.resolve() for o in given.others)]
+    runs = {(root, pack): subprocess.Popen([sys.executable, __file__, "--play", root, "--packs", pack, "--seeds", str(given.seeds), "--strength", str(given.strength)] + ["--log"] * given.log,
+                                           stdout=subprocess.PIPE, text=True) for root in roots for pack in packs}
+    for (root, pack), run in runs.items():
+        rows = [json.loads(line) for line in run.communicate()[0].splitlines()]
+        print(f"{root.name:12} {pack:9} deaths {sum(r['deaths'] for r in rows):3} in {len(rows)} fights, seconds {[r['seconds'] for r in rows]}, "
+              f"monsters left {sum(r['left'] for r in rows)}, lowest life {[r['lowest'] for r in rows]}")
+    print(f"took {time.monotonic() - began:.0f} s")
+
+
+if __name__ == "__main__":
+    main()
