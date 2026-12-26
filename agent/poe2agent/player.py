@@ -780,7 +780,7 @@ class Agent:
             return True
         if caster and "dangers" in state and self.stand_clear(state, at, target, rules, now):
             return True
-        if target["distance"] > rules["reach"] or caster and not self.map.sees(at, (target["x"], target["y"])):
+        if target["distance"] > rules["reach"] or caster and not self.map.sees(at, (target["x"], target["y"]), walking=False):
             self.doing = "to monster"
             self.body.attack(False)
             if not self.walk(at, (target["x"], target["y"]), now):

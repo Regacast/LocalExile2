@@ -64,12 +64,16 @@ class AreaMap:
             self.doors, self.beside, self.through = doors, set(), set()
             for at, near in doors:
                 x, y = self.node(at)
-                reach = math.ceil((near + 2) / STEP)
-                self.beside |= {(x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
-                                if distance(((x + i) * STEP, (y + j) * STEP), at) <= near + 2}
-                if near <= 6:       # an exit or a stair, not a boss: what lies behind is never reached through it
-                    self.through |= {(x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
-                                     if max(abs((x + i) * STEP - at[0]), abs((y + j) * STEP - at[1])) <= near}
+                reach = math.ceil((near + 4) / STEP) + 1
+                for node in ((x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)):
+                    dx, dy = abs(node[0] * STEP - at[0]), abs(node[1] * STEP - at[1])
+                    if near > 6:        # a boss: round about
+                        if math.hypot(dx, dy) <= near + 2:
+                            self.beside.add(node)
+                    elif max(dx, dy) <= near + 4:       # an exit or a stair takes her within a square
+                        self.beside.add(node)
+                        if max(dx, dy) <= near + 1:     # what lies behind is never reached through it
+                            self.through.add(node)
         return changed
 
     def come_back(self):
@@ -168,12 +172,13 @@ class AreaMap:
         node = self.node(at)
         return bool(self.nodes.get(node)) and node not in self.narrow
 
-    def sees(self, start, goal):
-        """Whether no known wall is on the straight line between two cells."""
+    def sees(self, start, goal, walking=True):
+        """Whether no known wall is on the straight line between two cells, nor, to walk it, a way out she does not want."""
         steps = max(1, math.ceil(distance(start, goal) / STEP))
         way = [self.node((start[0] + (goal[0] - start[0]) * k / steps, start[1] + (goal[1] - start[1]) * k / steps)) for k in range(steps)]
-        if self.beside and way[-1] not in self.beside and any(n in self.beside for n in way):
-            return False
+        for near in (self.beside, self.through):       # beside a door she may be, and still not cut the corner through it
+            if walking and near and self.node(goal) not in near and any(n in near for n in way):
+                return False
         return all(a == b or a not in self.edges or (b[0] - a[0], b[1] - a[1]) in {(dx, dy) for dx, dy, cost in self.edges[a] if cost < NARROW_COST}
                    for a, b in zip(way, way[1:]))
 

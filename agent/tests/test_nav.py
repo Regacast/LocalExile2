@@ -126,8 +126,27 @@ class Tells(unittest.TestCase):
         self.assertFalse(area.keep_off([(door, 6)]))
         way = area.path((20, 62), (120, 62), 0)
         self.assertGreater(min(max(abs(x - door[0]), abs(y - door[1])) for x, y in way), 6)
+        self.assertFalse(area.sees((55, 60), (79, 60)))                 # both are beside the door, and it is between them
+        self.assertTrue(area.sees((55, 60), (79, 60), walking=False))   # a spell flies past it
         area.visit((30, 62))
         self.assertGreater(area.unexplored((30, 62))[0], 70)            # and it looks beyond
+
+    def test_the_straight_line_to_a_place_beside_a_way_out_does_not_cross_it(self):
+        """Round a bend with a way out in it, as she walks: to the farthest place in sight, a step late."""
+        for door in ((150, 155), (155, 155), (150, 165), (155, 170), (150, 170)):
+            with self.subTest(door=door):
+                area, at, nearest, late = AreaMap(), (20, 155), 99, (0, 0)
+                area.add({"rows": ground(301, (10, 140, 180, 170), (150, 140, 180, 290)), "left": 0, "top": 0, "player_x": 20, "player_y": 155})
+                area.keep_off([(door, 6)])
+                way = area.path(at, (165, 280), 0)
+                while distance(at, way[-1]) > 5:
+                    while len(way) > 1 and distance(at, way[0]) < 4:
+                        way.pop(0)
+                    del way[:next((k for k in range(min(len(way) - 1, 14), 0, -1) if distance(at, way[k]) < 45 and area.sees(at, way[k])), 0)]
+                    far = max(distance(at, way[0]), 0.1)
+                    at, late = (at[0] + late[0], at[1] + late[1]), tuple((b - a) * 4 / far for a, b in zip(at, way[0]))
+                    nearest = min(nearest, max(abs(at[0] - door[0]), abs(at[1] - door[1])))
+                self.assertGreater(nearest, 7)
 
     def test_on_a_second_visit_it_does_not_look_where_it_looked_before(self):
         rows = ground(141, (0, 60, 141, 80))
