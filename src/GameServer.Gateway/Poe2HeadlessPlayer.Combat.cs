@@ -95,10 +95,11 @@ internal sealed partial class Poe2HeadlessPlayer
             On(curse, target);
             return;
         }
-        // On one or two Essence Drain does several times as much for less mana; without it Contagion takes pairs too. And
+        // On one or two Essence Drain does several times as much for less mana; without it Contagion takes pairs too. With it,
         // Contagion is for the way in: with something at her its second is better spent on what comes.
         var drain = session.AgentSpell("EssenceDrainPlayer", now);
-        if (pack >= (view.Gems.Any(g => g.Name == "Essence Drain") ? ContagionAt : SlamAt) && !monsters.Any(m => m.OnYou && m.Distance <= ContagionBefore) && session.AgentSpell("ContagionPlayer", now) is { } contagion)
+        bool drains = view.Gems.Any(g => g.Name == "Essence Drain");
+        if (pack >= (drains ? ContagionAt : SlamAt) && !(drains && monsters.Any(m => m.OnYou && m.Distance <= ContagionBefore)) && session.AgentSpell("ContagionPlayer", now) is { } contagion)
         {
             // Another one of the pack may have it already, and passes it on as it dies.
             var fresh = monsters.Where(m => Math.Abs(m.X - target.X) + Math.Abs(m.Y - target.Y) <= PackSize && !session.AgentAfflicted(m.Id, contagion, now)).ToList();
