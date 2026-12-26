@@ -168,7 +168,8 @@ def summary(log, agent):
     far = quests.progress(agent.state) if agent.state else {}
     if far and far["deaths"] is None:       # only the headless server counts them for the whole campaign
         far["deaths"] = agent.memory["deaths"]
-    log("end", **({"level": agent.level, "deaths": agent.memory["deaths"]} | far), areas=sorted(agent.memory["visits"]), kills=agent.memory["kills"])
+    log("end", **({"level": agent.level, "deaths": agent.memory["deaths"]} | far), areas=sorted(agent.memory["visits"]), kills=agent.memory["kills"],
+        spent={k: round(v) for k, v in sorted(agent.spent.items(), key=lambda i: -i[1]) if v >= 1})
     if not far:
         return
     played = ", ".join(f"act {act}: {minutes // 60}:{minutes % 60:02} h" for act, minutes in far["minutes_by_act"].items())

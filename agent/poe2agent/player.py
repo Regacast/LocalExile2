@@ -69,6 +69,7 @@ class Agent:
         self.refused, self.raising, self.sprint, self.sprinted = set(), 0.0, False, False
         self.retreat, self.stand_until, self.stood = None, 0.0, 0.0
         self.life, self.blow = 1.0, 0.15
+        self.doing, self.did, self.spent, self.last = "wait", "wait", {}, []      # what it does now, the seconds of each in this area, its last seconds alive
         self.trail = []         # where it has walked in this area, for the way back
         self.quests = config.get("quests", {}).get("enabled", False) and hasattr(body, "use")
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
@@ -84,8 +85,14 @@ class Agent:
     # ---- one step -------------------------------------------------------------------------------------------------
 
     def step(self, now):
-        self.sprinted, self.sprint = self.sprint, False
-        self.act(now)
+        self.sprinted, self.sprint, self.did = self.sprint, False, self.doing
+        self.doing = "wait"
+        since = now - self.ready_at.setdefault("step", now)
+        self.ready_at["step"] = now
+        try:
+            self.act(now)
+        finally:
+            self.spent[self.did] = self.spent.get(self.did, 0.0) + min(since, 5)
         if hasattr(self.body, "sprint"):
             self.body.sprint(self.sprint)
 
@@ -124,13 +131,16 @@ class Agent:
         self.drink(player, now)
         self.improve(state, now)
         if state.get("shop") is not None:
+            self.doing = "trade"
             return self.trade(state, now)
         if state.get("talking"):
+            self.doing = "talk"
             self.body.attack(False)
             return self.body.move(())       # the dialogue goes on by itself
         if now >= self.running_until and (self.fight(state, at, now) or self.raise_dead(state, now) or self.loot(state, at, now)):
             return
         self.body.attack(False)
+        self.doing = "way"
         if not self.visit_shop(state, at, now) and not self.shopping_trip(state, at, now) and not self.visit_waypoint(state, at, now):
             self.follow_goal(state, at, now)
 
@@ -147,7 +157,8 @@ class Agent:
         area, player = state["area"]["id"] or "unknown", state["player"]
         if area != self.area:
             self.log("area", area=area, level=player["level"], last_area_seconds=round(now - self.entered) if self.area else 0,
-                     last_area_kills=self.memory["kills_here"])
+                     last_area_kills=self.memory["kills_here"], spent={k: round(v) for k, v in sorted(self.spent.items(), key=lambda i: -i[1]) if v >= 1})
+            self.spent = {}
             self.area, self.entered, self.path, self.monsters = area, now, [], {}
             if self.step_of_goal() is None:
                 self.goal = None        # a quest goes on in the next area
@@ -170,6 +181,9 @@ class Agent:
         life = player["life"]["current"] / max(1, player["life"]["maximum"])
         self.blow = min(1.0, max(self.blow * 0.999, self.life - life, 0.08))      # the hardest blow lately, as a share of her life
         self.life = life
+        if player["alive"] and (not self.last or now - self.last[-1][0] >= 0.5):
+            after = [m for m in state["monsters"] if m["on_you"]]
+            self.last = [*self.last[-11:], (round(now, 1), round(life, 2), self.did, len(after), round(min((m["distance"] for m in after), default=0)), len(state["minions"]))]
         if self.level != player["level"]:
             if self.level is not None:
                 self.log("level", level=player["level"], area=area)
@@ -188,7 +202,8 @@ class Agent:
             self.goal = None
             self.planner.hurry()
             self.log("death", area=area, level=player["level"], deaths=self.memory["deaths"],
-                     near=[m["name"] for m in state["monsters"][:5]])
+                     near=[m["name"] for m in state["monsters"][:5]], last=self.last[-12:], blow=round(self.blow, 2))
+            self.last = []
         if player["alive"] and not self.alive:
             self.trail, self.stood = [], now
             self.monsters = {}      # it came back somewhere else: those monsters are far, not dead
@@ -544,6 +559,7 @@ class Agent:
         return self.walk(at, self.stepping_off[0], now)
 
     def explore(self, at, now):
+        self.doing = "look"
         if now - self.explored_at > 0.5:        # it fought or looted: that is no sign of a place it cannot reach
             self.exploring_since += now - self.explored_at
         self.explored_at = now
@@ -670,7 +686,7 @@ class Agent:
         if state["area"]["town"] or state["raisable"] < self.config["fight"]["raise_at"] or now < self.ready_at.get("raise", 0):
             self.raising = 0.0
             return False
-        self.raising = self.raising or now
+        self.doing, self.raising = "raise", self.raising or now
         if now - self.raising > 3:
             self.ready_at["raise"] = now + 10
         self.body.move(())
@@ -710,6 +726,7 @@ class Agent:
         if caster and "dangers" in state and self.stand_clear(state, at, target, rules, now):
             return True
         if target["distance"] > rules["reach"] or caster and not self.map.sees(at, (target["x"], target["y"])):
+            self.doing = "to monster"
             self.body.attack(False)
             if not self.walk(at, (target["x"], target["y"]), now):
                 self.skipped_loot[target["id"]] = now + 15     # behind a wall
@@ -718,7 +735,7 @@ class Agent:
                 self.skipped_loot[target["id"]], self.path = now + 15, []      # a long way round
                 return False
             return True
-        self.anchor = None
+        self.doing, self.anchor = "cast", None
         self.body.aim(*self.calibration.screen(-away[0], -away[1]))
         self.body.attack(True)
         back = not caster and any(away) and target["distance"] < rules["keep_distance"]
@@ -734,6 +751,7 @@ class Agent:
         if now >= self.fleeing_until or not any(away) or life > rules["flee_until"]:
             self.fleeing_until = min(self.fleeing_until, now)
             return False
+        self.doing = "flee"
         self.body.attack(False)
         back = next((p for p in reversed(self.trail) if distance(p, at) >= 60 and all(distance(p, (m["x"], m["y"])) > 25 for m in near)), None) if caster else None
         if back is None or not self.walk(at, back, now, sprint=True):
@@ -761,7 +779,7 @@ class Agent:
         way = best_way(at, state, rules["speed"], lambda a, b: self.map.is_open(b) and self.map.sees(a, b), rules, (target["x"], target["y"]), self.retreat)
         if way is None:
             return False
-        self.retreat = way
+        self.doing, self.retreat = "step clear", way
         self.body.attack(False)
         self.body.move(self.calibration.keys(*way))
         if player["busy"] > 0.2 and left(player["busy"] + 0.3) < rules["roll_below"] and self.once("roll", now, 1.0, lambda: None):
@@ -838,6 +856,7 @@ class Agent:
                 self.ready_at.pop(f"reached{item['id']}", None)
                 self.skipped_loot[item["id"]] = now + 60       # out of reach, or the bag is full
                 continue
+            self.doing = "loot"
             if item["distance"] <= 5:
                 self.body.move(())
                 self.once("click", now, 0.6, lambda: self.body.click(*self.calibration.screen(item["x"] - at[0], item["y"] - at[1])))
