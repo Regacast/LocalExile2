@@ -20,6 +20,9 @@ public sealed partial class InstanceSessionPoe2
     /// <summary>The areas the headless server could not make: no way there is listed (WorldAreas Ids).</summary>
     public IReadOnlyCollection<string> AgentClosed { get; set; } = [];
 
+    /// <summary>The areas this one is connected to that its level has no way out to: a fault of the server's level, told so that nobody looks for it.</summary>
+    public IReadOnlyCollection<string> AgentNoWayTo { get; set; } = [];
+
     /// <summary>The headless run the session belongs to, or null.</summary>
     public Func<AgentRun>? AgentRunOf { get; set; }
 

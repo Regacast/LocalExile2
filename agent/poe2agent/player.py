@@ -184,6 +184,8 @@ class Agent:
             for name, nearest, _ in self.rares.values():
                 self.log("rare_left", name=name, nearest=nearest, level=player["level"])
             self.shunned, self.leaving, self.faced, self.rares = {}, None, set(), {}
+            if state.get("no_way_to"):
+                self.log("no_way_made", area=area, to=state["no_way_to"])
             self.shut, self.no_way = set(), 0
             state["shut"] = self.shut
             self.map = self.maps.setdefault(area, AreaMap())

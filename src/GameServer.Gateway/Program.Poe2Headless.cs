@@ -221,6 +221,7 @@ partial class Program
         var walkable = layout.Walkable!;
         var (allExits, objects) = Poe2Layout(remote, area, seed, layout);
         allExits = Poe2CaravanExits(remote, ticket, HeadlessName, area, objects, allExits);
+        allExits = Poe2HeadlessWays.AddAtEntrances(Poe2Areas.ByHash(area), allExits, Poe2WaysIn(area, layout), line => Console.WriteLine($"[headless] {Poe2AreaId(area)}: {line}"));
         IReadOnlyList<AreaTransitionObjectPoe2> exits = [.. allExits.Where(e => e.InAreaTarget is not null || !closed.Contains(e.DestinationHash16) || Poe2HeadlessWays.Past(e.DestinationHash16, area) is not null)];
         var spawn = Poe2Spawn(remote, ticket, area, allExits, objects, walkable, layout.Points);
         IReadOnlyList<(int X, int Y)> clear = [spawn, .. exits.Select(e => (e.GridX, e.GridY))];
@@ -273,6 +274,7 @@ partial class Program
             TownPortalSpot = Poe2TownPortals.Spot(objects),
             Scenes = scenes, EndgameOn = Poe2EndgameOn && Poe2Endgame.Enabled, EndgameCharacter = HeadlessName,
             AgentClosed = [.. closed.Where(c => !Poe2HeadlessWays.LeadsOn(c)).Select(Poe2AreaId)],
+            AgentNoWayTo = [.. Poe2HeadlessWays.NoWayTo(Poe2Areas.ByHash(area), exits).Where(to => !closed.Contains(to.Hash)).Select(to => to.Id)],
         };
         session.PortalLog = line => Console.WriteLine($"[headless] portal: {line}");
         session.Uniques = Poe2Uniques.Current.DropPool(Poe2ItemTypes.Value);

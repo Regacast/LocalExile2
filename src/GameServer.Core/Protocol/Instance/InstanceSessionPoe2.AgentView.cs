@@ -34,6 +34,7 @@ public sealed partial record AgentSnapshot(double Time, bool Leaving, AgentArea 
 {
     public IReadOnlyList<AgentTravel> Travel { get; init; } = [];
     public IReadOnlyCollection<string> Closed { get; init; } = [];
+    public IReadOnlyCollection<string> NoWayTo { get; init; } = [];
     public AgentRun? Run { get; init; }
     /// <summary>Only what a player would know is told (<see cref="AgentSight"/>).</summary>
     public bool Fair { get; init; }
@@ -117,7 +118,7 @@ public sealed partial class InstanceSessionPoe2
                 AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
                 AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), AgentWaypoints(), _talkingTo != 0, AgentShopView(), AgentBagFree)
-                { Travel = AgentTravels(now), Closed = AgentClosed, Run = AgentRunOf?.Invoke(), Supports = AgentCutsView().Loose, Orbs = AgentOrbsView(), Dangers = AgentDangers(now), ExitsByClick = ExitsByClick };
+                { Travel = AgentTravels(now), Closed = AgentClosed, NoWayTo = AgentNoWayTo, Run = AgentRunOf?.Invoke(), Supports = AgentCutsView().Loose, Orbs = AgentOrbsView(), Dangers = AgentDangers(now), ExitsByClick = ExitsByClick };
             return AgentSight is { } sight ? Fair(all, sight) : all;
         }
     }

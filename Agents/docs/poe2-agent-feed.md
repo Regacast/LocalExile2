@@ -45,6 +45,7 @@ What its quests need:
 | `travel` | Where the character can go from here besides the exits: `area`, `by`, `at` (the landmark to stand within 20 cells of, null for anywhere) and `missing` (quest flags without which the game does not show that pin yet) |
 | `exits_by_click` | True with the live rules: an exit is taken by `use` with its id from within 6 cells, not by walking into it |
 | `closed` | Areas the server could not make, for 15 minutes; their exits are gone meanwhile |
+| `no_way_to` | Areas next to this one that its level has no way out to: a fault of the server's level, so that nobody looks for it. No place is told |
 | `run` | Headless only: `deaths`, `seconds_by_act`, the `save` file and `test_start`, null for a campaign played from its beginning |
 | `quest_items` | Books in the bag that give passive points when used |
 | `talking` | A dialogue is open |

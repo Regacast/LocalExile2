@@ -48,6 +48,36 @@ public class Poe2HeadlessAct1Tests
     }
 
     [Fact]
+    public void The_way_to_the_Hunting_Grounds_is_made_where_one_arrives_from_there_when_the_level_lacks_it()
+    {
+        ushort H(string id) => Poe2Areas.ById(id)!.Hash;
+        var log = new List<string>();
+        var cemetery = Poe2Areas.ById("G1_7")!;
+        var known = new Dictionary<string, (int, int)> { ["entrance:G1_11"] = (280, 180), ["entrance:G1_8"] = (90, 90) };
+        AreaTransitionObjectPoe2[] exits = [new(10, 10, H("G1_6")), new(50, 50, H("G1_9")), new(60, 60, cemetery.Hash, InAreaTarget: (70, 70))];
+        Assert.Equal(["G1_8", "G1_11"], Poe2HeadlessWays.NoWayTo(cemetery, exits).Select(a => a.Id));
+        var made = Poe2HeadlessWays.AddAtEntrances(cemetery, exits, known, log.Add);
+        Assert.Equal((280, 180, H("G1_11")), made.Except(exits).Select(e => (e.GridX, e.GridY, e.DestinationHash16)).Single());
+        Assert.Equal(["G1_8"], Poe2HeadlessWays.NoWayTo(cemetery, made).Select(a => a.Id));       // told, not made
+
+        // No such place: none is made up. A level that has the way, or another area, is left alone.
+        Assert.Equal(exits, Poe2HeadlessWays.AddAtEntrances(cemetery, exits, new Dictionary<string, (int, int)>(), log.Add));
+        Assert.Equal(made, Poe2HeadlessWays.AddAtEntrances(cemetery, made, known, log.Add));
+        Assert.Empty(Poe2HeadlessWays.AddAtEntrances(Poe2Areas.ById("G1_9"), [], known, log.Add));
+    }
+
+    [Fact]
+    public void Fair_play_is_told_which_way_out_the_level_lacks_and_no_place()
+    {
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(110, 150, 100), walkable: Floors, area: Poe2Areas.ById("G1_7")) { AgentNoWayTo = ["G1_11"], AgentSight = new() };
+        new Poe2HeadlessPlayer(session).Enter(now);
+        var view = session.AgentView(now, 0)!;
+        Assert.True(view.Fair);
+        Assert.Equal(["G1_11"], view.NoWayTo);
+        Assert.Empty(view.Exits);
+    }
+
+    [Fact]
     public void An_area_without_inner_ways_needs_none()
     {
         var session = new InstanceSessionPoe2(new PlayerObjectPoe2(110, 150, 100), walkable: Floors, area: Poe2Areas.ById("G1_7"),
