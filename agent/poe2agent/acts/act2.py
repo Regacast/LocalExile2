@@ -97,6 +97,7 @@ ROUTE = [
     ("G2_9_2", 27),
     ("G2_12", 29),
 ]
+TELLS = {}
 NAMES = {
     "G2_town": "The Ardura Caravan", "G2_1": "Vastiri Outskirts", "G2_10_1": "Mawdun Quarry", "G2_10_2": "Mawdun Mine",
     "G2_2": "Traitor's Passage", "G2_3": "The Halani Gates", "G2_4_1": "Keth", "G2_4_2": "The Lost City", "G2_4_3": "Buried Shrines",

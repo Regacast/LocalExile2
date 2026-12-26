@@ -86,6 +86,7 @@ ROUTE = [
     ("G4_10", 49),
     ("G4_11_1b", 50),
 ]
+TELLS = {}
 NAMES = {
     "G4_town": "Kingsmarch", "G4_1_1": "Isle of Kin", "G4_1_2": "Volcanic Warrens", "G4_2_1": "Kedge Bay", "G4_2_2": "Journey's End",
     "G4_3_1": "Whakapanu Island", "G4_3_2": "Singing Caverns", "G4_4_1": "Eye of Hinekora", "G4_4_2": "Halls of the Dead",

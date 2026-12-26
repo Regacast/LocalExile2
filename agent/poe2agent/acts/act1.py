@@ -1,4 +1,5 @@
 """Act 1, Ogham."""
+from ..nav import NEAREST, STRAIGHT_ON
 from . import POINTS, Step, past
 
 TOWN, OPEN = "G1_town", ()
@@ -84,6 +85,12 @@ ROUTE = [
     ("G1_14", 11),
     ("G1_15", 13),
 ]
+# How runners find the way (quests.tell). What has no line here is looked for along the wall, as they do where they know nothing better:
+# "pick one wall and follow it" (conquestcapped.com, PoE 2 Campaign Speedrun Guide), "hug the walls for the rest" (note.com, poe2_tyayura).
+TELLS = {
+    ("G1_4", "G1_6"): NEAREST,      # orange mushrooms lead there (note.com): the feed has none. The nearest unseen place first did best of all
+    "G1_6": STRAIGHT_ON,            # "straight or spiral: keep pushing forward along open paths" (note.com)
+}
 NAMES = {
     "G1_town": "Clearfell Encampment", "G1_1": "The Riverbank", "G1_2": "Clearfell", "G1_3": "Mud Burrow", "G1_4": "The Grelwood",
     "G1_5": "The Red Vale", "G1_6": "The Grim Tangle", "G1_7": "Cemetery of the Eternals", "G1_8": "Mausoleum of the Praetor",

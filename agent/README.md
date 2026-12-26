@@ -43,6 +43,26 @@ By default the server tells the player only what a person at the game would know
 
 `Game_POE2_AGENT_FAIR = "0"` in `[offline.server]` tells her all the server knows. That is for finding faults, not for judging how far she gets.
 
+### Finding the way
+
+She looks for a way out or a quest place she has not seen as speedrunners do: along one outer wall, away from where she came in, and dead ends last. Where a guide says otherwise, `TELLS` in `poe2agent/acts` has its word for it, with its source. When she only fights for experience she still takes the nearest unseen place first.
+
+Tried on this server's own layouts of nine ways through Act 1, seconds of walking until the way out was reached, on average (a search was stopped at 243):
+
+| Way | Nearest place first | As now |
+| --- | --- | --- |
+| Clearfell to the Grelwood | 232 | 37 |
+| Grelwood to the Grim Tangle | 201 | 201 |
+| Grelwood to the Red Vale | 234 | 76 |
+| Grim Tangle to the Cemetery | 195 | 107 |
+| Hunting Grounds to the Farmlands | 193 | 98 |
+| Hunting Grounds to Freythorn | 182 | 71 |
+| Farmlands to the Village | 190 | 103 |
+| Village to the Ramparts | 141 | 106 |
+| Ramparts to the Manor | 243 | 105 |
+
+These are six layouts of each that were not used to choose the numbers. The later acts were not measured.
+
 ### The later acts
 
 They are on when `data/poe2` has `monster-varieties-later.json`, `monster-packs-later.json` and `server-objects-later.json`, which `scripts/re/poe2/install_data.py --later-acts` makes (`[offline.server]`, `"auto"`). `--late-bosses` adds `bosses-late.json`, the later bosses' own moves. The log's `later_acts` line says whether they are on.

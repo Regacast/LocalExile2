@@ -74,7 +74,7 @@ class Several(unittest.TestCase):
             step = next(s for s in quests.STEPS if s.kind == kind)
             world = Sim()
             agent = Agent(config(), world, world, None, lambda *_, **__: None)
-            agent.look_round = lambda at, now: looked.append(at) or True
+            agent.look_round = lambda at, now, what=None: looked.append(at) or True
             looked, agent.area = [], step.area
             used = {"id": 1, "kind": kind, "type": "x" + step.targets[0], "name": "", "x": 5, "y": 5, "ready": False}
             agent.pursue(step, {"fair": True, "landmarks": [used]}, (0, 0), 1.0)

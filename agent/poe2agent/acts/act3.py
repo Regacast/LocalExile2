@@ -95,6 +95,7 @@ ROUTE = [
     ("G3_14", 41),
     ("G3_16", 42),
 ]
+TELLS = {}
 NAMES = {
     "G3_town": "Ziggurat Encampment", "G3_1": "Sandswept Marsh", "G3_2_1": "Infested Barrens", "G3_2_2": "The Matlan Waterways",
     "G3_3": "Jungle Ruins", "G3_4": "The Venom Crypts", "G3_5": "Chimeral Wetlands", "G3_6_1": "Jiquani's Machinarium",

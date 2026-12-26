@@ -4,7 +4,7 @@ import math
 from . import quests
 from .build import gem_key, junk, kind, next_buy, next_gem, next_orb, next_passive, next_socket, uncut_level, unseen_rare, upgrade, worth_a_scroll
 from .fight import best_way, blows
-from .nav import STEP, AreaMap, distance
+from .nav import NEAREST, STEP, AreaMap, distance
 from .planner import by_rules, options
 
 KEYS = ("w", "a", "s", "d")
@@ -63,7 +63,7 @@ class Agent:
         self.state = None       # the last one read, for the map page
         self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
         self.trying, self.anchor, self.sidestep = None, None, None
-        self.exploring, self.exploring_since, self.explored_at = None, 0.0, 0.0
+        self.exploring, self.exploring_since, self.exploring_for, self.explored_at = None, 0.0, 30, 0.0
         self.fleeing_until = 0.0
         self.died, self.running, self.running_until = float("-inf"), False, 0.0
         self.at_exit, self.stepping_off = None, None
@@ -115,6 +115,8 @@ class Agent:
         if self.last_at and distance(at, self.last_at) > 30:
             self.path = []          # stairs, a lift or a portal: the way it was on is somewhere else
             self.ways_taken.add(self.taking)
+            if self.taking:
+                self.map.came_in = at       # another floor: she looks for the way on from here
             self.taking = None
         self.last_at = at
         if self.map.wants(at):
@@ -318,7 +320,7 @@ class Agent:
             if now >= self.ready_at.get("exit", 0):
                 self.ready_at["exit"] = now + 10
             goal = self.goal
-            self.explore(at, now)
+            self.explore(at, now, goal=target)
             self.goal = goal if goal and goal.startswith("quest:") else self.goal     # all seen: it only waits
 
     # ---- quests ---------------------------------------------------------------------------------------------------
@@ -340,7 +342,7 @@ class Agent:
         if not ready:
             there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
             # Of several obelisks the ones already used stay in sight: the others are still to be found.
-            if state.get("fair") and not (there and step.kind in ("npc", "boss")) and self.look_round(at, now):
+            if state.get("fair") and not (there and step.kind in ("npc", "boss")) and self.look_round(at, now, step.id):
                 return
             # Una is on her way, or a boss's item is still to be picked up.
             self.idle_since = self.idle_since or now
@@ -354,8 +356,9 @@ class Agent:
             return self.go(at, (place["x"], place["y"]), now, near=4 if step.kind == "boss" else 10)
         self.click(place, at, now)
 
-    def look_round(self, at, now):
-        """Fair play: the place is not known yet, so it looks for it. False once all is seen, by every stair and lift it came upon too."""
+    def look_round(self, at, now, what=None):
+        """Fair play: the place is not known yet, so it looks for it, as runners look for what it wants: an area or a quest step.
+        False once all is seen, by every stair and lift it came upon too."""
         if self.map.unexplored(at) is None:
             new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]
             if not new:
@@ -368,7 +371,7 @@ class Agent:
             self.taking, self.idle_since, self.ready_at["looked"] = (self.entered, way), None, now
             return self.by_way({"via": way}, self.state, at, now)
         goal, passed = self.goal, now - self.ready_at.get("looked", now)
-        self.explore(at, now)
+        self.explore(at, now, quests.tell(self.area, what))
         self.goal, self.idle_since, self.ready_at["looked"] = goal, None, now
         self.quest_since += min(passed, 1)      # patience is for the quest itself
         return True
@@ -401,7 +404,7 @@ class Agent:
         if how == "look":
             if any(e["destination"] == where for e in state["exits"]):
                 self.way = None
-            elif not self.look_round(at, now):
+            elif not self.look_round(at, now, where):
                 self.log("way_shut", area=self.area, by=how, to=where, why="all is seen and there is no way out to it")
                 self.shut.add(self.way)
                 self.way = None
@@ -578,15 +581,16 @@ class Agent:
             self.at_exit, self.stepping_off, self.path = None, (clear, now + 8), []
         return self.walk(at, self.stepping_off[0], now)
 
-    def explore(self, at, now):
+    def explore(self, at, now, tell=NEAREST, goal=None):
         self.doing = "look"
         if now - self.explored_at > 0.5:        # it fought or looted: that is no sign of a place it cannot reach
             self.exploring_since += now - self.explored_at
         self.explored_at = now
-        if self.exploring is None or distance(at, self.exploring) < 8 or self.map.was_seen(self.exploring) or now - self.exploring_since > 30:
+        if self.exploring is None or distance(at, self.exploring) < 8 or self.map.was_seen(self.exploring) or now - self.exploring_since > self.exploring_for:
             if self.exploring and distance(at, self.exploring) >= 8 and not self.map.was_seen(self.exploring):
-                self.map.give_up(self.exploring)       # half a minute was not enough to get there
-            self.exploring, self.exploring_since = self.map.unexplored(at), now
+                self.map.give_up(self.exploring)       # half a minute and more for a far one was not enough to get there
+            self.exploring, self.exploring_since = self.map.unexplored(at, tell, goal), now
+            self.exploring_for = 30 + (max(0, distance(at, self.exploring) - 100) / 15 if self.exploring else 0)
             if self.exploring is None:
                 self.goal = None
                 return self.body.move(())
