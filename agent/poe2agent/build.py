@@ -61,8 +61,8 @@ def wearing(gear, rules):
 
 def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
     """What to buy now, or None, and the gold to save for a better weapon. A better flask comes first, life
-    before mana, unless it takes too much of the gold, then the best thing for the hands it can pay, then a weapon nobody has seen yet; the
-    rest is bought from what is not being saved, and never takes most of the gold."""
+    before mana, unless it takes too much of the gold, then the best thing for the hands it can pay, then boots, then a weapon nobody has seen
+    yet; the rest is bought from what is not being saved, and never takes most of the gold."""
     worn = wearing(gear, rules)
     others, offers = [o for o in offers if o["gear"] is None], [o for o in offers if o["gear"]]
     found = []
@@ -85,10 +85,13 @@ def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
         price = min(o["gold"] for o in weapons)
         saving = price if price <= gold * shop["save_up_to"] else 0
     spare = gold - saving
+    boots = next((f[2] for f in found if f[3] == "boots"), None)
+    if boots and boots["gold"] <= spare * shop["boots_share"]:
+        return boots, saving
     rares = sum(map(unseen_rare, gear))
     for offer in others:
         if offer["name"] == "Scroll of Wisdom" and (scrolls < rares and offer["gold"] <= gold or scrolls < shop["scrolls"] and offer["gold"] <= spare) or \
-                offer["name"] in shop["gamble"] and scrolls and offer["gold"] <= spare:
+                offer["name"] in shop["gamble"] and scrolls and offer["gold"] <= spare and gold >= shop["gamble_from"]:
             return offer, saving
     return next((f[2] for f in found if f[3] not in HANDS and f[2]["gold"] <= min(spare, gold * shop["share"])), None), saving
 

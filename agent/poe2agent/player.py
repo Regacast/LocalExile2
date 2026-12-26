@@ -447,7 +447,7 @@ class Agent:
     # ---- the camp's vendors ---------------------------------------------------------------------------------------
 
     def visit_shop(self, state, at, now):
-        """Goes to a vendor whose stock it has not seen at this level, or with the gold for the weapon it saves for."""
+        """Goes to a vendor whose stock may have changed since it saw it, or with the gold for the weapon it saves for."""
         rules = self.config["shop"]
         if not rules["enabled"] or not state["area"]["town"] or not hasattr(self.body, "buy"):
             return False
@@ -458,8 +458,7 @@ class Agent:
         saving = self.memory.get("saving", 0)
         for kind in rules["vendors"]:       # in this order: the weapons first
             vendor = next((l for l in state["landmarks"] if l.get("shop") == kind), None)
-            seen = self.shops.get(kind, 0)
-            if vendor is None or seen >= level and not (kind == rules["vendors"][0] and (selling or saving and gold >= saving)):
+            if vendor is None or kind == "Gamble" and gold < rules["gamble_from"] or not self.new_stock(kind, level) and not (kind == rules["vendors"][0] and (selling or saving and gold >= saving)):
                 continue
             since = self.ready_at.setdefault(("shop", kind, self.entered, gold), now)
             if now - since > 60:            # no way to it, or its window does not open
@@ -476,14 +475,23 @@ class Agent:
             return True
         return False
 
+    def new_stock(self, vendor, level):
+        """Whether a look at a vendor pays again: a level with better bases, flasks or boots is reached, or enough others have passed."""
+        rules, seen = self.config["shop"], self.shops.get(vendor, 0)
+        return self.better_stock(vendor, level) or level >= seen + rules["again_after"]
+
+    def better_stock(self, vendor, level):
+        return any(self.shops.get(vendor, 0) < mark <= level for mark in self.config["shop"]["trip_levels"])
+
     def shopping_trip(self, state, at, now):
-        """Back to the camp by a waypoint, with gold for a stock it has not seen at this level."""
+        """Back to the camp by a waypoint, at the levels that sell something better, or when the bag is full of what pays for the way."""
         rules, level = self.config["shop"], state["player"]["level"]
         if not rules["enabled"] or not self.quests or state["area"]["town"] or not hasattr(self.body, "buy") or quests.act_of(self.area).TOWN not in state["waypoints"]:
             return False
         sale = sum(self.price(g) for g in [*self.junk(state), *(g for g in state["gear"] if unseen_rare(g) and state["scrolls"])] if self.sells(g))
-        full = state["bag_free"] < rules["return_full"] and sale > 0
-        if not full and (state["player"]["gold"] + sale < rules["return_with"] or self.shops.get(rules["vendors"][0], 0) >= level):
+        pays = state["player"]["gold"] + sale >= rules["return_with"] * level
+        full = state["bag_free"] < rules["return_full"] and sale >= rules["return_with"] * level
+        if not full and not (pays and self.better_stock(rules["vendors"][0], level)):
             return False
         waypoint = next((l for l in state["landmarks"] if l["kind"] == "waypoint" and not l.get("via")), None)
         since = self.ready_at.setdefault(("trip", self.area, level, self.sales), now)
@@ -806,7 +814,9 @@ class Agent:
 
     def sells(self, item):
         """Whether it carries a thing it would not wear to the camp for the gold."""
-        return self.config["shop"]["enabled"] and hasattr(self.body, "sell") and item is not None and self.price(item) >= self.config["shop"]["sell_from"] > 0
+        rules = self.config["shop"]
+        return rules["enabled"] and hasattr(self.body, "sell") and item is not None and \
+            self.price(item) >= max(rules["sell_from"], rules["sell_per_level"] * (self.level or 1)) and rules["sell_from"] > 0
 
     def price(self, item):
         """What a vendor may pay for it: for a rare, once a scroll has shown it."""

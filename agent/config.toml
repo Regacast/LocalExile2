@@ -111,16 +111,21 @@ base_life_regeneration_rate_per_minute = 0.02
 
 [shop]                            # the camp's vendors, whose stock changes with each level ("offline" only)
 enabled = true
-vendors = ["Magic", "Gamble", "Weapons"]    # Una's wands first, then Finn's random ones, then Renly's armour
+vendors = ["Magic", "Weapons", "Gamble"]    # Una's wands and flasks first, then Renly's armour, then Finn's random ones
 from_gold = 30                    # with less it does not go
 sell_from = 5                     # it sells what it does not wear and a vendor pays this much for; the rest stays where it lies, 0 sells nothing
+sell_per_level = 2                # and this much for each of her levels: what lies there is worth more later, and her time too
 unseen_rare = 100                 # what an unidentified rare is hoped to sell for once a scroll has shown it (6 before, 190 to 300 after): it picks each up
-return_full = 12                  # with fewer free cells of the bag's 60 it goes back to sell
-return_with = 400                 # with this much, its junk's price included, and a level since the last time, it goes back to the camp from a near waypoint
-gamble = ["Random Wand"]          # what it buys unseen: magic or better, one a level
+trip_levels = [5, 10, 14, 16, 23, 30, 33, 40, 46, 50, 60]    # it goes back to the camp for these alone, from a near waypoint: a speedrunner's levels (new weapon bases, boots' speed at 16, 33 and 46, the flasks' tiers, before the first act's last boss)
+return_with = 25                  # and with this much gold for each of her levels, its junk's price included
+return_full = 12                  # with fewer free cells of the bag's 60 it goes back to sell, when that brings as much
+again_after = 2                   # a vendor is looked at again after so many levels when she is in the camp anyway: a third of the stock changes with each
+gamble = ["Random Wand"]          # what it buys unseen: magic or better
+gamble_from = 900                 # while it has this much gold: most are worth nothing
 scrolls = 2                       # Scrolls of Wisdom it keeps, to see what a random one is; more for the rares in its bag
 save_up_to = 3                    # a weapon it cannot pay is saved for, up to so many times the gold it has
 share = 0.4                       # the most of its gold one thing that is not for the hands may take
+boots_share = 0.9                 # and boots, for their speed
 flask_shares = [1, 0.5]           # and a better life flask, a better mana flask: both come before the weapon
 
 [passives]                        # a levelling guide's points first, then the best value for the points it takes. Weapon set points are left: each costs a common point too, and she fights with one set
