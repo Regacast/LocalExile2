@@ -323,6 +323,27 @@ public class Poe2HeadlessPlayerTests
     }
 
     [Fact]
+    public void With_exits_by_click_stairs_are_clicked_too_and_take_nobody_who_walks_past()
+    {
+        ushort here = Poe2Areas.ById("G1_15")!.Hash;
+        var (session, player) = Start([new AreaTransitionObjectPoe2(240, 200, here, InAreaTarget: (240, 260)), new AreaTransitionObjectPoe2(240, 260, here, InAreaTarget: (240, 200))]);
+        session.ExitsByClick = true;
+        player.Act(new(Move: [1, 0]));
+        Run(player, 2);
+        Assert.True(session.Walk.Cell(now).X > 250);
+        Assert.Empty(session.InAreaTaken);
+
+        player.Act(new(Move: []));
+        uint stairs = session.AgentView(now, 200)!.Landmarks.Where(l => l.Kind == "way").MinBy(l => Math.Abs(l.Y - 200))!.Id;
+        while (session.Walk.Cell(now).X > 255) { player.Act(new(Move: [-1, 0])); Run(player, Frame); }
+        player.Act(new(Move: []));
+        player.Act(new(Use: stairs));
+        Run(player, 3);
+        Assert.Single(session.InAreaTaken);         // up, and not down again by the same click
+        Assert.True(session.Walk.Cell(now).Y > 240);
+    }
+
+    [Fact]
     public void Bad_commands_are_refused()
     {
         var (_, player) = Start();

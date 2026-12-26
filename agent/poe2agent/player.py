@@ -120,9 +120,10 @@ class Agent:
         if self.last_at and distance(at, self.last_at) > 30:
             self.path = []          # stairs, a lift or a portal: the way it was on is somewhere else
             if self.taking and self.took(self.last_at, state):
-                self.ways_taken.add(self.taking)
-                self.map.came_in = at       # another floor: she looks for the way on from here
-                self.taking = None
+                back = next((l.get("via") for l in state["landmarks"] if l["id"] == self.taking[1]), None)
+                self.ways_taken |= {self.taking, (self.entered, back)}      # those here only lead back to where she was
+                self.map.came_in, self.exploring = at, None       # another floor: she looks for the way on from here
+                self.taking, self.quest_since = None, now       # she got on
         self.last_at = at
         self.watch_rares(state)
         if self.map.wants(at):
@@ -135,7 +136,7 @@ class Agent:
         self.map.flags = {f for f in state.get("quest_flags", ()) if not f.startswith("Visited-")}
         self.map.places = {(e["destination"], e["x"], e["y"]) for e in state["exits"]}
         if self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via") and not state.get("exits_by_click")]
-                          + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via")]
+                          + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via") and not state.get("exits_by_click")]
                           + [(where, SHUN) for where in self.shun(state).values()]):
             self.path = []          # the way she was on may lead through one of them
         if not self.trail or distance(at, self.trail[-1]) >= 10:
@@ -327,7 +328,7 @@ class Agent:
         way = next((l for l in state["landmarks"] if l["id"] == place.get("via")), None)
         if way is None:
             return False
-        if way["name"] == "Lift" or not self.step_off(at, [way], now):      # stairs work again once it has been away from them
+        if way["name"] == "Lift" or state.get("exits_by_click") or not self.step_off(at, [way], now):      # stairs work again once it has been away from them
             self.click(way, at, now)
         return True
 
@@ -411,8 +412,9 @@ class Agent:
                 return True
             self.passed, self.map.came_in, self.exploring = (self.entered, what), at, None      # from here on she looks for it
         tell, looking = quests.tell(self.area, what), self.exploring and not self.map.was_seen(self.exploring)
-        if not looking and self.map.unexplored(at, NEAREST) is None:
-            new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]
+        new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]
+        onward = quests.top_floor(self.area, what) and any(l.get("via") is None for l in new)       # up at once, not all over this floor first
+        if onward or (not looking and self.map.unexplored(at, NEAREST) is None):
             if not new:
                 if self.map.unreachable and self.first_time("try again", self.entered, now):
                     self.map.look_again()

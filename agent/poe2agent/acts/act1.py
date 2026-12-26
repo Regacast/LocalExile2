@@ -99,6 +99,8 @@ TELLS = {
 }
 # The way on leads through the memorial gate and Lachlann's arena behind it.
 THROUGH = {("G1_7", "G1_11"): "/GraveyardArenaDoorBlocker"}
+# "Candlemass is on the first floor, Count Geonor on the top floor" (conquestcapped.com, PoE 2 Campaign Speedrun Guide).
+TOP_FLOOR = {("G1_15", "geonor")}
 NAMES = {
     "G1_town": "Clearfell Encampment", "G1_1": "The Riverbank", "G1_2": "Clearfell", "G1_3": "Mud Burrow", "G1_4": "The Grelwood",
     "G1_5": "The Red Vale", "G1_6": "The Grim Tangle", "G1_7": "Cemetery of the Eternals", "G1_8": "Mausoleum of the Praetor",

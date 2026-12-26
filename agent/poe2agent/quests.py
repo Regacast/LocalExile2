@@ -64,6 +64,11 @@ def through(area, what, landmarks):
     return next((l for l in landmarks if kind and l["type"].endswith(kind)), None)
 
 
+def top_floor(area, what):
+    """Whether it is known to be on the area's last floor."""
+    return any((area, what) in getattr(act, "TOP_FLOOR", ()) for act in ACTS)
+
+
 def finished(step, flags):
     return any(all(f in flags for f in group) for group in step.done)
 

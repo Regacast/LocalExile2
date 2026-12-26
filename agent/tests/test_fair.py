@@ -54,6 +54,22 @@ class Floors(Campaign):
         return state | {"fair": True, "player": state["player"] | {"level": 66}, "landmarks": [l for l in state["landmarks"] if l["id"] in seen]}
 
 
+class Clicked(Floors):
+    """Stairs are clicked, as with the live rules, and walking past them does nothing."""
+
+    def state(self):
+        return super().state() | {"exits_by_click": True}
+
+    def step(self, seconds):
+        marks, self.marks = self.marks, lambda: [m for m in type(self).marks(self) if m["kind"] != "way"]
+        super().step(seconds)
+        self.marks = marks
+
+    def take(self, way):
+        self.__dict__.setdefault("rides", []).append(way["id"])
+        super().take(way)
+
+
 class Seen(unittest.TestCase):
     def test_ground_on_the_screen_need_not_be_walked_to(self):
         def view(**more):
@@ -88,6 +104,16 @@ class Playing(unittest.TestCase):
         world = Floors(rat, ("G5_town",), "G5_3_1", flags, floors={"G5_3_1": [("Stairs", 0, 1), ("Stairs", 1, 0), ("Lift", 1, 2), ("Lift", 2, 1)]})
         done, log = play(world, "CisternRatKingDefeated", 900)
         self.assertEqual(done[-1:], ["a5_ratking"], [e for e in log if e[0] != "goal_set"][-5:])
+
+    def test_she_goes_on_up_and_never_back_down_the_stairs_she_came_by(self):
+        """Upstairs she once took the same stairs down again at once, held both for looked at, and never came to the Count."""
+        flags = {*quests.flags_before("G1_15", "geonor"), "Visited-G1_15"}
+        count = {"G1_15": [Place("boss", "/BaronBossCorruptedWolfForm", ((), (), ("IronCountKilled",)), floor=2)]}
+        world = Clicked(count, ("G1_town", "G2_town"), "G1_15", flags, floors={"G1_15": [("Stairs", 0, 1), ("Stairs", 1, 0), ("Stairs", 1, 2), ("Stairs", 2, 1)]})
+        _, log = play(world, "IronCountKilled", 300)
+        self.assertIn("IronCountKilled", world.flags, log[-5:])
+        self.assertEqual(world.rides, ["G1_15/way0", "G1_15/way2"])
+        self.assertTrue(quests.top_floor("G1_15", "geonor"))
 
     def test_a_long_walk_between_two_looks_is_not_the_stairs(self):
         """At twice the speed she once walked 80 cells between two looks, took that for the stairs and never went up."""

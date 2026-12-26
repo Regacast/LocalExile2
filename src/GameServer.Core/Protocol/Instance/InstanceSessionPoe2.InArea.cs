@@ -26,6 +26,7 @@ public sealed partial class InstanceSessionPoe2
         if (i < 0 || i >= _exits.Count || _exits[(int)i] is not { Lift: null, InAreaTarget: not null } stair)
             return null;
         if (LeavingTo is not null) return [];
+        if (ExitsByClick) _exitClicked = ((int)i, now);
         var goal = ExitTrigger(stair);
         var orders = ClickMove(goal.X, goal.Y, now, absoluteCell: true);
         _clickHeld = false;
@@ -46,7 +47,7 @@ public sealed partial class InstanceSessionPoe2
         var stop = EndActionsForTeleport(now);
         var (x, y) = LandingCell(target);
         Walk.Place(x, y, now);
-        (_exitsOpen, _arrivedAt, _walkedHere, _stoodHere) = (null, null, false, false);
+        (_exitsOpen, _arrivedAt, _walkedHere, _stoodHere, _exitClicked) = (null, null, false, false, null);
         _inAreaTaken.Add((from, (x, y)));
         return [.. stop, InstanceMovementPoe2.Teleport(PlayerId, x, y)];
     }
