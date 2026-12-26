@@ -87,6 +87,13 @@ class Shop(unittest.TestCase):
         self.assertEqual(self.buy(offers, SHOP["gamble_from"] - 1, scrolls=2), (None, 0))
         self.assertEqual(self.buy(offers, 1000, saving=800, scrolls=2), (None, 800))
 
+    def test_random_boots_are_bought_until_hers_are_fast(self):
+        fast, slow = (gear("Boots", {"boots": ["boots"]}, {"energy_shield": 10, "base_movement_velocity_+%": s}, "boots") for s in (10, 0))
+        offers = [unseen(1, 250, "Random Boots")]
+        self.assertEqual(self.buy(offers, 1000, scrolls=2), (1, 0))
+        self.assertEqual(self.buy(offers, 1000, (WAND, SCEPTRE, slow), scrolls=2), (1, 0))
+        self.assertEqual(self.buy(offers, 1000, (WAND, SCEPTRE, fast), scrolls=2), (None, 0))
+
     def test_boots_may_take_most_of_the_gold(self):
         boots = gear("Boots", {"boots": []}, {"base_movement_velocity_+%": 10})
         self.assertEqual(self.buy([offer(1, 80, boots)], 100), (1, 0))
@@ -231,6 +238,21 @@ class Camp(unittest.TestCase):
         self.gold = 210
         self.assertFalse(self.round())
         self.assertEqual((self.bought(), self.agent.memory["saving"], self.gold), (["Bone Wand"], 0, 10))
+
+    def test_it_looks_again_with_the_gold_for_what_was_too_dear(self):
+        self.stock, self.gold = {"Magic": [], "Weapons": [offer(3, 60, CAP)], "Gamble": []}, 40
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.clicked), ([], ["Magic", "Weapons"]))
+        self.gold = 79
+        self.assertFalse(self.round())
+        self.assertEqual(self.clicked, ["Magic", "Weapons"])
+        self.gold = 200
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.clicked), (["Cap"], ["Magic", "Weapons", "Weapons"]))
+        self.gold = 5000
+        self.level = 3
+        self.assertFalse(self.round())
+        self.assertEqual(self.clicked[3:], ["Gamble"])          # nothing better is left at the others
 
     def test_a_weapon_saved_for_that_is_gone_does_not_send_it_back_for_ever(self):
         self.agent.shops, self.agent.memory["saving"] = {"Magic": 3, "Gamble": 3, "Weapons": 3}, 50
@@ -614,6 +636,27 @@ class Playing(unittest.TestCase):
         self.assertEqual(lying(rag | {"sells": 2, "rarity": "Magic"}), (False, []))
         self.assertEqual(lying(rag, away=70), (False, []))
         self.assertEqual(lying(rag, fits=False), (False, []))
+
+    def test_what_is_worth_more_than_gold_is_worth_a_few_steps_more(self):
+        world = World(gear=[WAND, SCEPTRE], scrolls=0)
+        world.sell = lambda id: None
+        agent = Agent(CONFIG, world, world, Planner(CONFIG["llm"], print), lambda *_, **__: None)
+        agent.calibration.vectors.update({"w": (0, 1), "s": (0, -1), "a": (-1, 0), "d": (1, 0)})
+        state = world.state()
+        agent.notice(state, 0)
+        agent.goal, agent.walk = "quest:x", lambda *_, **__: True
+        at = state["player"]["x"], state["player"]["y"]
+
+        def goes(item, name="Thing", far=20):
+            lies = {"id": 900, "name": name, "class": None, "rarity": "Normal", "stack": 1, "x": at[0] + far, "y": at[1], "distance": far, "gear": item, "quest": False, "fits": True}
+            return agent.loot(state | {"items": [lies]}, at, 0)
+        rag = gear("Rag", {"body": []}, {}, rarity="Rare", identified=False, usable=False, sells=30)
+        self.assertTrue(goes(rag))
+        self.assertTrue(goes(CAP))
+        self.assertTrue(goes(None, "Regal Orb"))
+        self.assertFalse(goes(rag | {"rarity": "Magic"}))
+        self.assertFalse(goes(None, "Gold"))
+        self.assertFalse(goes(rag, far=30))
 
     def test_the_higher_her_level_the_less_she_stoops_for(self):
         world = World()

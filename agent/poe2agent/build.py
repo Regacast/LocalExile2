@@ -89,9 +89,11 @@ def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
     if boots and boots["gold"] <= spare * shop["boots_share"]:
         return boots, saving
     rares = sum(map(unseen_rare, gear))
+    slow = not worn.get("boots", {"stats": {}})["stats"].get("base_movement_velocity_+%")
+    gamble = [name for name in shop["gamble"] if slow or name != "Random Boots"]
     for offer in others:
         if offer["name"] == "Scroll of Wisdom" and (scrolls < rares and offer["gold"] <= gold or scrolls < shop["scrolls"] and offer["gold"] <= spare) or \
-                offer["name"] in shop["gamble"] and scrolls and offer["gold"] <= spare and gold >= shop["gamble_from"]:
+                offer["name"] in gamble and scrolls and offer["gold"] <= spare and gold >= shop["gamble_from"]:
             return offer, saving
     return next((f[2] for f in found if f[3] not in HANDS and f[2]["gold"] <= min(spare, gold * shop["share"])), None), saving
 

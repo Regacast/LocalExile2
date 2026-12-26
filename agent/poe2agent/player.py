@@ -56,6 +56,7 @@ class Agent:
                        "levels": {}}
         self.level, self.alive, self.entered = None, True, 0.0
         self.shops, self.shop_kind = {}, None       # vendor -> the level its stock was seen at
+        self.dear = {}          # vendor -> the gold to come back with for what it could not pay there
         self.sold, self.sales, self.unsold = {}, 0, None        # this sale's things, the sales made, the camp visit that failed to sell
         self.gambled, self.left = False, set()      # an unseen weapon is in the bag; the kinds it dropped for room here
         self.flags = None       # the quest flags when the walls were last read
@@ -473,11 +474,12 @@ class Agent:
         saving = self.memory.get("saving", 0)
         for kind in rules["vendors"]:       # in this order: the weapons first
             vendor = next((l for l in state["landmarks"] if l.get("shop") == kind), None)
-            if vendor is None or kind == "Gamble" and gold < rules["gamble_from"] or not self.new_stock(kind, level) and not (kind == rules["vendors"][0] and (selling or saving and gold >= saving)):
+            if vendor is None or kind == "Gamble" and gold < rules["gamble_from"] or not self.new_stock(kind, level) and gold < self.dear.get(kind, float("inf")) and not (kind == rules["vendors"][0] and (selling or saving and gold >= saving)):
                 continue
             since = self.ready_at.setdefault(("shop", kind, self.entered, gold), now)
             if now - since > 60:            # no way to it, or its window does not open
                 self.shops[kind], self.unsold = level, self.entered
+                self.dear.pop(kind, None)
                 self.log("shop_missed", vendor=vendor["name"])
                 continue
             if distance(at, (vendor["x"], vendor["y"])) > 7 and now - since < 40:
@@ -549,6 +551,8 @@ class Agent:
                                                  0 if self.shop_kind == self.config["shop"]["vendors"][0] else self.memory.get("saving", 0), state["scrolls"])
         if offer is None:
             self.shops[self.shop_kind] = player["level"]
+            better, _ = next_buy([o for o in offers if o["gear"]], state["gear"], 1e9, self.gear_rules(state), self.config["shop"])
+            self.dear[self.shop_kind] = max(better["gold"], 2 * player["gold"]) if better else float("inf")
             self.log("shop", vendor=self.shop_kind, gold=player["gold"], saving_for_weapon=self.memory["saving"], level=player["level"])
             return self.body.leave_shop()
         if self.first_time("buy", self.of_offer(offer), now):
@@ -863,7 +867,11 @@ class Agent:
         within = rules["within"] if self.goal == "explore" else rules["within_running"]
         for item in state["items"]:
             quest = self.quests and item.get("quest")
-            if item["distance"] > (120 if quest else within) or self.skipped_loot.get(item["id"], 0) > now:
+            near = 120 if quest else within
+            rare = item.get("gear") and unseen_rare(item["gear"])
+            if near < item["distance"] <= rules["within_worth"] and item["name"] not in rules["only"] and item.get("fits", True) and (rare or self.wants(item, state)):
+                near = rules["within_worth"]        # better gear, a rare, an orb or a gem is worth a few steps more than gold
+            if item["distance"] > near or self.skipped_loot.get(item["id"], 0) > now:
                 continue
             if quest:
                 if not item.get("fits", True) and item["distance"] <= 5 and hasattr(self.body, "drop"):
@@ -871,7 +879,7 @@ class Agent:
             elif item["name"] in rules["skip"]:
                 continue
             elif rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
-                if item["distance"] > rules["within_to_sell"] or not item["fits"] or not self.sells(item["gear"]) or kind(item["gear"]) in self.left:
+                if item["distance"] > rules["within_worth" if rare else "within_to_sell"] or not item["fits"] or not self.sells(item["gear"]) or kind(item["gear"]) in self.left:
                     continue
             elif not item["fits"] and item["name"] not in rules["only"] and item["distance"] <= 5 and hasattr(self.body, "drop"):
                 self.once("room", now, 1.0, lambda: self.make_room(state))
