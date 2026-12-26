@@ -7,13 +7,18 @@ internal sealed partial class Poe2HeadlessPlayer
 {
     // Unearth is worth its cast for this many corpses in a fight; its cast time, which the session leaves to the client.
     const int RaiseAt = 2;
-    const double UnearthSeconds = 0.95, PackSize = 15, RetryCast = 0.1;
+    const double UnearthSeconds = 0.95, PackSize = 15, ShotWidth = 4, RetryCast = 0.1;
     // With fewer minions a single corpse is worth it. A curse lands 1.5 s after its cast; an offering takes one of at least so many skeletons.
     const int FewMinions = 4, CurseAt = 4, OfferAt = 5;
-    const double CurseAgain = 2.5, CommandWithin = 40, CommandAgain = 1.5;
-    static readonly string[] Curses = ["DespairPlayer", "EnfeeblePlayer", "TemporalChainsPlayer", "VulnerabilityPlayer"], Offerings = ["PainOfferingPlayer", "BoneOfferingPlayer"];
+    // Raging Spirits come two at a time with each fire spell; a small group dies before they pay.
+    const int SpiritsAt = 3, SpiritsMost = 10, ContagionAt = 3;
+    // One that a curse did not hold on, as some monsters take none, is not cursed again before it would have run out.
+    const double CurseAgain = 2.5, CurseStays = 8, CommandWithin = 40, CommandAgain = 1.5;
+    // A boss lives long enough to hurt her; a pack is best dead soon. Vulnerability does nothing on this server.
+    static readonly string[] BossCurses = ["EnfeeblePlayer", "TemporalChainsPlayer", "DespairPlayer"], PackCurses = ["DespairPlayer", "EnfeeblePlayer", "TemporalChainsPlayer"], Offerings = ["PainOfferingPlayer", "BoneOfferingPlayer"];
     static readonly byte[] PressDodge = [0x02, 0xe6, 0, 1];
-    double _nextCurse, _nextCommand, _nextRoll;
+    double _nextCurse, _curseAgain, _nextCommand, _nextRoll;
+    uint _lastCursed;
     volatile bool _sprint;
     bool _dodgeHeld;
 
@@ -52,9 +57,9 @@ internal sealed partial class Poe2HeadlessPlayer
         session.Handle(new LoginWriter().U16(InstanceItemsPoe2.UseOnId).U8(0).U32(session.AgentBag).U32(orb).U32(session.AgentSlot(slot)!.Value.Inventory).U32(gear.Id).ToArray(), now);
     }
 
-    // A minion Witch's turn (agent/README.md, "The Witch"): Bone Constructs from the corpses, Contagion on a pack, Essence
-    // Drain on what has it, a curse and an offering when they pay, Ice Nova when something is close, and the wand's own bolt
-    // the rest of the time.
+    // A minion Witch's turn (agent/README.md, "The Witch"): Bone Constructs from the corpses, Ice Nova when something is
+    // close, a curse first on a pack or a boss, Contagion on a pack, Essence Drain on what has it, an offering, a Flame Wall
+    // for Raging Spirits, and the wand's own bolt the rest of the time.
     void Cast(uint bolt, AgentMonster? target, AgentSnapshot view, (int X, int Y) at, double now)
     {
         var monsters = view.Monsters;
@@ -80,18 +85,31 @@ internal sealed partial class Poe2HeadlessPlayer
             _nextCommand = now + CommandAgain;
         }
         if (session.AgentSpell("IceNovaPlayer", now) is { } nova && monsters.Count(m => m.Distance <= SlamReach) >= SlamAt) { On(nova, target); return; }
-        if (worth && session.AgentSpell("ContagionPlayer", now) is { } contagion)
+        int mana = view.Player.Mana.Current;
+        int Costs(string gem) => view.Gems.FirstOrDefault(g => g.Name == gem)?.Mana ?? 0;
+        // A curse costs as much as seven Essence Drains: for a big one, and for a pack only out of a full pool.
+        if ((big || pack >= CurseAt && mana * 10 >= view.Player.Mana.Maximum * 9) && !target.Cursed && now >= (target.Id == _lastCursed ? _curseAgain : _nextCurse)
+            && session.AgentCurse(target.Rarity == "Unique" ? BossCurses : PackCurses, target.Level, now) is { } curse)
+        {
+            (_nextCurse, _curseAgain, _lastCursed) = (now + CurseAgain, now + CurseStays, target.Id);
+            On(curse, target);
+            return;
+        }
+        // On one or two Essence Drain does several times as much for less mana; without it Contagion takes pairs too.
+        var drain = session.AgentSpell("EssenceDrainPlayer", now);
+        if (pack >= (view.Gems.Any(g => g.Name == "Essence Drain") ? ContagionAt : SlamAt) && session.AgentSpell("ContagionPlayer", now) is { } contagion)
         {
             // Another one of the pack may have it already, and passes it on as it dies.
             var fresh = monsters.Where(m => Math.Abs(m.X - target.X) + Math.Abs(m.Y - target.Y) <= PackSize && !session.AgentAfflicted(m.Id, contagion, now)).ToList();
             if (fresh.Contains(target) || fresh.Count * 2 > pack) { On(contagion, fresh.Contains(target) ? target : fresh.MaxBy(Round)!); return; }
         }
-        if (worth && session.AgentSpell("EssenceDrainPlayer", now) is { } drain && !session.AgentAfflicted(target.Id, drain, now)) { On(drain, target); return; }
-        if ((big || pack >= CurseAt) && !target.Cursed && now >= _nextCurse && Curses.Select(c => session.AgentSpell(c, now)).FirstOrDefault(c => c is not null) is { } curse)
+        // Essence Drain on the target, then on the rest of the pack while the mana for Unearth stays; on a weak one alone only with mana to spare.
+        if (drain is { } dot)
         {
-            _nextCurse = now + CurseAgain;
-            On(curse, target);
-            return;
+            bool Free(AgentMonster m) => !session.AgentAfflicted(m.Id, dot, now) && Open(m);
+            if (Free(target) && (worth || mana * 2 >= view.Player.Mana.Maximum)) { On(dot, target); return; }
+            if (mana >= Costs("Essence Drain") + Costs("Unearth") && monsters.Where(m => m.Aggro && m.Distance <= CommandWithin
+                && Math.Abs(m.X - target.X) + Math.Abs(m.Y - target.Y) <= PackSize && Free(m)).MaxBy(m => m.Life) is { } next) { On(dot, next); return; }
         }
         if (big && view.Minions.Count >= OfferAt && !session.AgentOffered(now) && Offerings.Select(o => session.AgentSpell(o, now)).FirstOrDefault(o => o is not null) is { } offering
             && session.AgentSkeleton(now) is { } bones)
@@ -99,8 +117,18 @@ internal sealed partial class Poe2HeadlessPlayer
             Do(offering, null, bones.X - at.X, bones.Y - at.Y, RetryCast);
             return;
         }
+        // The mana for the next Essence Drain and Unearth stays.
+        if ((big || pack >= SpiritsAt) && session.AgentRagingSpirits < SpiritsMost
+            && mana >= Costs("Flame Wall") + Costs("Essence Drain") + Costs("Unearth") && session.AgentSpell("FlameWallPlayer", now) is { } wall)
+        {
+            On(wall, target);
+            return;
+        }
         On(bolt, target);
 
+        // Whether a shot at it does not hit another one before.
+        bool Open(AgentMonster m) => monsters.All(o => o.Id == m.Id || o.Distance >= m.Distance
+            || ((o.X - at.X) * (m.X - at.X) + (o.Y - at.Y) * (m.Y - at.Y)) / m.Distance is var along && (along <= 0 || o.Distance * o.Distance - along * along > ShotWidth * ShotWidth));
         void On(uint skill, AgentMonster m) => Do(skill, m.Id, (int)m.X, (int)m.Y, RetryCast);
         void Do(uint skill, uint? on, int x, int y, double seconds)
         {
