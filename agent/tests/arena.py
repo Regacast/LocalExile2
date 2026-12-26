@@ -18,7 +18,7 @@ import sys
 import time
 import tomllib
 
-PACKS = "wolves", "ancients", "mixed", "boss"
+PACKS = "wolves", "ancients", "mixed", "swarm", "boss"
 LONGEST = 240       # game seconds a pack may take
 
 

@@ -626,7 +626,7 @@ class Agent:
             return True
         self.body.move(self.calibration.keys(self.path[0][0] - at[0], self.path[0][1] - at[1]))
         left = distance(at, self.path[0]) + STEP * len(self.path)
-        self.sprint = left > (8 if self.sprinted else 30) and (sprint or not any(m["distance"] < 60 for m in self.state["monsters"]))
+        self.sprint = left > (8 if self.sprinted else 30) and (sprint or not any(m["distance"] < (60 if m["on_you"] else 48) for m in self.state["monsters"]))
         return True
 
     # ---- gear, passives and gems ----------------------------------------------------------------------------------
@@ -798,9 +798,13 @@ class Agent:
                 self.stand_until = now + min(rules["cast_seconds"], max(0.2, free - 0.1))
             self.stood, self.retreat = now, None
             return False
-        way = best_way(at, state, rules["speed"], lambda a, b: self.map.is_open(b) and self.map.sees(a, b), rules, (target["x"], target["y"]), self.retreat)
+        # Too many for her walk to get away from: she rolls and sprints, farther, and stands still for none of them.
+        crowd = sum(m["on_you"] and m["distance"] < 30 for m in state["monsters"]) >= rules["crowd"]
+        steps = rules | rules["crowded"] if crowd else rules
+        way = best_way(at, state, steps["speed"], lambda a, b: self.map.is_open(b) and self.map.sees(a, b), steps, (target["x"], target["y"]), self.retreat)
         if way is None:
             return False
+        self.sprint = crowd
         self.doing, self.retreat = "step clear", way
         self.body.attack(False)
         self.body.move(self.calibration.keys(*way))

@@ -55,6 +55,8 @@ blow = 1.0                        # what a blow costs against the rest: being ne
 room = 8                          # cells it keeps between itself and a monster's reach
 asleep = 45
 steps = [9, 22]                   # cells of the ways it looks at
+crowd = 4                         # so many after it at once: it rolls and sprints away
+crowded = { speed = 50, steps = [22, 45], room = 14 }
 
 [loot]
 enabled = true
