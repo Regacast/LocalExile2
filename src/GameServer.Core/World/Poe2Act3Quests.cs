@@ -72,6 +72,9 @@ public static class Poe2Act3Quests
     /// without this the character would stand there with no way on.</summary>
     public static bool ArrivesByWaypoint(string area, string? from) => area == "G3_town" && from == "G3_14";
 
+    /// <summary>Whether an exit of an area is that gate: no one in the camp can walk to it, so the way there is the World panel.</summary>
+    public static bool GateOfThePast(string? area, string? to) => area == "G3_town" && to == "G3_14";
+
     /// <summary>The camp's own waypoint, another model of the plain one, of a type the server has no components for.</summary>
     public const string CampWaypoint = T + "3_town/Objects/WaypointTimePresent";
 
