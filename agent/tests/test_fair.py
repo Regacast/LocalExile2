@@ -89,6 +89,16 @@ class Playing(unittest.TestCase):
         done, log = play(world, "CisternRatKingDefeated", 900)
         self.assertEqual(done[-1:], ["a5_ratking"], [e for e in log if e[0] != "goal_set"][-5:])
 
+    def test_a_long_walk_between_two_looks_is_not_the_stairs(self):
+        """At twice the speed she once walked 80 cells between two looks, took that for the stairs and never went up."""
+        stairs = {"id": 7, "kind": "way", "name": "Stairs", "x": 600, "y": 0}
+        world = Sim()
+        agent = Agent(config(), world, world, None, lambda *_, **__: None)
+        agent.taking = 1, 7
+        self.assertFalse(agent.took((100, 0), {"landmarks": [stairs]}))
+        self.assertTrue(agent.took((590, 0), {"landmarks": [stairs]}))
+        self.assertTrue(agent.took((400, 0), {"landmarks": [stairs | {"via": 8}]}))      # they are on another floor now
+
     def test_it_finds_the_way_to_the_grelwood(self):
         agent, _ = run(Hidden(), 6, route=quests.ROUTE)
         self.assertIn("G1_4", agent.memory["visits"])

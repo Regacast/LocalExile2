@@ -56,9 +56,9 @@ public sealed partial class InstanceSessionPoe2
     }
 
     // Whether the client shows the NPC and lets it be clicked: Una and the Hooded One stand in the camp several times over,
-    // one for each part of the story.
+    // one for each part of the story. Finn leaves while the Hooded One is hurt (visible 0) and comes back (return 1).
     bool AgentShown(ServerObjectPoe2 o) =>
-        o.Present(_questFlags) && o.State("visible") is not 0 && o.State("hide") is not 1 && o.State("released") is null or 3
+        o.Present(_questFlags) && (o.State("visible") is not 0 || o.State("return") is 1) && o.State("hide") is not 1 && o.State("released") is null or 3
         && Poe2QuestObjects.Summons.Values.All(s => !string.Equals(s.Npc, o.TypePath, StringComparison.OrdinalIgnoreCase) || o.State(s.State) is not 0);
 
     bool AgentUseReady(ServerObjectPoe2 o) =>

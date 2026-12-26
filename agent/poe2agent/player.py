@@ -119,10 +119,10 @@ class Agent:
             self.map.look_again()
         if self.last_at and distance(at, self.last_at) > 30:
             self.path = []          # stairs, a lift or a portal: the way it was on is somewhere else
-            self.ways_taken.add(self.taking)
-            if self.taking:
+            if self.taking and self.took(self.last_at, state):
+                self.ways_taken.add(self.taking)
                 self.map.came_in = at       # another floor: she looks for the way on from here
-            self.taking = None
+                self.taking = None
         self.last_at = at
         self.watch_rares(state)
         if self.map.wants(at):
@@ -317,6 +317,11 @@ class Agent:
             return self.journey(self.goal[5:], state, at, now)
         self.leave_by(self.goal[5:], state, at, now)
 
+    def took(self, was, state):
+        """Whether the stairs or the lift she was taking brought her here. In a fast game she also walks this far between two looks."""
+        way = next((l for l in state["landmarks"] if l["id"] == self.taking[1]), None)
+        return way is None or way.get("via") is not None or distance(was, (way["x"], way["y"])) <= 25
+
     def by_way(self, place, state, at, now):
         """Takes the stairs or the lift first when a place is on another floor. True while it does."""
         way = next((l for l in state["landmarks"] if l["id"] == place.get("via")), None)
@@ -384,7 +389,7 @@ class Agent:
             # Una is on her way, or a boss's item is still to be picked up.
             self.idle_since = self.idle_since or now
             if now - self.idle_since > (3 if elsewhere else 20):
-                soon = elsewhere and self.memory.get("put_off", {}).get(step.id, 0) < 15
+                soon = elsewhere and self.memory.get("put_off", {}).get(step.id, 0) < 5
                 return self.put_off(step, "its place is there but not ready" if there else "its place is not in this area", now, 10 if soon else 120)
             return self.body.move(())
         self.idle_since, place = None, ready[0]

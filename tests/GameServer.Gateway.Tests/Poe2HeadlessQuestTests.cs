@@ -53,6 +53,23 @@ public class Poe2HeadlessQuestTests
         for (double end = now + seconds; now < end;) player.Frame(now += InstanceSessionPoe2.FrameMs / 1000.0);
     }
 
+    // Finn is out of the camp while the Hooded One lies hurt there, and comes back with the seed found.
+    [Theory]
+    [InlineData(new string[0], true)]
+    [InlineData(new[] { "TreeOfSoulsMentorReleased" }, false)]
+    [InlineData(new[] { "TreeOfSoulsMentorReleased", "UnaFindTheSeedSeen" }, true)]
+    public void Finn_is_in_the_camp_again_once_he_has_returned(string[] flags, bool there)
+    {
+        var finn = new ServerObjectPoe2("Metadata/NPC/Four_Act1/Finn", 230, 200, Components, SharedStates: [1, 0])
+        {
+            StateDefaults = [("visible", 1), ("return", 0)],
+            StateRules = [("visible", 0, "TreeOfSoulsMentorReleased"), ("return", 1, "UnaFindTheSeedSeen")],
+            Talks = new NpcTalk[] { new(0, "Quests", Start: ["Asked"], Finish: "Asked") }.ToDictionary(t => t.Index),
+        };
+        var (session, _) = Start(flags, [finn.ForFlags(new HashSet<string>(flags))]);
+        Assert.Equal(there, session.AgentView(now, 0)!.Landmarks.Any(l => l.Name == "Finn"));
+    }
+
     [Fact]
     public void A_dialogue_is_followed_through_every_option_that_moves_a_quest_on()
     {
