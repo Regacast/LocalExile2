@@ -12,7 +12,9 @@ public class Poe2HeadlessTravelTests : IDisposable
         Caravan = new("G2_town", 0x2000, 16, ["G2_1", "G2_2", "G2_11", "G2_13"], Town: true, Act: 2), Traitor = new("G2_2", 0x2002, 17, ["G2_town", "G2_3"], Act: 2),
         Deshar = new("G2_3", 0x2003, 18, ["G2_2"], Act: 2), Shut = new("G2_11", 0x2011, 30, ["G2_town"], Act: 2), Trial = new("G2_13", 0x2013, 22, ["G2_town"], Act: 2),
         Port = new("G4_town", 0xd423, 53, ["G4_1_1"], Town: true, Act: 4), Isle = new("G4_1_1", 0x47a7, 46, ["G4_town", "G4_1_2"], Act: 4),
-        Warrens = new("G4_1_2", 0x654d, 47, ["G4_1_1"], Act: 4);
+        Warrens = new("G4_1_2", 0x654d, 47, ["G4_1_1"], Act: 4),
+        Ziggurat = new("G3_town", 0x3000, 33, ["G3_3", "G3_14"], Town: true, Act: 3), Ruins = new("G3_3", 0x3003, 34, ["G3_town"], Act: 3),
+        Utzaal = new("G3_14", 0x3014, 43, ["G3_town"], Act: 3);
 
     static readonly Poe2Quests Quests = new(["RisuRevealedTraitorsPassage", "TravelledToPlainsOfVastiri", "NEVER_SET"],
         [new("G1_town", 0x3f70, 1, true), new("G1_2", 0x9875, 1, false), new("G2_town", 0x2000, 2, true), new("G2_1", 0x2001, 2, false), new("G2_3", 0x2003, 2, false),
@@ -23,7 +25,7 @@ public class Poe2HeadlessTravelTests : IDisposable
 
     public Poe2HeadlessTravelTests()
     {
-        Poe2Areas.ServeLaterActs([Vastiri, Caravan, Traitor, Deshar, Shut, Trial, Port, Isle, Warrens]);
+        Poe2Areas.ServeLaterActs([Vastiri, Caravan, Traitor, Deshar, Shut, Trial, Port, Isle, Warrens, Ziggurat, Ruins, Utzaal]);
         Poe2Travel.Current = new("G2_town", [new(0, "G2_1"), new(1, "G2_2", null, ["G2_3"])]);
         Poe2Travel.Enabled = true;
     }
@@ -83,6 +85,20 @@ public class Poe2HeadlessTravelTests : IDisposable
         player.Act(new(Travel: "G2_2"));
         Run(player, 0.2);
         Assert.Equal((Traitor.Hash, (int?)1), (session.LeavingTo, session.CaravanStopTaken));
+    }
+
+    [Fact]
+    public void Utzaals_gate_stands_where_no_one_walks_so_the_world_panel_leads_there()
+    {
+        var session = new InstanceSessionPoe2(new PlayerObjectPoe2(200, 200, 100, Mana: 30, ClassRow: 6), serverObjects: [Waypoint(210)], quests: Quests,
+            exits: [new AreaTransitionObjectPoe2(260, 200, Ruins.Hash), new AreaTransitionObjectPoe2(900, 900, Utzaal.Hash)],
+            area: Ziggurat, waypoints: [], random: new Random(1), levelStarts: [0, 1, 2]) { LaterActsTravel = true };
+        new Poe2HeadlessPlayer(session).Enter(now);
+
+        var view = session.AgentView(now, 0)!;
+        Assert.Equal(["G3_3"], view.Exits.Select(e => e.Destination));
+        Assert.Contains("town G3_14", Ways(session, now));
+        Assert.DoesNotContain("town G3_3", Ways(session, now));     // that one is walked to
     }
 
     [Fact]
