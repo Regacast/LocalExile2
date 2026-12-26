@@ -56,6 +56,7 @@ class Agent:
                        "levels": {}}
         self.level, self.alive, self.entered = None, True, 0.0
         self.shops, self.shop_kind = {}, None       # vendor -> the level its stock was seen at
+        self.dear = {}          # vendor -> the gold to come back with for what it could not pay there
         self.sold, self.sales, self.unsold = {}, 0, None        # this sale's things, the sales made, the camp visit that failed to sell
         self.gambled, self.left = False, set()      # an unseen weapon is in the bag; the kinds it dropped for room here
         self.flags = None       # the quest flags when the walls were last read
@@ -458,11 +459,12 @@ class Agent:
         saving = self.memory.get("saving", 0)
         for kind in rules["vendors"]:       # in this order: the weapons first
             vendor = next((l for l in state["landmarks"] if l.get("shop") == kind), None)
-            if vendor is None or kind == "Gamble" and gold < rules["gamble_from"] or not self.new_stock(kind, level) and not (kind == rules["vendors"][0] and (selling or saving and gold >= saving)):
+            if vendor is None or kind == "Gamble" and gold < rules["gamble_from"] or not self.new_stock(kind, level) and gold < self.dear.get(kind, float("inf")) and not (kind == rules["vendors"][0] and (selling or saving and gold >= saving)):
                 continue
             since = self.ready_at.setdefault(("shop", kind, self.entered, gold), now)
             if now - since > 60:            # no way to it, or its window does not open
                 self.shops[kind], self.unsold = level, self.entered
+                self.dear.pop(kind, None)
                 self.log("shop_missed", vendor=vendor["name"])
                 continue
             if distance(at, (vendor["x"], vendor["y"])) > 7 and now - since < 40:
@@ -534,6 +536,8 @@ class Agent:
                                                  0 if self.shop_kind == self.config["shop"]["vendors"][0] else self.memory.get("saving", 0), state["scrolls"])
         if offer is None:
             self.shops[self.shop_kind] = player["level"]
+            better, _ = next_buy([o for o in offers if o["gear"]], state["gear"], 1e9, self.gear_rules(state), self.config["shop"])
+            self.dear[self.shop_kind] = max(better["gold"], 2 * player["gold"]) if better else float("inf")
             self.log("shop", vendor=self.shop_kind, gold=player["gold"], saving_for_weapon=self.memory["saving"], level=player["level"])
             return self.body.leave_shop()
         if self.first_time("buy", self.of_offer(offer), now):

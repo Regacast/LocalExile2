@@ -239,6 +239,21 @@ class Camp(unittest.TestCase):
         self.assertFalse(self.round())
         self.assertEqual((self.bought(), self.agent.memory["saving"], self.gold), (["Bone Wand"], 0, 10))
 
+    def test_it_looks_again_with_the_gold_for_what_was_too_dear(self):
+        self.stock, self.gold = {"Magic": [], "Weapons": [offer(3, 60, CAP)], "Gamble": []}, 40
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.clicked), ([], ["Magic", "Weapons"]))
+        self.gold = 79
+        self.assertFalse(self.round())
+        self.assertEqual(self.clicked, ["Magic", "Weapons"])
+        self.gold = 200
+        self.assertFalse(self.round())
+        self.assertEqual((self.bought(), self.clicked), (["Cap"], ["Magic", "Weapons", "Weapons"]))
+        self.gold = 5000
+        self.level = 3
+        self.assertFalse(self.round())
+        self.assertEqual(self.clicked[3:], ["Gamble"])          # nothing better is left at the others
+
     def test_a_weapon_saved_for_that_is_gone_does_not_send_it_back_for_ever(self):
         self.agent.shops, self.agent.memory["saving"] = {"Magic": 3, "Gamble": 3, "Weapons": 3}, 50
         self.stock["Magic"] = []
