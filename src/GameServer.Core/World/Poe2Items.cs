@@ -184,7 +184,16 @@ public static class Poe2Items
     // Not the gamble placeholders ("Random Belt", ".../FourBeltGamble": ItemClasses HiddenItem, BaseItemTypes' unsellable
     // flag), which the game never drops (live 2026-11-29 a "Random Belt" with no stats dropped), nor the ascendancy's own
     // gloves (unsellable too).
-    public static bool IsGearBase(ItemType type) =>
+    public static bool IsGearBase(ItemType type) => IsEquipment(type) && !IsMadeOnly(type);
+
+    /// <summary>The bases no monster and no vendor has: the runeforged ones, which the player makes at the Verisium Anvil out
+    /// of a plain one (named Runeforged and Runemastered, tagged runeforged; a quarter to a half of all the bases a level
+    /// reaches), and those of a unique alone (FourWandUnique1).</summary>
+    public static bool IsMadeOnly(ItemType type) =>
+        type.Tags?.Contains("runeforged") == true || type.Id[(type.Id.LastIndexOf('/') + 1)..].Contains("Unique", StringComparison.Ordinal);
+
+    /// <summary>A weapon, armour or piece of jewellery of a released class, however it is come by.</summary>
+    public static bool IsEquipment(ItemType type) =>
         type.Id.Contains("/Four", StringComparison.Ordinal) && type.ClassName != "HiddenItem" && !type.Unsellable
         && !type.Id.EndsWith("Gamble", StringComparison.Ordinal) && (type.ClassName is null || !UnreleasedClasses.Contains(type.ClassName))
         && (type.Weapon is not null || type.Armour is not null || type.ClassName is { } c && CasterWeaponClasses.Contains(c)

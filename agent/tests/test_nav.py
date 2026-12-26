@@ -117,7 +117,17 @@ class Tells(unittest.TestCase):
         self.assertEqual(area.path((20, 70), door, 0)[-1], door)      # wanted, it is walked to
         self.assertLess(len(area.path(door, (120, 70), 0)), 30)       # and left again
         area.keep_off([((70, y), 6) for y in range(40, 101, 5)])
-        self.assertIsNotNone(area.path((20, 70), (120, 70), 0))         # no other way: past it
+        self.assertIsNone(area.path((20, 70), (120, 70), 0))            # through them she would only be out of the area
+
+    def test_close_past_a_way_out_where_there_is_little_room(self):
+        area, door = AreaMap(), (70, 58)
+        area.add({"rows": ground(141, (10, 52, 130, 73)), "left": 0, "top": 0, "player_x": 30, "player_y": 62})
+        self.assertTrue(area.keep_off([(door, 6)]))
+        self.assertFalse(area.keep_off([(door, 6)]))
+        way = area.path((20, 62), (120, 62), 0)
+        self.assertGreater(min(max(abs(x - door[0]), abs(y - door[1])) for x, y in way), 6)
+        area.visit((30, 62))
+        self.assertGreater(area.unexplored((30, 62))[0], 70)            # and it looks beyond
 
     def test_on_a_second_visit_it_does_not_look_where_it_looked_before(self):
         rows = ground(141, (0, 60, 141, 80))

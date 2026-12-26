@@ -102,6 +102,10 @@ public class LootPoe2Tests
         // PoE2's unreleased weapon classes (no unique of them in UniqueStashTypes) and the unsellable bases do not drop.
         Assert.False(Poe2Items.IsGearBase(Club with { Id = Club.Id + "Sword", ClassName = "One Hand Sword" }));
         Assert.False(Poe2Items.IsGearBase(Club with { Unsellable = true }));
+        // The Verisium Anvil's bases are made by the player, and a unique's own base comes with the unique.
+        Assert.False(Poe2Items.IsGearBase(Club with { Id = Club.Id + "Verisium", Name = "Runeforged Wooden Club", Tags = ["default", "runeforged"] }));
+        Assert.False(Poe2Items.IsGearBase(Club with { Id = Club.Id + "Unique1" }));
+        Assert.True(Poe2Items.IsEquipment(Club with { Tags = ["runeforged"] }));
     }
 
     [Fact]

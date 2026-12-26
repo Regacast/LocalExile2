@@ -73,7 +73,7 @@ public sealed class Poe2Uniques
     /// code's.</summary>
     public IEnumerable<Unique> Droppable(int itemLevel, IReadOnlyDictionary<string, Poe2Items.ItemType> types) =>
         _all.Where(u => !u.Legacy && u.Word is not null && types.TryGetValue(u.Base, out var t) && t.DropLevel <= itemLevel
-            && Item.CanSerialize(t.Components));
+            && Item.CanSerialize(t.Components) && t.Tags?.Contains("runeforged") != true);
 
     /// <summary>
     /// The unique as an item: its base with rarity <see cref="ItemRarity.Unique"/>, the name word, the unique's art, the

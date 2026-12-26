@@ -133,9 +133,10 @@ class Agent:
         self.map.visit(at)
         self.map.flags = {f for f in state.get("quest_flags", ()) if not f.startswith("Visited-")}
         self.map.places = {(e["destination"], e["x"], e["y"]) for e in state["exits"]}
-        self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via")]
+        if self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via")]
                           + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via")]
-                          + [(where, SHUN) for where in self.shun(state).values()])
+                          + [(where, SHUN) for where in self.shun(state).values()]):
+            self.path = []          # the way she was on may lead through one of them
         if not self.trail or distance(at, self.trail[-1]) >= 10:
             self.trail = [*self.trail[-40:], at]
         if not self.calibration.ready:

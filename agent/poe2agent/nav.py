@@ -41,6 +41,7 @@ class AreaMap:
         self.centre, self.margin = None, 50
         self.version = 0        # counts the readings, for the map page
         self.came_in, self.heading, self.last = None, (0.0, 0.0), None      # where she entered, and the way she went lately
+        self.through = set()    # of these, the nodes that do take her through
         self.doors, self.beside = (), set()     # the ways out and stairs she does not want to take by chance, and the nodes that would
         self.all_seen = None    # what the map was like when nothing was left to look at
         self.places, self.flags, self.before = set(), set(), set()      # the ways out told of here, the quest flags then, and what was seen on earlier visits
@@ -56,15 +57,20 @@ class AreaMap:
         self.blocked.clear()
 
     def keep_off(self, doors):
-        """Places to walk round: (cell, how near takes her through)."""
+        """Places to walk round: (cell, how near takes her through). True when they are others than before."""
         doors = tuple(sorted(doors))
-        if doors != self.doors:
-            self.doors, self.beside = doors, set()
+        changed = doors != self.doors
+        if changed:
+            self.doors, self.beside, self.through = doors, set(), set()
             for at, near in doors:
                 x, y = self.node(at)
                 reach = math.ceil((near + 2) / STEP)
                 self.beside |= {(x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
                                 if distance(((x + i) * STEP, (y + j) * STEP), at) <= near + 2}
+                if near <= 6:       # an exit or a stair, not a boss: what lies behind is never reached through it
+                    self.through |= {(x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
+                                     if max(abs((x + i) * STEP - at[0]), abs((y + j) * STEP - at[1])) <= near}
+        return changed
 
     def come_back(self):
         """The same instance once more: she knows its walls, and what she saw then need not be looked at again to find a way."""
@@ -182,9 +188,9 @@ class AreaMap:
         return nx, ny
 
     def path(self, start, goal, now):
-        """Cells to walk through, or None: round the doors on the way, or past them when there is no other."""
-        beside = {n for n in self.beside if distance((n[0] * STEP, n[1] * STEP), goal) > 15} if self.beside else self.beside
-        return self._path(start, goal, now, beside) or (self._path(start, goal, now, ()) if beside else None)
+        """Cells to walk through, or None: well round the doors on the way, or close past them when there is no other."""
+        beside, through = ({n for n in nodes if distance((n[0] * STEP, n[1] * STEP), goal) > 15} for nodes in (self.beside, self.through))
+        return self._path(start, goal, now, beside) or (self._path(start, goal, now, through) if beside else None)
 
     def _path(self, start, goal, now, beside):
         """Searches the seen ground only. From its edge the rest counts as a straight
@@ -239,7 +245,7 @@ class AreaMap:
         now = len(self.visited), len(self.unreachable), self.version, self.doors, tell is None and goal is None
         if self.all_seen == now:
             return None
-        found = self._unexplored(at, tell, goal, self.beside) or (self._unexplored(at, tell, goal, ()) if self.beside else None)
+        found = self._unexplored(at, tell, goal, self.beside) or (self._unexplored(at, tell, goal, self.through) if self.beside else None)
         self.all_seen = None if found else now
         return found
 
