@@ -93,7 +93,6 @@ granted_minion_level = 8          # Game_POE2_GEAR_GEM_LEVELS, as the gem levels
 "spell_skill_gem_level_+" = 25
 "chaos_spell_skill_gem_level_+" = 20
 spirit = 0.7                      # more minions
-base_spirit_from_equipment = 0.7  # the same on body armour (from item level 16) and amulets (25)
 "base_movement_velocity_+%" = 4   # the guides' only wish for boots: the campaign is mostly walking
 energy_shield = 1
 base_maximum_life = 1
