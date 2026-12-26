@@ -62,8 +62,14 @@ class Ways(unittest.TestCase):
 
 class Shut(unittest.TestCase):
     def test_an_exit_behind_a_wall_is_given_up_and_reached_in_another_layout(self):
+        self.reaches_the_next_layout(walled=True, patience=60)
+
+    def test_a_gate_that_does_not_let_it_through_is_given_up_long_before_its_patience_ends(self):
+        self.reaches_the_next_layout(walled=False, patience=420)
+
+    def reaches_the_next_layout(self, walled, patience):
         world, log, settings = World(), [], config()
-        settings["quests"]["patience"] = 60
+        settings["quests"]["patience"] = patience
         world.layout, world.asked = 0, []
         seen, enter = World.state, world.enter
 
@@ -73,7 +79,7 @@ class Shut(unittest.TestCase):
 
         def walls():
             view = World.map(world)
-            if world.area == "G1_4" and world.layout == 0:
+            if walled and world.area == "G1_4" and world.layout == 0:
                 view["rows"] = [row if view["top"] + i < 30 else "#" * len(row) for i, row in enumerate(view["rows"])]
             return view
 
@@ -85,11 +91,13 @@ class Shut(unittest.TestCase):
             world.asked.append(area)
             world.layout += 1
         world.state, world.map, world.travel, world.fresh = state, walls, travel, fresh
+        if not walled:
+            world.enter = lambda area, at: enter(area, at) if "G1_4" in world.asked else None
         agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None, route=ROUTE), lambda event, **values: log.append((event, values)))
         while world.now < 400 and world.area != "G1_5":
             agent.step(world.now)
             world.step(0.1)
-            if world.area == "G1_4" and "G1_4" not in world.asked:
+            if walled and world.area == "G1_4" and "G1_4" not in world.asked:
                 world.y = min(28, world.y)
         self.assertEqual(world.area, "G1_5")
         self.assertEqual([(v["by"], v["to"]) for e, v in log if e == "way_shut"], [("exit", "G1_5")])
@@ -120,6 +128,7 @@ class Body(unittest.TestCase):
         names = "Game_POE2_LATER_ACTS", "Game_POE2_QUEST_TRAVEL"
         for later, value in ((True, "1"), (False, "0")):
             self.assertEqual([switches(settings, later)[n] for n in names], [value] * 2)
+        settings["server"]["Game_POE2_BUNDLES"] = ""       # one's own folder may stand there
         self.assertNotIn("Game_POE2_BUNDLES", switches(settings, True))
 
 

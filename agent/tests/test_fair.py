@@ -2,6 +2,7 @@
 import unittest
 
 from poe2agent import quests
+from poe2agent.nav import AreaMap, distance
 from poe2agent.sim import Sim
 
 from .campaign import Campaign, Place, play
@@ -50,6 +51,20 @@ class Floors(Campaign):
         seen = self.__dict__.setdefault("told", set())
         seen |= {l["id"] for l in state["landmarks"] if l["distance"] <= VIEW}
         return state | {"fair": True, "player": state["player"] | {"level": 66}, "landmarks": [l for l in state["landmarks"] if l["id"] in seen]}
+
+
+class Seen(unittest.TestCase):
+    def test_ground_on_the_screen_need_not_be_walked_to(self):
+        def view(**more):
+            return {"left": 0, "top": 0, "player_x": 70, "player_y": 70, "rows": ["." * 141] * 141} | more
+        told, fair = AreaMap(), AreaMap()
+        told.add(view())
+        fair.add(view(seen=62))
+        for area in told, fair:
+            area.visit((70, 70))
+        self.assertFalse(told.was_seen((114, 80)))
+        self.assertTrue(fair.was_seen((114, 80)))
+        self.assertGreater(distance(fair.unexplored((70, 70)), (70, 70)), 40)       # the edge of the screen is still to be looked past
 
 
 class Playing(unittest.TestCase):

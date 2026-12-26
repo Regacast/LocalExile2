@@ -167,7 +167,7 @@ class Sim:
         if near and self.armed_exits:
             self.enter(near[0], self.area)
         elif not near:
-            self.armed_exits = True
+            self.armed_exits = self.armed_exits or all(max(abs(x - self.x), abs(y - self.y)) > 12 for _, (x, y) in self.exits)
 
     def killed(self, i, m):
         del self.monsters[i]

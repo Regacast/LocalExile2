@@ -4,7 +4,7 @@ import math
 
 STEP = 3                    # cells between two path nodes
 UNKNOWN_COST = 2.5          # an unseen node may be a wall: walk through known ground first
-VISIT = 24                  # cells of one exploration tile
+VISIT = 12                  # cells of one exploration tile
 _NEIGHBOURS = [(dx, dy, math.hypot(dx, dy)) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
 
 
@@ -51,6 +51,13 @@ class AreaMap:
                 ] if here else []
         self.centre, self.margin = (view["player_x"], view["player_y"]), width / 6     # what is seen ahead stays wide enough to plan on
         self.version += 1
+        if view.get("seen"):        # fair play: from here every way out and place so near was seen, so none of it need be walked to
+            reach, (x, y) = view["seen"], self.centre
+            low, high = (int((x - reach) // VISIT), int((y - reach) // VISIT)), (int((x + reach) // VISIT), int((y + reach) // VISIT))
+            for tx in range(low[0], high[0] + 1):
+                for ty in range(low[1], high[1] + 1):
+                    if max(distance((x, y), ((tx + i) * VISIT, (ty + j) * VISIT)) for i in (0, 1) for j in (0, 1)) <= reach:
+                        self.visited.add((tx, ty))
 
     def picture(self):
         """The known nodes as text rows for the map page: '.' open, '#' wall, ' ' not seen."""
@@ -119,7 +126,10 @@ class AreaMap:
 
     def visit(self, at):
         tx, ty = int(at[0] // VISIT), int(at[1] // VISIT)
-        self.visited |= {(tx + dx, ty + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        self.visited |= {(tx + dx, ty + dy) for dx in range(-3, 4) for dy in range(-3, 4)}
+
+    def was_seen(self, cell):
+        return (int(cell[0] // VISIT), int(cell[1] // VISIT)) in self.visited
 
     def unexplored(self, at):
         """The nearest reachable tile not visited yet, as a cell, or None."""

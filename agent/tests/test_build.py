@@ -493,7 +493,7 @@ class Playing(unittest.TestCase):
         rag = gear("Rag", {"body": []}, {}, rarity="Rare", identified=False, usable=False, sells=30)
         self.assertEqual(lying(rag), (True, []))
         self.assertEqual(lying(rag | {"sells": 2}), (False, []))
-        self.assertEqual(lying(rag, away=40), (False, []))
+        self.assertEqual(lying(rag, away=70), (False, []))
         self.assertEqual(lying(rag, fits=False), (False, []))
 
     def test_a_full_bag_gives_up_its_cheapest_junk_for_something_better(self):

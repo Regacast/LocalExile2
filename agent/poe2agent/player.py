@@ -110,7 +110,10 @@ class Agent:
             self.taking = None
         self.last_at = at
         if self.map.wants(at):
-            self.map.add(self.feed.map())
+            view = self.feed.map()
+            if state.get("fair"):
+                view["seen"] = min(len(view["rows"][0]) // 2, 70) - 8
+            self.map.add(view)
             self.path_at = float("-inf")
         self.map.visit(at)
         if not self.trail or distance(at, self.trail[-1]) >= 10:
@@ -409,9 +412,15 @@ class Agent:
         self.ready_at["lost"] = now + 5
         nowhere = place and distance(at, (place["x"], place["y"])) > 25 and self.map.unexplored(at) is None and not self.map.path(at, (place["x"], place["y"]), now)
         self.no_way = self.no_way + 1 if nowhere else 0
-        if self.no_way < 3 and now - since < 3 * self.config["quests"]["patience"]:
+        key = "at way", self.entered, self.way
+        if place and distance(at, (place["x"], place["y"])) <= 40:
+            there = now - self.ready_at.setdefault(key, now) > 90       # it stands before it, and it does not let it through
+        else:
+            there = False
+            self.ready_at.pop(key, None)
+        if self.no_way < 3 and not there and now - since < 3 * self.config["quests"]["patience"]:
             return False
-        self.log("way_shut", area=self.area, by=self.way[0], to=self.way[1], why="there is no way to it" if self.no_way >= 3 else "it takes too long")
+        self.log("way_shut", area=self.area, by=self.way[0], to=self.way[1], why="there is no way to it" if self.no_way >= 3 else "it does not let it through" if there else "it takes too long")
         self.shut.add(self.way)
         self.way, self.no_way = None, 0
         self.another_layout()
@@ -523,15 +532,16 @@ class Agent:
                 self.at_exit = None
                 return False
             self.at_exit = self.at_exit or now
-            clear = self.map.away(at, 18) if now - self.at_exit > 1 else None
+            # The server wants more than 12 cells along x or y, and it stops 4 short of the place.
+            clear = (self.map.away(at, 26) or self.map.away(at, 18)) if now - self.at_exit > 1 else None
             if clear is None:
                 return False
-            self.at_exit, self.stepping_off, self.path = None, (clear, now + 4), []
+            self.at_exit, self.stepping_off, self.path = None, (clear, now + 8), []
         return self.walk(at, self.stepping_off[0], now)
 
     def explore(self, at, now):
-        if self.exploring is None or distance(at, self.exploring) < 8 or now - self.exploring_since > 30:
-            if self.exploring and distance(at, self.exploring) >= 8:
+        if self.exploring is None or distance(at, self.exploring) < 8 or self.map.was_seen(self.exploring) or now - self.exploring_since > 30:
+            if self.exploring and distance(at, self.exploring) >= 8 and not self.map.was_seen(self.exploring):
                 self.map.give_up(self.exploring)       # half a minute was not enough to get there
             self.exploring, self.exploring_since = self.map.unexplored(at), now
             if self.exploring is None:
