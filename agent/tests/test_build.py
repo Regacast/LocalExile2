@@ -177,6 +177,33 @@ class Camp(unittest.TestCase):
         self.assertEqual([v["gold"] for e, v in self.events if e == "sold"], [65])
         self.assertIn(13, [g["id"] for g in self.bag])      # worth no click
 
+    def test_a_rare_is_seen_before_it_is_sold(self):
+        self.stock = {"Magic": [unseen(1, 25, "Scroll of Wisdom")], "Weapons": [], "Gamble": []}
+        rare, state, self.scrolls = gear("Rag", {"helmet": []}, {}, id=11, rarity="Rare", identified=False, sells=6), self.state, 0
+
+        def buy(id):
+            self.gold, self.scrolls = self.gold - 25, self.scrolls + 1
+
+        def identify(id):
+            self.scrolls -= 1
+            self.bag[-1] = rare | {"identified": True, "sells": 200}
+
+        def improving(town=True):
+            found = state(town) | {"scrolls": self.scrolls}
+            if found["shop"] is not None:
+                self.agent.improve(found, self.now)
+            return found
+        self.world.buy, self.world.identify, self.state = buy, identify, improving
+        self.world.equip = self.world.allocate = self.world.cut = self.world.socket = lambda *_: None
+        self.gold, self.scrolls = 30, 0
+        self.bag.append(rare)
+        self.assertFalse(self.round(40))
+        self.assertEqual([v["gold"] for e, v in self.events if e == "sold"], [200])
+        self.gold, self.scrolls, self.events[:] = 10, 0, []        # with no gold for a scroll it goes as it is
+        self.bag.append(rare | {"id": 12})
+        self.assertFalse(self.round(40))
+        self.assertEqual([v["gold"] for e, v in self.events if e == "sold"], [6])
+
     def test_it_sells_at_a_vendor_it_has_seen_and_gives_up_on_one_that_takes_nothing(self):
         self.agent.shops = {"Magic": 3, "Gamble": 3, "Weapons": 3}
         self.bag.append(gear("Rag", {"helmet": []}, {}, id=11, sells=40))
@@ -516,7 +543,8 @@ class Playing(unittest.TestCase):
             return bool(clicks), world.did
         rag = gear("Rag", {"body": []}, {}, rarity="Rare", identified=False, usable=False, sells=30)
         self.assertEqual(lying(rag), (True, []))
-        self.assertEqual(lying(rag | {"sells": 2}), (False, []))
+        self.assertEqual(lying(rag | {"sells": 2}), (True, []))         # a rare pays once it is seen
+        self.assertEqual(lying(rag | {"sells": 2, "rarity": "Magic"}), (False, []))
         self.assertEqual(lying(rag, away=70), (False, []))
         self.assertEqual(lying(rag, fits=False), (False, []))
 

@@ -85,19 +85,26 @@ def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
         price = min(o["gold"] for o in weapons)
         saving = price if price <= gold * shop["save_up_to"] else 0
     spare = gold - saving
+    rares = sum(map(unseen_rare, gear))
     for offer in others:
-        if offer["gold"] <= spare and (offer["name"] in shop["gamble"] and scrolls or offer["name"] == "Scroll of Wisdom" and scrolls < shop["scrolls"]):
+        if offer["name"] == "Scroll of Wisdom" and (scrolls < rares and offer["gold"] <= gold or scrolls < shop["scrolls"] and offer["gold"] <= spare) or \
+                offer["name"] in shop["gamble"] and scrolls and offer["gold"] <= spare:
             return offer, saving
     return next((f[2] for f in found if f[3] not in HANDS and f[2]["gold"] <= min(spare, gold * shop["share"])), None), saving
 
 
 def junk(gear, worn, rules, scrolls, gambled=False, refused=()):
-    """What the bag holds that it will not wear, the cheapest first. What a scroll may show to be better is no junk while there is one."""
+    """What the bag holds that it will not wear, the cheapest first. What a scroll may show to be better is no junk while there
+    is one, nor any rare: a vendor pays for it many times as much once it is seen."""
     def kept(item):
         if not item["identified"]:
-            return scrolls and (worth_a_scroll(item, worn, rules) or gambled and any(p["slot"] in HANDS for p in item["places"]))
+            return scrolls and (unseen_rare(item) or worth_a_scroll(item, worn, rules) or gambled and any(p["slot"] in HANDS for p in item["places"]))
         return upgrade(item, worn, rules) and kind(item) not in refused
     return sorted((g for g in gear if not g["slot"] and not kept(g)), key=lambda g: g["sells"])
+
+
+def unseen_rare(item):
+    return item["rarity"] == "Rare" and not item["identified"]
 
 
 def kind(item):

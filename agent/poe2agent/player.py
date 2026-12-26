@@ -2,7 +2,7 @@
 import math
 
 from . import quests
-from .build import gem_key, junk, kind, next_buy, next_gem, next_orb, next_passive, next_socket, uncut_level, upgrade, worth_a_scroll
+from .build import gem_key, junk, kind, next_buy, next_gem, next_orb, next_passive, next_socket, uncut_level, unseen_rare, upgrade, worth_a_scroll
 from .fight import best_way, blows
 from .nav import STEP, AreaMap, distance
 from .planner import by_rules, options
@@ -481,7 +481,7 @@ class Agent:
         rules, level = self.config["shop"], state["player"]["level"]
         if not rules["enabled"] or not self.quests or state["area"]["town"] or not hasattr(self.body, "buy") or quests.act_of(self.area).TOWN not in state["waypoints"]:
             return False
-        sale = sum(g["sells"] for g in self.junk(state) if self.sells(g))
+        sale = sum(self.price(g) for g in [*self.junk(state), *(g for g in state["gear"] if unseen_rare(g) and state["scrolls"])] if self.sells(g))
         full = state["bag_free"] < rules["return_full"] and sale > 0
         if not full and (state["player"]["gold"] + sale < rules["return_with"] or self.shops.get(rules["vendors"][0], 0) >= level):
             return False
@@ -504,7 +504,15 @@ class Agent:
         self.body.move(())
         if now < self.ready_at.get("trade", 0):
             return
+        unseen = {g["id"] for g in state["gear"] if unseen_rare(g) and ("identify", (self.entered, g["id"])) not in self.refused}
+        if unseen and state["scrolls"] and now - self.ready_at.setdefault(("unseen", self.entered, len(unseen)), now) < 5:
+            return          # improve() reads the scrolls: what is seen sells for more
+        refused = {what for kind, what in self.refused if kind == "buy"}
+        offers = [o for o in state["shop"] if self.of_offer(o) not in refused]
+        scroll = min((o["gold"] for o in offers if o["name"] == "Scroll of Wisdom"), default=float("inf"))
         for item in self.junk(state):
+            if item["id"] in unseen and state["player"]["gold"] >= scroll:
+                continue        # it buys a scroll for it here
             if self.sells(item) and self.first_time("sell", (self.entered, item["id"]), now):      # another area counts the ids anew
                 self.sold[item["id"]] = item["sells"]
                 self.ready_at["trade"] = now + 0.3
@@ -513,8 +521,7 @@ class Agent:
             self.log("sold", things=len(self.sold), gold=sum(self.sold.values()), now=state["player"]["gold"], level=state["player"]["level"])
             self.sold, self.sales = {}, self.sales + 1
         self.ready_at["trade"] = now + 1
-        player, refused = state["player"], {what for kind, what in self.refused if kind == "buy"}
-        offers = [o for o in state["shop"] if self.of_offer(o) not in refused]
+        player = state["player"]
         offer, self.memory["saving"] = next_buy(offers, state["gear"], player["gold"], self.gear_rules(state), self.config["shop"],
                                                  0 if self.shop_kind == self.config["shop"]["vendors"][0] else self.memory.get("saving", 0), state["scrolls"])
         if offer is None:
@@ -626,7 +633,7 @@ class Agent:
                 self.log("gem", name=gem[1], gem_level=uncut["level"], level=level)
                 return self.body.cut(*gem)
         spare = self.junk(state)
-        unknown = next((g for g in state["gear"] if not g["identified"] and g not in spare), None)
+        unknown = next((g for g in state["gear"] if not g["identified"] and g not in spare and ("identify", (self.entered, g["id"])) not in self.refused), None)
         if unknown and state["scrolls"] and self.first_time("identify", (self.entered, unknown["id"]), now):
             self.log("identify", name=unknown["name"], rarity=unknown["rarity"])
             self.gambled = False
@@ -799,7 +806,11 @@ class Agent:
 
     def sells(self, item):
         """Whether it carries a thing it would not wear to the camp for the gold."""
-        return self.config["shop"]["enabled"] and hasattr(self.body, "sell") and item is not None and item["sells"] >= self.config["shop"]["sell_from"] > 0
+        return self.config["shop"]["enabled"] and hasattr(self.body, "sell") and item is not None and self.price(item) >= self.config["shop"]["sell_from"] > 0
+
+    def price(self, item):
+        """What a vendor may pay for it: for a rare, once a scroll has shown it."""
+        return max(item["sells"], self.config["shop"]["unseen_rare"] if unseen_rare(item) and item["sells"] else 0)
 
     def junk(self, state):
         worn = {g["slot"]: g for g in state["gear"] if g["slot"]}
