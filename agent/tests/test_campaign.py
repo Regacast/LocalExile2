@@ -129,7 +129,7 @@ class Progress(unittest.TestCase):
         self.assertEqual(quests.progress(self.state() | {"run": None})["minutes_by_act"], {})
 
     def told(self, state):
-        logged, agent = [], type("Agent", (), {"state": state, "level": 21, "memory": {"deaths": 1, "visits": {"G2_3": 1}, "kills": 5}})
+        logged, agent = [], type("Agent", (), {"state": state, "level": 21, "memory": {"deaths": 1, "visits": {"G2_3": 1}, "kills": 5}, "spent": {"cast": 7.4}})
         with contextlib.redirect_stdout(io.StringIO()) as said:
             summary(lambda event, **values: logged.append((event, values)), agent)
         return logged[0][1], said.getvalue()
@@ -139,7 +139,7 @@ class Progress(unittest.TestCase):
         self.assertEqual(said, "Act 2, level 21, 7 deaths, 2 of 12 passive books. Played act 1: 0:15 h, act 2: 1:30 h.\n")
         self.assertEqual((values["books"], values["deaths"], values["test_start"]), (2, 7, None))
         self.assertEqual(self.told(self.state() | {"run": None})[0]["deaths"], 1)
-        self.assertEqual(self.told(None), ({"level": 21, "deaths": 1, "areas": ["G2_3"], "kills": 5}, ""))
+        self.assertEqual(self.told(None), ({"level": 21, "deaths": 1, "areas": ["G2_3"], "kills": 5, "spent": {"cast": 7}}, ""))
 
     def test_a_test_start_cannot_be_taken_for_a_campaign(self):
         values, said = self.told(self.state(test_start="level 21 Witch in G2_3"))
