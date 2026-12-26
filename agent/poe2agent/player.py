@@ -126,6 +126,8 @@ class Agent:
             self.map.add(view)
             self.path_at = float("-inf")
         self.map.visit(at)
+        self.map.flags = {f for f in state.get("quest_flags", ()) if not f.startswith("Visited-")}
+        self.map.places = {(e["destination"], e["x"], e["y"]) for e in state["exits"]}
         self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via")]
                           + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via")])
         if not self.trail or distance(at, self.trail[-1]) >= 10:
@@ -172,10 +174,15 @@ class Agent:
             self.shut, self.no_way = set(), 0
             state["shut"] = self.shut
             self.map = self.maps.setdefault(area, AreaMap())
-            # Generated areas can come back with another layout, so the walls are read again.
-            version = self.map.version
-            self.map.__init__()
-            self.map.version = version + 1
+            # Generated areas can come back with another layout: then the walls are read again. A far way out told of at once, where
+            # it was, means the same one (fair play: of a new layout she knows only what is near). What a quest did since may have moved walls.
+            flags = {f for f in state.get("quest_flags", ()) if not f.startswith("Visited-")}
+            if state.get("fair") and self.map.flags == flags and any((e["destination"], e["x"], e["y"]) in self.map.places and e["distance"] > 100 for e in state["exits"]):
+                self.map.come_back()
+            else:
+                version = self.map.version
+                self.map.__init__()
+                self.map.version = version + 1
             self.memory["levels"][area] = state["area"]["level"]
             self.memory["visits"][area] = self.memory["visits"].get(area, 0) + 1
             self.memory["kills_here"], self.anchor, self.sidestep, self.exploring = 0, None, None, None
@@ -317,13 +324,16 @@ class Agent:
 
     def go(self, at, target, now, near):
         """Walks to a place that may be far off."""
-        if now < self.ready_at.get("exit", 0) or not self.walk(at, target, now, near):
+        looking = now < self.ready_at.get("exit", 0)
+        if not looking and self.map.blocked and not self.map.path(at, target, now):
+            self.map.blocked.clear()        # where it got stuck a moment ago was the one way there
+        if looking or not self.walk(at, target, now, near):
             # No way there on the ground seen so far: look round for a while, then try again.
-            if now >= self.ready_at.get("exit", 0):
-                self.ready_at["exit"] = now + 10
+            if not looking:
+                self.ready_at["exit"] = now + (10 if self.map.unexplored(at, goal=target) else 2)
             goal = self.goal
             self.explore(at, now, goal=target)
-            self.goal = goal if goal and goal.startswith("quest:") else self.goal     # all seen: it only waits
+            self.goal = goal if goal and goal.startswith(("quest:", "area:")) else self.goal     # all seen: it only waits
 
     # ---- quests ---------------------------------------------------------------------------------------------------
 
@@ -361,7 +371,8 @@ class Agent:
     def look_round(self, at, now, what=None):
         """Fair play: the place is not known yet, so it looks for it, as runners look for what it wants: an area or a quest step.
         False once all is seen, by every stair and lift it came upon too."""
-        if self.map.unexplored(at) is None:
+        tell, looking = quests.tell(self.area, what), self.exploring and not self.map.was_seen(self.exploring)
+        if not looking and self.map.unexplored(at, NEAREST) is None:
             new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]
             if not new:
                 if self.map.unreachable and self.first_time("try again", self.entered, now):
@@ -373,7 +384,7 @@ class Agent:
             self.taking, self.idle_since, self.ready_at["looked"] = (self.entered, way), None, now
             return self.by_way({"via": way}, self.state, at, now)
         goal, passed = self.goal, now - self.ready_at.get("looked", now)
-        self.explore(at, now, quests.tell(self.area, what))
+        self.explore(at, now, tell)
         self.goal, self.idle_since, self.ready_at["looked"] = goal, None, now
         self.quest_since += min(passed, 1)      # patience is for the quest itself
         return True
@@ -436,7 +447,7 @@ class Agent:
         if now < self.ready_at.get("lost", 0):
             return False
         self.ready_at["lost"] = now + 5
-        nowhere = place and distance(at, (place["x"], place["y"])) > 25 and self.map.unexplored(at) is None and not self.map.path(at, (place["x"], place["y"]), now)
+        nowhere = place and distance(at, (place["x"], place["y"])) > 25 and self.map.unexplored(at, goal=(place["x"], place["y"])) is None and not self.map.path(at, (place["x"], place["y"]), now)
         self.no_way = self.no_way + 1 if nowhere else 0
         key = "at way", self.entered, self.way
         if place and distance(at, (place["x"], place["y"])) <= 40:
@@ -583,7 +594,7 @@ class Agent:
             self.at_exit, self.stepping_off, self.path = None, (clear, now + 8), []
         return self.walk(at, self.stepping_off[0], now)
 
-    def explore(self, at, now, tell=NEAREST, goal=None):
+    def explore(self, at, now, tell=None, goal=None):
         self.doing = "look"
         if now - self.explored_at > 0.5:        # it fought or looted: that is no sign of a place it cannot reach
             self.exploring_since += now - self.explored_at

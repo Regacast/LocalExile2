@@ -119,6 +119,20 @@ class Tells(unittest.TestCase):
         area.keep_off([((70, y), 6) for y in range(40, 101, 5)])
         self.assertIsNotNone(area.path((20, 70), (120, 70), 0))         # no other way: past it
 
+    def test_on_a_second_visit_it_does_not_look_where_it_looked_before(self):
+        rows = ground(141, (0, 60, 141, 80))
+        area, view = AreaMap(), {"rows": rows, "left": 0, "top": 0, "player_x": 70, "player_y": 70, "seen": 62}
+        area.add(view)
+        area.visit((70, 70))
+        area.before = {(x, y) for x in range(6) for y in range(12)}
+        self.assertGreater(area.unexplored((40, 70), NEAREST)[0], 100)
+        area.come_back()
+        self.assertTrue(area.wants((70, 70)))
+        self.assertTrue(area.path((20, 70), (120, 70), 0))      # the walls are known
+        self.assertIsNotNone(area.unexplored((70, 70)))         # there may be monsters again
+        self.assertNotIn((5, 5), area.visited)
+        self.assertIn((5, 5), area.before)
+
     def test_a_place_with_no_known_way_is_looked_for_on_its_side(self):
         area = AreaMap()
         area.add({"rows": ground(141, (0, 60, 141, 80)), "left": 0, "top": 0, "player_x": 70, "player_y": 70, "seen": 40})
@@ -154,6 +168,42 @@ class Fighting(unittest.TestCase):
         for tenth in range(320):        # now it walks there and does not get on
             agent.explore(at, 1090 + tenth / 10)
         self.assertTrue(agent.map.unreachable)
+
+    def test_a_goal_in_another_area_is_kept_while_there_is_no_way_to_it(self):
+        world, settings = Sim(), config()
+        agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None), lambda *_, **__: None)
+        while not agent.calibration.ready:
+            agent.step(world.now)
+            world.step(0.1)
+        at, agent.map, agent.goal = (70, 40), AreaMap(), "area:G1_2"
+        agent.map.add(two_rooms(0, False))
+        agent.map.visited = {(x, y) for x in range(12) for y in range(12)}      # a town: all of it was seen
+        for tenth in range(30):
+            agent.go(at, (70, 110), 1000 + tenth / 10, 0)
+            self.assertEqual(agent.goal, "area:G1_2")
+        agent.map.add(two_rooms(4, False))
+        for y in range(60, 80, 3):
+            for x in range(57, 70, 3):
+                agent.map.blocked[agent.map.node((x, y))] = 1020.0
+        agent.go(at, (70, 110), 1010.0, 0)      # stuck in the one way there a moment ago: it goes on at once
+        self.assertTrue(agent.path)
+
+    def test_it_knows_an_area_again_by_a_far_way_out_told_at_once(self):
+        def back(exits, flags=()):
+            world, settings = Sim(), config()
+            agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None), lambda *_, **__: None)
+            agent.area, agent.maps["G1_2"] = "G1_town", AreaMap()
+            known = agent.maps["G1_2"]
+            known.add(two_rooms(8, False) | {"seen": 62})
+            known.places, known.flags = {("G1_4", 900, 40)}, {"A"}
+            state = world.state()
+            agent.notice(state | {"fair": True, "area": state["area"] | {"id": "G1_2"}, "quest_flags": ["A", "Visited-G1_town", *flags],
+                                  "exits": [{"destination": "G1_4", "x": x, "y": 40, "distance": x - 70} for x in exits]}, 5.0)
+            return bool(agent.map.nodes)
+        self.assertTrue(back([900]))
+        self.assertFalse(back([]))          # a new layout: it knows none of it
+        self.assertFalse(back([905]))
+        self.assertFalse(back([900], ["B"]))        # a quest may have opened a gate
 
     def test_where_it_got_stuck_in_a_gap_does_not_write_off_what_lies_behind(self):
         world, settings = Sim(), config()
