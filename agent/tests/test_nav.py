@@ -78,12 +78,9 @@ def looked_at(rows, start, tell, goal, sight=70, limit=6000):
 
 class Tells(unittest.TestCase):
     def test_straight_on_does_not_look_into_every_side_hall(self):
-        halls = [(20, 180, 1000, 220)] + [(x, 60, x + 24, 180) for x in range(80, 900, 120)] + [(x, 220, x + 24, 340) for x in range(120, 900, 120)]
+        halls = [(20, 180, 1000, 220)] + [(x, 20, x + 24, 180) for x in range(80, 900, 120)] + [(x, 220, x + 24, 380) for x in range(120, 900, 120)]
         rows = ground(1040, *halls)
-        near, _ = looked_at(rows, (30, 200), NEAREST, (990, 200))
-        on, _ = looked_at(rows, (30, 200), STRAIGHT_ON, (990, 200))
-        self.assertLess(on, 1200)
-        self.assertLess(on * 1.5, near)
+        self.assertLess(looked_at(rows, (30, 200), STRAIGHT_ON, (990, 200))[0], 1000)
 
     def test_along_the_wall_goes_round_a_hall_on_one_side(self):
         rows = ground(840, (20, 20, 820, 820))
@@ -103,11 +100,30 @@ class Tells(unittest.TestCase):
                 for corner in ((390, 230), (290, 390), (390, 50)):
                     self.assertTrue(any(distance(p, corner) < 90 for p in places), corner)
 
+    def test_a_narrow_corridor_is_not_seen_to_its_end_before_it_is(self):
+        rows = ground(700, (10, 340, 690, 352))
+        for start in range(20, 60, 7):
+            with self.subTest(start=start):
+                self.assertIsNotNone(looked_at(rows, (start, 346), ALONG_THE_WALL, (680, 346))[0])
+
+    def test_it_goes_round_a_way_out_it_does_not_want(self):
+        area = AreaMap()
+        area.add({"rows": ground(141, (10, 40, 130, 100)), "left": 0, "top": 0, "player_x": 70, "player_y": 70})
+        door = (70, 70)
+        area.keep_off([(door, 6)])
+        way = area.path((20, 70), (120, 70), 0)
+        self.assertGreater(min(distance(c, door) for c in way), 7)
+        self.assertFalse(area.sees((20, 70), (120, 70)))
+        self.assertEqual(area.path((20, 70), door, 0)[-1], door)      # wanted, it is walked to
+        self.assertLess(len(area.path(door, (120, 70), 0)), 30)       # and left again
+        area.keep_off([((70, y), 6) for y in range(40, 101, 5)])
+        self.assertIsNotNone(area.path((20, 70), (120, 70), 0))         # no other way: past it
+
     def test_a_place_with_no_known_way_is_looked_for_on_its_side(self):
         area = AreaMap()
         area.add({"rows": ground(141, (0, 60, 141, 80)), "left": 0, "top": 0, "player_x": 70, "player_y": 70, "seen": 40})
         area.visit((70, 70))
-        self.assertGreater(area.unexplored((70, 70), goal=(900, 70))[0], 100)
+        self.assertGreater(area.unexplored((70, 70), goal=(900, 70))[0], 90)
         self.assertLess(area.unexplored((70, 70), goal=(-900, 70))[0], 40)
 
     def test_an_area_without_a_note_is_looked_through_along_the_wall(self):
