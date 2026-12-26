@@ -184,7 +184,7 @@ class Agent:
         self.life = life
         if player["alive"] and (not self.last or now - self.last[-1][0] >= 0.5):
             after = [m for m in state["monsters"] if m["on_you"]]
-            self.last = [*self.last[-11:], (round(now, 1), round(life, 2), self.did, len(after), round(min((m["distance"] for m in after), default=0)), len(state["minions"]))]
+            self.last = [*self.last[-11:], (round(now, 1), round(life, 2), self.did, len(after), round(min((m["distance"] for m in after), default=0)), len(state["minions"]), len(state.get("dangers", ())))]
         if self.level != player["level"]:
             if self.level is not None:
                 self.log("level", level=player["level"], area=area)
@@ -339,7 +339,8 @@ class Agent:
         ready = quests.places(step, state) or [l for l in state["landmarks"] if l["kind"] == "item"]     # what a boss dropped and it left there
         if not ready:
             there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
-            if state.get("fair") and not there and self.look_round(at, now):
+            # Of several obelisks the ones already used stay in sight: the others are still to be found.
+            if state.get("fair") and not (there and step.kind in ("npc", "boss")) and self.look_round(at, now):
                 return
             # Una is on her way, or a boss's item is still to be picked up.
             self.idle_since = self.idle_since or now

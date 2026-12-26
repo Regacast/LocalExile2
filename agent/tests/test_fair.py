@@ -3,10 +3,11 @@ import unittest
 
 from poe2agent import quests
 from poe2agent.nav import AreaMap, distance
+from poe2agent.player import Agent
 from poe2agent.sim import Sim
 
 from .campaign import Campaign, Place, play
-from .test_agent import run
+from .test_agent import config, run
 
 VIEW = 70
 
@@ -65,6 +66,19 @@ class Seen(unittest.TestCase):
         self.assertFalse(told.was_seen((114, 80)))
         self.assertTrue(fair.was_seen((114, 80)))
         self.assertGreater(distance(fair.unexplored((70, 70)), (70, 70)), 40)       # the edge of the screen is still to be looked past
+
+
+class Several(unittest.TestCase):
+    def test_a_used_obelisk_does_not_end_the_search_for_the_others(self):
+        for kind, looks in ("use", True), ("npc", False):
+            step = next(s for s in quests.STEPS if s.kind == kind)
+            world = Sim()
+            agent = Agent(config(), world, world, None, lambda *_, **__: None)
+            agent.look_round = lambda at, now: looked.append(at) or True
+            looked, agent.area = [], step.area
+            used = {"id": 1, "kind": kind, "type": "x" + step.targets[0], "name": "", "x": 5, "y": 5, "ready": False}
+            agent.pursue(step, {"fair": True, "landmarks": [used]}, (0, 0), 1.0)
+            self.assertEqual(bool(looked), looks)
 
 
 class Playing(unittest.TestCase):
