@@ -100,6 +100,20 @@ public sealed partial class InstanceSessionPoe2
     /// <summary>Whether the i-th monster is kept back (a boss's add or second stage not woken yet).</summary>
     public bool IsDormant(int i) { lock (_lock) return _dormant[i]; }
 
+    /// <summary>Whether the i-th monster was killed, for the instance's next entry (<see cref="Poe2InstanceMonsters"/>). One
+    /// without life may only be waiting: kept back, hidden until it rises, or woken by a boss whose fight is not won (it
+    /// starts again with all it wakes). Counted as killed, the King in the Mists had no treant to turn into after a walk
+    /// to town, and stood at a quarter of his life for good.</summary>
+    public bool MonsterKilled(int i)
+    {
+        lock (_lock)
+        {
+            if (_monsterLife[i] > 0 || WaitingToEmerge(i)) return false;
+            if (_bosses.TryGetValue(i, out var own) && own.Dead) return true;
+            return !_dormant[i] && !_bosses.Values.Any(b => !b.Dead && b.Woken.Contains(i));
+        }
+    }
+
     // The dormant monsters count as dead everywhere (no target, no AI) and as used corpses (nothing raises them), and
     // the bosses get their state; from the constructor, after InitMonsters.
     private void InitBosses()

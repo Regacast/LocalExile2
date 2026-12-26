@@ -422,6 +422,59 @@ public class BossesAct1Poe2Tests
         return sent;
     }
 
+    // A walk to town and back: his treant and his totems, not woken yet, were taken for killed, and he stood at a quarter
+    // of his life for good. As in the game's tables he does not walk, and a summoner's minions hit him many times a second.
+    [Fact]
+    public void The_King_in_the_Mists_still_has_his_treant_after_a_walk_to_town()
+    {
+        const string King = Act1BossScripts.KingInTheMists, Treant = Act1BossScripts.KingInTheMistsTreant;
+        var memory = new Poe2InstanceMonsters();
+        var (session, visit) = Enter();
+        Assert.False(session.MonsterKilled(1));
+        memory.Leave(visit, session.MonsterKilled);
+
+        (session, visit) = Enter();
+        Assert.Equal([King, Treant], visit.Monsters.Select(m => m.VarietyId));
+        Fight(session, until: s => !s.IsDormant(1));
+        Assert.False(session.IsDormant(1));
+        // Left in the middle of it: both are there again.
+        memory.Leave(visit, session.MonsterKilled);
+        (session, visit) = Enter();
+        Assert.Equal([King, Treant], visit.Monsters.Select(m => m.VarietyId));
+
+        // Won: neither is.
+        Fight(session, until: s => !s.IsDormant(1) && s.MonsterLife(1) <= 0);
+        Assert.True(session.MonsterKilled(0) && session.MonsterKilled(1));
+        memory.Leave(visit, session.MonsterKilled);
+        Assert.Empty(memory.Enter("k", () => []).Monsters);
+
+        (InstanceSessionPoe2, Poe2InstanceMonsters.Visit) Enter()
+        {
+            var visit = memory.Enter("k", () => [Form(King, false, 0), Form(Treant, true, 18)]);
+            var session = new InstanceSessionPoe2(new PlayerObjectPoe2(GridX: 200, GridY: 200, Life: 50000, Skills: WarriorSkills),
+                monsters: visit.Monsters, random: new Random(1)) { BossTable = Placed };
+            session.Handle(AreaGenerated, -InstanceSessionPoe2.ArrivalSeconds);
+            return (session, visit);
+        }
+
+        static void Fight(InstanceSessionPoe2 session, Func<InstanceSessionPoe2, bool> until)
+        {
+            for (double t = 0; t < 40 && !until(session); t += 0.1)
+            {
+                Run(session, t, t);
+                if (t > 1) Damage(session, session.IsDormant(1) ? 0 : 1, 30, t + 0.01);
+            }
+        }
+
+        static Poe2Monster Form(string id, bool dormant, int walk)
+        {
+            var v = new Poe2Monsters.Variety(id, 1, [.. MonsterObjectPoe2.BaseComponents, "StateMachine"], SharedStates: BossBase,
+                AttackSpeed: 1500, MaximumAttackDistance: 15, MovementSpeed: walk, ObjectSize: 4, MaxAgroRange: 250, AttackEffect: 1, AttackLevels: [[1, 500, 600]]);
+            return new Poe2Monster(id, 1, 12, new MonsterObjectPoe2(240, 200, 136, v.Components, SharedStates: BossBase), v, Level15,
+                Poe2Monsters.AttackOf(v, Level15)) { Dormant = dormant, Placement = dormant ? null : id + "#1" };
+        }
+    }
+
     [Fact]
     public void The_King_in_the_Mists_is_finished_with_his_treant_and_not_there_again()
     {

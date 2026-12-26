@@ -53,6 +53,7 @@ public class MonsterEmergePoe2Tests
         Assert.Empty(session.Tick(5));
         Assert.True(session.IsWaitingToEmerge(0));
         Assert.Equal(0, session.MonsterLife(0));      // nothing can hit it, and it is not a corpse
+        Assert.False(session.MonsterKilled(0));       // it is there again at the next entry
     }
 
     [Fact]

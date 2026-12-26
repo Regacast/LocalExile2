@@ -25,6 +25,6 @@ partial class Program
     static void Poe2LeaveInstance(Poe2InstanceMonsters.Visit? visit, InstanceSessionPoe2 session)
     {
         if (visit is null) return;
-        Poe2InstanceMemory.Leave(visit, i => session.MonsterLife(i) <= 0);
+        Poe2InstanceMemory.Leave(visit, session.MonsterKilled);
     }
 }
