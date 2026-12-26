@@ -34,11 +34,28 @@ public sealed partial class InstanceSessionPoe2
                 .FirstOrDefault(id => (GemCombat(id!.Value)?.Mana ?? 0) <= _playerMana && !GemUnusable(id.Value, now));
     }
 
+    /// <summary>The first of these curses that can be used now and that a monster of this level takes: a gem's level says up to which.</summary>
+    public uint? AgentCurse(IEnumerable<string> effects, int level, double now)
+    {
+        lock (_lock)
+            return effects.Select(e => AgentSpell(e, now)).FirstOrDefault(c => c is { } id && (GemCombat(id)?.Stat("skill_curses_cannot_apply_to_targets_above_level", 100) ?? 100) >= level);
+    }
+
     /// <summary>Whether a skill's damage over time is on a monster.</summary>
     public bool AgentAfflicted(uint monster, uint skill, double now)
     {
         lock (_lock)
             return _spellDots.Any(d => d.Until > now && MonsterId(d.Monster) == monster && d.Key.StartsWith($"{skill}:", StringComparison.Ordinal));
+    }
+
+    /// <summary>How many Raging Spirits fly now, or null while the skill is not on.</summary>
+    public int? AgentRagingSpirits
+    {
+        get
+        {
+            lock (_lock)
+                return _activePersistent.Values.FirstOrDefault(a => a.Info.Kind == Poe2SkillKinds.Kind.RagingSpirits) is { } on ? _minions.Count(m => m.SkillId == on.SkillId) : null;
+        }
     }
 
     /// <summary>The nearest corpse Unearth can raise, or null.</summary>

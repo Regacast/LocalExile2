@@ -46,7 +46,7 @@ class Wire:
         self.process.wait(30)
 
 
-def play(root, packs, seeds, strength, show, settings=(), fair=True, first=1):
+def play(root, packs, seeds, strength, show, settings=(), fair=True, first=1, later=False):
     """One checkout's results, a line of JSON for each fight."""
     sys.path.insert(0, str(root / "agent"))
     from poe2agent.offline import OfflineWorld
@@ -71,7 +71,7 @@ def play(root, packs, seeds, strength, show, settings=(), fair=True, first=1):
 
     for pack in packs:
         for seed in range(first, first + seeds):
-            wire.ask("start", pack=pack, seed=seed, strength=strength, fair=fair)
+            wire.ask("start", pack=pack, seed=seed, strength=strength, fair=fair, later=later)
             now, lowest = 0.0, 1.0
 
             def log(what, **more):
@@ -113,14 +113,15 @@ def main():
     parser.add_argument("--packs", default=",".join(PACKS))
     parser.add_argument("--log", action="store_true")
     parser.add_argument("--unfair", action="store_true", help="tell her all the server knows, not only what is on the screen")
+    parser.add_argument("--later", action="store_true", help="with Essence Drain, and Raging Spirits and the Flame Wall that brings them")
     parser.add_argument("--set", action="append", default=[], help="another value for a setting of [fight.caster], as cast_every=1.5")
     parser.add_argument("--play", type=pathlib.Path, help=argparse.SUPPRESS)
     given = parser.parse_args()
     packs = given.packs.split(",")
     if given.play:
-        return play(given.play, packs, given.seeds, given.strength, given.log, given.set, not given.unfair, given.first)
+        return play(given.play, packs, given.seeds, given.strength, given.log, given.set, not given.unfair, given.first, given.later)
     began, roots = time.monotonic(), [pathlib.Path(__file__).resolve().parents[2], *(o.resolve() for o in given.others)]
-    runs = {(root, pack): subprocess.Popen([sys.executable, __file__, "--play", root, "--packs", pack, "--seeds", str(given.seeds), "--first", str(given.first), "--strength", str(given.strength)] + ["--log"] * given.log + ["--unfair"] * given.unfair + [f"--set={s}" for s in given.set],
+    runs = {(root, pack): subprocess.Popen([sys.executable, __file__, "--play", root, "--packs", pack, "--seeds", str(given.seeds), "--first", str(given.first), "--strength", str(given.strength)] + ["--log"] * given.log + ["--unfair"] * given.unfair + ["--later"] * given.later + [f"--set={s}" for s in given.set],
                                            stdout=subprocess.PIPE, text=True) for root in roots for pack in packs}
     for (root, pack), run in runs.items():
         rows = [json.loads(line) for line in run.communicate()[0].splitlines()]

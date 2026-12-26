@@ -357,6 +357,13 @@ class Passives(unittest.TestCase):
         self.assertEqual(next_passive({"points": 1, "nodes": nodes}, PASSIVES), (5, 0))
         self.assertEqual(next_passive({"points": 1, "nodes": nodes}, PASSIVES, {5}), (1, 0))
 
+    def test_the_long_way_to_a_guides_node_is_walked(self):
+        """The feed shows nodes up to 8 points away, so the order names every node on the way."""
+        order = PASSIVES["order"]
+        self.assertEqual(len(order), len(set(order)))
+        nodes = [node(1, {"maximum_energy_shield_+%": 15}), node(47555, {}), node(39886, {}, 2, 47555)]
+        self.assertEqual(next_passive({"points": 1, "nodes": nodes}, PASSIVES), (47555, 0))
+
     def test_after_the_guide_the_most_for_each_point_counts(self):
         nodes = [node(1, {"spell_damage_+%": 10}), node(2, {}), node(3, {"minion_damage_+%": 30}, 2, 2), node(4, {"melee_damage_+%": 90})]
         self.assertEqual(next_passive({"points": 2, "nodes": nodes}, PASSIVES), (2, 0))

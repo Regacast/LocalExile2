@@ -140,6 +140,12 @@ enabled = true
 order = [                         # the Witch's, https://allthings.how/path-of-exile-2-witch-minion-leveling-build/
     4739, 44871, 18845, 30346, 1755, 41965, 51184,    # level 2 to 8: Spell Damage and Energy Shield in turn, Raw Power
     2254, 9642,                   # Pure Energy, Dampening Shield (the guide's sequel, level 9 to 24)
+    # The way there and back is listed too: the feed only shows what is 8 points away. By the names the guides give, on the tree of 1.0.
+    517, 39037, 11672, 48030, 62436, 3215,            # Melding: 70 % more energy shield (https://allthings.how, the Lich at the end of Act 2)
+    47555, 39886, 56935, 34058, 36286, 14033, 41130,  # to the left, spells and minions 10 % each. Emboldening Lead behind them does nothing on this server
+    53697, 3041, 59795, 10156, 6744, 49357, 32194, 28002, 49938, 15580, 61977, 61471, 49153,   # Comradery: 75 % for her and for the minions
+    58651, 5777, 44951,           # Deadly Swarm
+    30494, 11741, 39131, 47931, 33722, 4140, 4725, 49593, 34493, 65328, 48565, 54964,          # Bringer of Order: 70 % for both
 ]
 
 [passives.weights]                # what this server counts of the tree; its damage over time takes no increase from it
@@ -191,7 +197,8 @@ persistent = [                    # what stays on as far as the Spirit goes, fro
 "Flame Wall" = 0
 "Pain Offering" = 0
 "Ice Nova" = 0.2
-"Enfeeble" = 0.2
+"Enfeeble" = 0.35                 # not for its strength: from gem level 3 it takes on monsters up to level 25, 5 up to 32, 8 up to 43, 11 up to 56, 14 up to 72
+"Despair" = 0.4                   # the same limits
 other = 0.4
 
 [gems.supports]                   # uncut support gems: the one that does most, as this server counts it, of those a guide would use

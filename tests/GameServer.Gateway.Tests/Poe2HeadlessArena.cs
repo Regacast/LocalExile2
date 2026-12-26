@@ -18,7 +18,7 @@ public class Poe2HeadlessArena
     const double Frame = InstanceSessionPoe2.FrameMs / 1000.0;
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    sealed record Request(string Op, string? Pack = null, int Seed = 1, double Strength = 1, double Seconds = 0, int Radius = 100, Poe2AgentCommand? Command = null, bool Fair = true);
+    sealed record Request(string Op, string? Pack = null, int Seed = 1, double Strength = 1, double Seconds = 0, int Radius = 100, Poe2AgentCommand? Command = null, bool Fair = true, bool Later = false);
 
     sealed record Kind(uint Life, int Damage, int AttackMs, int Reach, int Speed, int Aggro, bool Shoots = false, MonsterRarity Rarity = MonsterRarity.Normal);
 
@@ -77,21 +77,29 @@ public class Poe2HeadlessArena
     static Poe2Gems.Combat Spell(int mana, Dictionary<string, (int, int)> hit, int chaosPerMinute = 0) => new(0, 0, [], Mana: mana,
         Sets: [new(0, new Dictionary<string, int>(), hit, chaosPerMinute == 0 ? new Dictionary<string, int>() : new Dictionary<string, int> { ["chaos"] = chaosPerMinute })]);
 
-    static readonly Poe2Gems Table = new([
-        Gem(500, "ContagionPlayer", "Contagion", Spell(12, [], 2000), ["Spell", "Area", "Duration", "DamageOverTime", "Chaos"], 800,
+    static readonly Poe2Gems Table = new Poe2Gems([
+        Gem(500, "ContagionPlayer", "Contagion", Spell(12, [], 250), ["Spell", "Area", "Duration", "DamageOverTime", "Chaos"], 800,
             new() { ["base_skill_effect_duration"] = 5000, ["active_skill_base_area_of_effect_radius"] = 17 }),
         Gem(332, "UnearthPlayer", "Unearth", new(0, 0, [], Mana: 14, MinionLevel: 8, MinionLimit: 9, DurationMs: 15000), ["Spell", "Minion"], 950, minion: true),
-        Gem(501, "EnfeeblePlayer", "Enfeeble", new Poe2Gems.Combat(0, 0, [], Mana: 20) { Stats = new Dictionary<string, int> { ["curse_delay_duration_ms"] = 1500,
+        Gem(501, "EnfeeblePlayer", "Enfeeble", new Poe2Gems.Combat(0, 0, [], Mana: 52) { Stats = new Dictionary<string, int> { ["curse_delay_duration_ms"] = 1500,
             ["base_skill_effect_duration"] = 6000, ["active_skill_base_area_of_effect_radius"] = 15, ["base_skill_buff_damage_+%_final_to_apply"] = -20 } }, ["Spell"]),
+        new("Metadata/Items/Gems/SkillGemEssenceDrain", 502, "Essence Drain", 502, 502, 502, 3, Poe2Gems.SkillKind, 1, 0, 0, 100,
+            new Poe2Gems.Effect(502, "EssenceDrainPlayer", 502, "EssenceDrainPlayer", "EssenceDrainPlayer", CastMs: 800, Types: ["Spell", "Projectile", "ProjectilesFromUser", "Chaos", "DamageOverTime"],
+                Sets: [new("EssenceDrainPlayer", ["base_is_projectile"], new Dictionary<string, int>()), new("EssenceDrainDotPlayer", [], new Dictionary<string, int> { ["base_skill_effect_duration"] = 4000 })]),
+            [new Poe2Gems.Level(1, 7502, [8502], new(0, 0, [], Mana: 7, Sets: [new(0, new Dictionary<string, int>(), new Dictionary<string, (int, int)> { ["chaos"] = (8, 16) }, new Dictionary<string, int>()),
+                new(1, new Dictionary<string, int>(), new Dictionary<string, (int, int)>(), new Dictionary<string, int> { ["chaos"] = 950 })]))]),
+        Gem(503, "FlameWallPlayer", "Flame Wall", new(0, 0, [], Mana: 10, Sets: [new(0, new Dictionary<string, int>(), new Dictionary<string, (int, int)> { ["fire"] = (5, 8) }, new Dictionary<string, int> { ["fire"] = 105 })]),
+            ["Spell", "Area", "Fire"], 1000, new() { ["base_skill_effect_duration"] = 4500, ["wall_maximum_length"] = 50 }),
+        Gem(504, "RagingSpiritsPlayer", "Raging Spirits", new(0, 0, [], MinionLevel: 8, MinionLimit: 10, DurationMs: 5000) { Spirit = 30 }, ["Persistent"], minion: true),
         new("Metadata/Items/Gem/SkillGemSkeletalWarrior", 4289, "Skeletal Warrior", 4289, 4289, 4289, 3, Poe2Gems.SkillKind, 1, 0, 0, 100,
             new Poe2Gems.Effect(4289, "SummonSkeletalWarriorsPlayer", 4289, null, null, Minion: true), [new Poe2Gems.Level(1, 1, [1], new Poe2Gems.Combat(0, 0, [], MinionLevel: 2)
                 { Spirit = 60, Stats = new Dictionary<string, int> { ["minion_base_resummon_time_ms"] = 12000, ["skill_desired_initial_amount"] = 2, ["first_X_minions_have_0_base_spirit_reservation"] = 2 } })])],
-        []);
+        []).WithTags(new Dictionary<int, IReadOnlyList<int>> { [503] = [Poe2SkillKinds.FireTag, Poe2SkillKinds.SpellTag] });
 
     // A hall 440 cells long with pillars in it.
     static bool Floor(int x, int y) => x is >= 20 and <= 440 && y is >= 40 and <= 180 && !(x % 70 is >= 0 and < 8 && y % 60 is >= 0 and < 10);
 
-    static (InstanceSessionPoe2, Poe2HeadlessPlayer) Start(string pack, int seed, double strength)
+    static (InstanceSessionPoe2, Poe2HeadlessPlayer) Start(string pack, int seed, double strength, bool later = false)
     {
         var random = new Random(seed);
         var monsters = Packs[pack].SelectMany(p => p.Who.Select(who =>
@@ -103,14 +111,15 @@ public class Poe2HeadlessArena
         var witch = Poe2Classes.Of(CharacterClass.Witch);
         var basic = Poe2StartingSkills.For(witch, Wand);
         // The swarm meets her as most campaigns do at level 5: with Contagion alone.
-        int[] gems = [Poe2Gems.Encode(500, 1, 0), .. pack == "swarm" ? [] : new[] { Poe2Gems.Encode(332, 1, 1), Poe2Gems.Encode(501, 1, 2) }];
+        int[] gems = [Poe2Gems.Encode(500, 1, 0), .. pack == "swarm" && !later ? [] : new[] { Poe2Gems.Encode(332, 1, 1), Poe2Gems.Encode(501, 1, 2) },
+            .. later ? new[] { Poe2Gems.Encode(502, 1, 3), Poe2Gems.Encode(503, 1, 4), Poe2Gems.Encode(504, 1, 5) } : []];
         var items = new[] { Wand, Sceptre, Life, Mana }.ToDictionary(i => i.Id);
         var session = new InstanceSessionPoe2(new PlayerObjectPoe2(40, 110, 110, Mana: 100, ClassRow: witch.Index, Experience: 9000,
                 Skills: [.. basic, .. InstanceGemsPoe2.Skills(Table, gems, InstanceGemsPoe2.HandOf(basic))]),
             walkable: Floor, monsters: monsters, random: random, gems: gems, gemTable: Table, itemTypes: items, startingFlasks: true, area: Poe2Areas.ById("G1_2"),
             levelStarts: [0, 525, 1760, 3781, 7184, 12186, 19324, 29377], minionAt: level => Minion(Poe2Monsters.UnearthMinion, level, 45, 6),
             items: [new(Poe2Equipment.Weapon1Row + 1, 0, 0, Wand.Hash, 1), new(Poe2Equipment.Offhand1Row + 1, 0, 0, Sceptre.Hash, 1)])
-        { MinionOf = (id, level) => id == Warrior ? Minion(id, level, 40, 5) : null };
+        { MinionOf = (id, level) => id == Warrior ? Minion(id, level, 40, 5) : id == Poe2SkillKinds.RagingSpirit ? Minion(id, level, 15, 6) : null };
         var player = new Poe2HeadlessPlayer(session);
         player.Enter(0);
         return (session, player);
@@ -134,7 +143,7 @@ public class Poe2HeadlessArena
             switch (ask.Op)
             {
                 case "start":
-                    ((session, player), now) = (Start(ask.Pack!, ask.Seed, ask.Strength), 0);
+                    ((session, player), now) = (Start(ask.Pack!, ask.Seed, ask.Strength, ask.Later), 0);
                     session.AgentSight = ask.Fair ? new() : null;
                     break;
                 case "left":
