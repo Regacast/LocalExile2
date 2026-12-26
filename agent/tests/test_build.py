@@ -617,10 +617,16 @@ class Playing(unittest.TestCase):
         self.play(world, 10)
         self.assertEqual(world.did, [("socket", 4, "Contagion")] * 3 + [("orb", 0, "weapon"), ("orb", 0, "offhand")])
 
-    def boss(self, level, x, awake=False, seconds=20):
+    @staticmethod
+    def field():
+        """She in the middle of open ground."""
         world = World()
-        state = world.state
-        world.level, world.x, world.y = level, 200, 200
+        world.size, world.walls, world.exits, world.x, world.y = 400, set(), [], 200, 200
+        return world
+
+    def boss(self, level, x, awake=False, seconds=20):
+        world = self.field()
+        state, world.level = world.state, level
         world.state = lambda radius=120: state(radius) | {"monsters": [{"id": 7, "name": "Beira", "type": "Metadata/Monsters/UrchinHagBoss", "rarity": "Unique",
             "level": 4, "life": 500, "maximum_life": 500, "x": x, "y": 200, "distance": abs(world.x - x) + abs(world.y - 200), "aggro": awake, "on_you": awake,
             "reach": 5, "speed": 20, "cursed": False}]}
@@ -641,8 +647,31 @@ class Playing(unittest.TestCase):
         world, _, _ = self.boss(1, 230, awake=True, seconds=8)
         self.assertGreater(abs(world.x - 230) + abs(world.y - 200), 60)
 
+    def test_she_leaves_the_ground_marked_for_a_blast(self):
+        world = self.field()
+        state, step, hurt = world.state, world.step, []
+        def blast():        # every four seconds one where she stands, 1.5 seconds before it lands
+            turn = world.now % 4
+            if turn < 0.1:
+                world.mark = world.x, world.y
+            return [{"shape": "circle", "x": world.mark[0], "y": world.mark[1], "to_x": world.mark[0], "to_y": world.mark[1],
+                     "radius": 30, "in": 1.5 - turn, "speed": 0, "angle": 0}] if turn < 1.5 else []
+        def watch(dt):
+            step(dt)
+            for d in blast():
+                if d["in"] <= 0.1:
+                    hurt.append(((world.x - d["x"]) ** 2 + (world.y - d["y"]) ** 2) ** 0.5 < 30)
+        world.mark = 200, 200
+        world.state = lambda radius=120: state(radius) | {"dangers": blast()}
+        world.step = watch
+        self.play(world, 24)
+        self.assertGreater(len(hurt), 3)
+        self.assertLessEqual(sum(hurt), 1)          # the first falls while she still learns her keys
+
     def test_at_its_level_it_is_a_boss_like_any(self):
-        self.assertNotIn("too_strong", self.boss(4, 270)[2])
+        _, nearest, events = self.boss(4, 270)
+        self.assertNotIn("too_strong", events)
+        self.assertLess(nearest, 45)
 
     def test_unknown_gear_is_identified_and_the_rest_is_dropped(self):
         unknown = gear("Unknown", {"boots": []}, {}, id=6, rarity="Rare", identified=False)

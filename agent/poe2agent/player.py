@@ -3,7 +3,7 @@ import math
 
 from . import quests
 from .build import gem_key, junk, kind, next_buy, next_gem, next_orb, next_passive, next_socket, uncut_level, unseen_rare, upgrade, worth_a_scroll
-from .fight import best_way, blows
+from .fight import best_way, blows, struck
 from .nav import NEAREST, STEP, AreaMap, distance
 from .planner import by_rules, options
 
@@ -148,7 +148,7 @@ class Agent:
             self.doing = "talk"
             self.body.attack(False)
             return self.body.move(())       # the dialogue goes on by itself
-        if self.leave_alone(state, at, now):
+        if self.leave_alone(state, at, now) or self.out_of_blast(state, at, now):
             return
         if now >= self.running_until and (self.fight(state, at, now) or self.raise_dead(state, now) or self.loot(state, at, now)):
             return
@@ -826,6 +826,33 @@ class Agent:
         back = next((p for p in reversed(self.trail) if distance(p, (boss["x"], boss["y"])) > SHUN + 40), None)
         if back is None or not self.walk(at, back, now, sprint=True):
             self.body.move(self.calibration.keys(at[0] - boss["x"], at[1] - boss["y"]))
+        return True
+
+    def out_of_blast(self, state, at, now):
+        """The ground marked for a wide blast: out of it the nearest way, whatever else goes on. The small ones stand_clear steps away from."""
+        speed = self.config["fight"]["caster"]["speed"]
+        wide = [d for d in state.get("dangers", ()) if d["shape"] == "circle" and d["radius"] > 12 and d["in"] > 0]
+        over = [d for d in wide if struck(d, at, d["in"])]
+        if not over:
+            return False
+        ways = []
+        for k in range(16):
+            x, y = math.cos(k * math.pi / 8), math.sin(k * math.pi / 8)
+            far = next((f for f in range(4, 64, 4) if not any(struck(d, (at[0] + x * f, at[1] + y * f), d["in"]) for d in wide)), None)
+            there = at[0] + x * (far or 0), at[1] + y * (far or 0)
+            if far and self.map.is_open(there) and self.map.sees(at, there):
+                woken = sum(not m["aggro"] and distance(there, (m["x"], m["y"])) < 30 for m in state["monsters"])
+                ways.append((far + 3 * woken, x, y, far))
+        soon = min(d["in"] for d in over)
+        if not ways or min(ways)[3] / (1.5 * speed) > soon + 0.1:
+            return False            # no way out in time: better to fight on
+        _, x, y, far = min(ways)
+        self.doing, self.path = "out of blast", []
+        self.body.attack(False)
+        self.body.move(self.calibration.keys(x * far, y * far))
+        self.sprint = far / speed > soon - 0.4
+        if state["player"]["busy"] > 0.2 and self.sprint and self.once("roll", now, 1.0, lambda: None):
+            self.body.tap(self.config["keys"]["dodge"])         # a roll breaks off a cast
         return True
 
     def flee(self, state, at, near, away, rules, caster, now):

@@ -257,6 +257,26 @@ public partial class MonsterSkillsPoe2Tests
     }
 
     [Fact]
+    public void The_agent_is_told_of_the_blast_from_when_its_mark_is_on_the_ground()
+    {
+        var session = InWorld(true, Monster(HagId, 220));
+        double? shown = null, landed = null;
+        for (double now = 0.05; now < 9 && landed is null; now += 0.05)
+        {
+            var sent = session.Tick(now).ToList();
+            var wide = session.AgentView(now, 0)!.Dangers.Where(d => d.Shape == "circle" && d.Radius > 27).ToList();
+            if (shown is null && wide.Count > 0)
+            {
+                shown = now;
+                Assert.Contains(sent, m => m[0] == 0x02 && m[1] == 0xf7);          // the client gets the mark at that moment
+                Assert.InRange(wide[0].In, 1.3, 1.47);
+            }
+            else if (shown is not null && wide.Count == 0) landed = now;
+        }
+        Assert.InRange(landed!.Value - shown!.Value, 1.35, 1.55);
+    }
+
+    [Fact]
     public void The_generated_hag_carries_its_released_effect()
     {
         if (!File.Exists(Poe2MonsterSkills.DefaultPath)) return;            // data/ is not in the repository

@@ -19,6 +19,26 @@ public sealed partial class InstanceSessionPoe2
     // Wider than the server's own test by the walk's rounding.
     const double DangerSlack = 0.5;
 
+    // The regular monsters' skills under way (MonsterSkills.cs): what strikes, from when a client shows it and when it lands.
+    // Move: it is the monster's own movement that shows it, not something on the ground.
+    private readonly List<(AgentDanger Danger, double Shown, double At, int Monster, bool NeedsAlive, bool Move)> _kitDangers = [];
+
+    private void ShowKitDanger(int i, AgentDanger danger, double now, double at, bool needsAlive, double? ground = null)
+    {
+        _kitDangers.RemoveAll(d => d.At <= now);
+        _kitDangers.Add((danger, ground ?? now, at, i, needsAlive, ground is null));
+    }
+
+    // What a geometry skill covers, as the nearest of the shapes above; a ring counts whole.
+    private static AgentDanger ShapeOf(Poe2GeometryAttack.Cast cast)
+    {
+        double size = Poe2ClientReach.Player.TargetingSize, x = cast.Centre.X, y = cast.Centre.Y;
+        if (cast.Data.Shape == 3) return Flight(x, y, cast.Direction.X, cast.Direction.Y, cast.Length, cast.Width + size, 0, 0);
+        double half = cast.Arc * 90 / Math.PI;
+        return cast.Data.Shape == 1 || half >= 175 || cast.Direction is (0, 0) ? Circle(x, y, cast.Radius + size, 0)
+            : new("cone", x, y, Math.Round(x + cast.Direction.X * 10, 1), Math.Round(y + cast.Direction.Y * 10, 1), Math.Round(cast.Radius + size + DangerSlack, 1), 0, Angle: Math.Round(half, 1));
+    }
+
     private IReadOnlyList<AgentDanger> AgentDangers(double now)
     {
         var found = new List<AgentDanger>();
@@ -33,6 +53,9 @@ public sealed partial class InstanceSessionPoe2
             else if (_monsters[i].Ranged is { Projectile: { } shot } thrown)
                 found.Add(Flight(s.SwingFrom.X, s.SwingFrom.Y, s.AimAt.X - s.SwingFrom.X, s.AimAt.Y - s.SwingFrom.Y, thrown.Reach + ShotOvershootCells, shot.Width, wait, shot.CellsPerSecond) with { By = Who(i) });
         }
+        foreach (var kit in _kitDangers)
+            if (kit.Shown <= now && now < kit.At && (!kit.NeedsAlive || MonsterAliveInWorld(kit.Monster)))
+                found.Add(kit.Danger with { In = Math.Round(kit.At - now, 2), By = kit.Move ? Who(kit.Monster) : null });
         foreach (var shot in _monsterShots)
         {
             var projectile = shot.Attack.Projectile!;
