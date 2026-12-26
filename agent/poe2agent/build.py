@@ -5,11 +5,12 @@ import re
 
 
 def worth(stats, weights):
-    """The sum of what an item's or a passive's stats are worth. A weapon's damage counts per second."""
+    """The sum of what an item's or a passive's stats are worth. A weapon's damage counts per second, its own spell's with
+    the spell damage on the weapon: that is all the spell damage of gear does here."""
     stats = dict(stats)
     for hit, seconds, per_second in (("hit", "attack_seconds", "attack_dps"), ("spell_hit", "spell_seconds", "spell_dps")):
         if stats.get(seconds):
-            stats[per_second] = stats.get(hit, 0) / stats[seconds]
+            stats[per_second] = stats.get(hit, 0) / stats[seconds] * (1 + stats.get("spell_damage_+%", 0) / 100 if hit == "spell_hit" else 1)
     return sum(value * weights.get(name, 0) for name, value in stats.items())
 
 
@@ -25,6 +26,8 @@ def resists(items, needed):
 def gain(item, place, worn, rules):
     """What the item is worth in this place over what comes off. The server's takes_off does not know of what is only planned."""
     off = {place["slot"], *place["takes_off"]}
+    if "weapon" in off and "weapon" in worn and worn["weapon"]["stats"].get("spell_hit") and not item["stats"].get("spell_hit"):
+        return float("-inf")        # half of the wands have no bolt of their own: she would fight with her fists
     more = worth(item["stats"], rules["weights"]) - sum(worth(worn[s]["stats"], rules["weights"]) for s in off if s in worn)
     if rules.get("resist_needed"):
         before, stays = worn.values(), [g for s, g in worn.items() if s not in off]
@@ -41,6 +44,7 @@ def upgrade(item, worn, rules):
 
 
 HANDS = "weapon", "offhand"
+FLASKS = "life_flask", "mana_flask"
 
 
 def wearing(gear, rules):
@@ -56,8 +60,9 @@ def wearing(gear, rules):
 
 
 def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
-    """What to buy now, or None, and the gold to save for a better weapon. The best thing for the hands it can pay comes first,
-    then a weapon nobody has seen yet; the rest is bought from what is not being saved, and never takes most of the gold."""
+    """What to buy now, or None, and the gold to save for a better weapon. A better flask comes first, life
+    before mana, unless it takes too much of the gold, then the best thing for the hands it can pay, then a weapon nobody has seen yet; the
+    rest is bought from what is not being saved, and never takes most of the gold."""
     worn = wearing(gear, rules)
     others, offers = [o for o in offers if o["gear"] is None], [o for o in offers if o["gear"]]
     found = []
@@ -67,6 +72,11 @@ def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
             place = next(p for p in offer["gear"]["places"] if p["slot"] == slot)
             found.append((gain(offer["gear"], place, worn, rules), -offer["gold"], offer, slot))
     found.sort(key=lambda f: f[:2], reverse=True)
+    for flask, most in zip(FLASKS, shop["flask_shares"]):
+        better = next((f[2] for f in found if f[3] == flask), None)
+        if better and better["gold"] <= gold * most:
+            return better, saving
+    found = [f for f in found if f[3] not in FLASKS]
     weapons = [f[2] for f in found if f[3] in HANDS]
     for offer in weapons:
         if offer["gold"] <= gold:

@@ -69,6 +69,16 @@ class Shop(unittest.TestCase):
         self.assertEqual(self.buy([offer(1, 1500, amulet)], 1825), (None, 0))
         self.assertEqual(self.buy([offer(1, 1500, amulet)], 4000), (1, 0))
 
+    def test_the_flasks_come_before_the_weapon(self):
+        def flask(id, gold, slot, **stats):
+            return offer(id, gold, gear(f"{slot} {gold}", {slot: [slot]}, stats))
+        worn = (WAND, SCEPTRE, gear("Lesser Life Flask", {}, {"flask_life": 50}, "life_flask"), gear("Lesser Mana Flask", {}, {"flask_mana": 50}, "mana_flask"))
+        life, mana = flask(1, 50, "life_flask", flask_life=90), flask(2, 50, "mana_flask", flask_mana=70)
+        self.assertEqual(self.buy([offer(3, 60, wand()), mana, life], 60, worn), (1, 0))
+        self.assertEqual(self.buy([offer(3, 60, wand()), mana], 60, worn), (3, 0))      # a mana flask may take half of it
+        self.assertEqual(self.buy([offer(3, 60, wand()), mana], 110, worn), (2, 0))
+        self.assertEqual(self.buy([flask(1, 50, "life_flask", flask_life=50)], 100, worn), (None, 0))
+
     def test_a_random_wand_is_bought_with_a_scroll_to_see_it(self):
         offers = [unseen(1, 300), unseen(2, 300, "Random Bow"), unseen(3, 25, "Scroll of Wisdom")]
         self.assertEqual(self.buy(offers, 1000), (3, 0))
@@ -248,6 +258,20 @@ class Gear(unittest.TestCase):
         self.assertIsNone(upgrade(gear("Staff", {"weapon": ["weapon", "offhand"]}, {"spell_hit": 20, "spell_seconds": 1}), self.worn, GEAR))
         self.assertIsNone(upgrade(gear("Cap", {"helmet": []}, {"energy_shield": 50}, usable=False), self.worn, GEAR))
 
+
+    def test_a_wand_without_a_bolt_of_its_own_never_takes_the_place_of_one_with(self):
+        attuned = gear("Attuned Wand", {"weapon": ["weapon"]}, {"spell_skill_gem_level_+": 5})
+        self.assertIsNone(upgrade(attuned, self.worn, GEAR))
+        self.assertEqual(upgrade(attuned, {"weapon": attuned | {"stats": {}}}, GEAR), "weapon")
+
+    def test_what_the_server_does_not_count_on_gear_is_worth_nothing(self):
+        focus = gear("Focus", {"offhand": []}, {"minion_damage_+%": 40, "chaos_damage_+%": 40, "base_cast_speed_+%": 20, "spell_damage_+%": 40})
+        self.assertIsNone(upgrade(focus, {"weapon": WAND}, GEAR))
+        self.assertEqual(upgrade(wand(10), {"weapon": WAND}, GEAR), "weapon")       # but on the wand it raises the bolt
+
+    def test_boots_are_for_their_speed(self):
+        slow, fast = gear("A", {"boots": ["boots"]}, {"energy_shield": 45}), gear("B", {"boots": ["boots"]}, {"energy_shield": 20, "base_movement_velocity_+%": 10})
+        self.assertEqual(upgrade(fast, {"boots": slow}, GEAR), "boots")
 
     def test_a_scroll_is_for_what_may_be_better(self):
         def unknown(rarity, slots, **more):

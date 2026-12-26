@@ -649,8 +649,11 @@ class Agent:
                 return
 
     def gear_rules(self, state):
-        """[gear], with the resistances that still help: none where the server does not count them (its combat rules are off)."""
+        """[gear], with the resistances that still help and the weights of armour and the like: none where the server does not
+        count them (its combat rules are off)."""
         rules = self.config["gear"]
+        if state["player"].get("resists"):
+            rules = rules | {"weights": rules["weights"] | rules["weights_in_combat"]}
         needed = rules["resist_to"] + (rules["resist_later"] if state["area"].get("act", 1) > 3 else 0) if state["player"].get("resists") else 0
         return rules | {"resist_needed": needed}
 

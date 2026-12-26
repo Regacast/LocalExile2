@@ -78,37 +78,36 @@ orbs = [                          # an orb, what it is used on, and the item's l
     ["CurrencyUpgradeMagicToRare", "Magic", 0.6], ["CurrencyAddModToRare", "Rare", 0.6],
 ]
 
-[gear.weights]                    # what one point of a stat is worth (Stats Ids, and the feed's own names). Low: this server does not count it on gear
+[gear.weights]                    # what one point of a stat is worth (Stats Ids, and the feed's own names). What is not here does nothing on gear on this server: minion, chaos and spell damage, cast speed
 attack_dps = 3
-spell_dps = 5
+spell_dps = 5                     # with the weapon's own spell damage
 grants_minions = 100              # a sceptre's skeletons hold the line: nothing else in the off hand is worth them
 granted_minion_level = 8          # Game_POE2_GEAR_GEM_LEVELS, as the gem levels
-"minion_skill_gem_level_+" = 25
+"minion_skill_gem_level_+" = 25   # the guides' first wish on sceptre, helmet and amulet
 "spell_skill_gem_level_+" = 25
 "chaos_spell_skill_gem_level_+" = 20
-spirit = 0.4
-"minion_damage_+%" = 0.2
-"spell_damage_+%" = 0.5
-"wand_mod_all_spell_damage_+%_final" = 0.8
-"chaos_damage_+%" = 0.2
-"base_cast_speed_+%" = 0.3
+spirit = 0.7                      # more minions
+"base_movement_velocity_+%" = 4   # the guides' only wish for boots: the campaign is mostly walking
 energy_shield = 1
 base_maximum_life = 1
-"maximum_life_+%" = 1.5
+"maximum_life_+%" = 2
 base_maximum_mana = 0.4
+"maximum_mana_+%" = 0.5
 base_maximum_energy_shield = 1
-additional_intelligence = 0.8
-additional_all_attributes = 1
-additional_strength = 0.4
-"base_movement_velocity_+%" = 2
-"mana_regeneration_rate_+%" = 0.2
+"maximum_energy_shield_+%" = 1
+additional_intelligence = 1.2     # 2 mana, and what gems and gear ask for
+additional_strength = 2           # 2 life
+additional_all_attributes = 3
+flask_life = 0.3
+flask_mana = 0.2
+
+[gear.weights_in_combat]          # these too, only where the server counts resistances and the like (its combat rules, off here)
 armour = 0.05
 evasion = 0.05
 block = 0.2
+"mana_regeneration_rate_+%" = 0.2
 base_life_regeneration_rate_per_minute = 0.02
 "base_chaos_damage_resistance_%" = 0.1
-flask_life = 0.3
-flask_mana = 0.1
 
 [shop]                            # the camp's vendors, whose stock changes with each level ("offline" only)
 enabled = true
@@ -121,6 +120,7 @@ gamble = ["Random Wand"]          # what it buys unseen: magic or better, one a 
 scrolls = 2                       # Scrolls of Wisdom it keeps, to see what a random one is
 save_up_to = 3                    # a weapon it cannot pay is saved for, up to so many times the gold it has
 share = 0.4                       # the most of its gold one thing that is not for the hands may take
+flask_shares = [1, 0.5]           # and a better life flask, a better mana flask: both come before the weapon
 
 [passives]                        # a levelling guide's points first, then the best value for the points it takes. Weapon set points are left: each costs a common point too, and she fights with one set
 enabled = true
