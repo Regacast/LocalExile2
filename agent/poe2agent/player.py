@@ -842,7 +842,11 @@ class Agent:
         within = rules["within"] if self.goal == "explore" else rules["within_running"]
         for item in state["items"]:
             quest = self.quests and item.get("quest")
-            if item["distance"] > (120 if quest else within) or self.skipped_loot.get(item["id"], 0) > now:
+            near = 120 if quest else within
+            rare = item.get("gear") and unseen_rare(item["gear"])
+            if near < item["distance"] <= rules["within_worth"] and item["name"] not in rules["only"] and item.get("fits", True) and (rare or self.wants(item, state)):
+                near = rules["within_worth"]        # better gear, a rare, an orb or a gem is worth a few steps more than gold
+            if item["distance"] > near or self.skipped_loot.get(item["id"], 0) > now:
                 continue
             if quest:
                 if not item.get("fits", True) and item["distance"] <= 5 and hasattr(self.body, "drop"):
@@ -850,7 +854,7 @@ class Agent:
             elif item["name"] in rules["skip"]:
                 continue
             elif rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
-                if item["distance"] > rules["within_to_sell"] or not item["fits"] or not self.sells(item["gear"]) or kind(item["gear"]) in self.left:
+                if item["distance"] > rules["within_worth" if rare else "within_to_sell"] or not item["fits"] or not self.sells(item["gear"]) or kind(item["gear"]) in self.left:
                     continue
             elif not item["fits"] and item["name"] not in rules["only"] and item["distance"] <= 5 and hasattr(self.body, "drop"):
                 self.once("room", now, 1.0, lambda: self.make_room(state))

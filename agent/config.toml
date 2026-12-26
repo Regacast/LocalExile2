@@ -60,6 +60,7 @@ steps = [9, 22]                   # cells of the ways it looks at
 enabled = true
 within = 40
 within_running = 12
+within_worth = 25                 # for better gear, orbs, gems and unidentified rares, also while it is on its way
 only = ["Gold"]                   # besides better gear, uncut gems it can use and what it sells; [] takes everything
 within_to_sell = 15               # how far it goes for a thing it only sells
 skip = []

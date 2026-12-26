@@ -573,6 +573,27 @@ class Playing(unittest.TestCase):
         self.assertEqual(lying(rag, away=70), (False, []))
         self.assertEqual(lying(rag, fits=False), (False, []))
 
+    def test_what_is_worth_more_than_gold_is_worth_a_few_steps_more(self):
+        world = World(gear=[WAND, SCEPTRE], scrolls=0)
+        world.sell = lambda id: None
+        agent = Agent(CONFIG, world, world, Planner(CONFIG["llm"], print), lambda *_, **__: None)
+        agent.calibration.vectors.update({"w": (0, 1), "s": (0, -1), "a": (-1, 0), "d": (1, 0)})
+        state = world.state()
+        agent.notice(state, 0)
+        agent.goal, agent.walk = "quest:x", lambda *_, **__: True
+        at = state["player"]["x"], state["player"]["y"]
+
+        def goes(item, name="Thing", far=20):
+            lies = {"id": 900, "name": name, "class": None, "rarity": "Normal", "stack": 1, "x": at[0] + far, "y": at[1], "distance": far, "gear": item, "quest": False, "fits": True}
+            return agent.loot(state | {"items": [lies]}, at, 0)
+        rag = gear("Rag", {"body": []}, {}, rarity="Rare", identified=False, usable=False, sells=30)
+        self.assertTrue(goes(rag))
+        self.assertTrue(goes(CAP))
+        self.assertTrue(goes(None, "Regal Orb"))
+        self.assertFalse(goes(rag | {"rarity": "Magic"}))
+        self.assertFalse(goes(None, "Gold"))
+        self.assertFalse(goes(rag, far=30))
+
     def test_the_higher_her_level_the_less_she_stoops_for(self):
         world = World()
         agent = Agent(CONFIG, world, type("Body", (), {"sell": None})(), Planner(CONFIG["llm"], print), print)
