@@ -65,6 +65,6 @@ public sealed partial class InstanceSessionPoe2
         if (_mainInventory.Remove(entry.Id) is not { } removed) return [];
         ItemsChanged();
         if (!_mainInventory.Items.Any(e => e.Item.TypeHash == entry.Item.TypeHash)) _questFlags.Remove(quest.Held);
-        return [removed, .. SetQuestFlags([used])];
+        return [removed, .. SetQuestFlags(_quests.ChosenFlag(quest) is { } chosen ? [used, chosen] : [used])];
     }
 }

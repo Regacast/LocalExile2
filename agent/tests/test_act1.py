@@ -18,13 +18,14 @@ PLACES = {
     "G1_7": [Place("gate", "/GraveyardArenaDoorBlocker", (("GraveyardKey1Held", "GraveyardKey2Held"), (), ("GraveyardKeysUsed",))),
              Place("boss", "/BitterGuyBoss", ((), (), ("BitterGuyDestroyed", "item:RingOfTheCountHeld")))],
     "G1_11": [Place("boss", "/CrowBellBoss_", ((), (), ("item:CrowbellSkillBookHeld",)))],
-    "G1_12": [Place("boss", "/VoodooKingBoss3", ((), (), ("CanopyQuestBossDefeated",)))],
+    "G1_12": [Place("boss", "/VoodooKingBoss3", ((), (), ("CanopyQuestBossDefeated", "item:SpiritDraught1Held")))],
     "G1_13_1": [Place("chest", "/Lutebox", ((), (), ("item:UnaLuteQuestHaveLute",)))],
     "G1_13_2": [Place("boss", "/GuillotineExecutioner", ((), (), ("ExecutionerSlain",))),
                 Place("npc", "/ExecutionerFemaleNPC", (("ExecutionerSlain",), (), ("ExecutionerFemaleNPCIntroduction",)))],
-    "G1_15": [Place("boss", "/BaronBossHumanForm", ((), (), ("IronCountKilled",)), floor=2)],
+    "G1_15": [Place("boss", "/ManorGargoyleBoss", ((), (), ("item:ManorGargoyleHeld",)), floor=1), Place("boss", "/BaronBossHumanForm", ((), (), ("IronCountKilled",)), floor=2)],
 }
-BOOKS = {"CrowbellSkillBookHeld": "CrowbellSkillBookUsed", "UnaSkillBookHeld": "UnaSkillBookUsed"}
+BOOKS = {"CrowbellSkillBookHeld": "CrowbellSkillBookUsed", "UnaSkillBookHeld": "UnaSkillBookUsed",
+         "SpiritDraught1Held": "SpiritDraught1Used", "ManorGargoyleHeld": "ManorGargoyleUsed"}
 # Ogham Manor: up a stair to the middle, and by the lift to the Count and back.
 MANOR = {"G1_15": [("Stairs", 0, 1), ("Stairs", 1, 0), ("Lift", 1, 2), ("Lift", 2, 1)]}
 
@@ -34,7 +35,7 @@ class Act1(unittest.TestCase):
         world = Campaign(PLACES, ("G1_town", "G2_town"), "G1_7", OPENED, waypoints=("G1_town",), floors=MANOR, books=BOOKS)
         done, log = play(world, "Visited-G2_1", 2400)
         self.assertEqual(world.area, "G2_1", [v for e, v in log if e == "quest_put_off"])
-        steps = [s for s in act1.STEPS if s.id not in ("runes", "spikes", "stakes", "una", "summon", "roots", "devourer", "devourer_reward")]
+        steps = [s for s in act1.STEPS if s.id not in ("runes", "spikes", "stakes", "una", "summon", "roots", "devourer", "devourer_reward", "beira")]
         self.assertEqual(sorted(done), sorted(s.id for s in steps))
         self.assertEqual([i for i in done if i in {s.id for s in steps if s.main}], ["asinia", "draven", "gate", "lachlann", "geonor"])
         self.assertLessEqual(set(BOOKS.values()), world.flags)

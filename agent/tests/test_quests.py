@@ -12,7 +12,7 @@ from .test_agent import config
 
 ROUTE = quests.ROUTE
 FREED = ["TreeOfSoulsMentorReleased", "UnaHoodedOneInjuredGoToGrimTangle"]
-OPENED = [*FREED, "MudBurrowerQuestRewardTaken", "MudBurrowerQuestDefeatedMudBurrower", "UnaGrimTangleSummonAllySummoned", "GrimTangleRootsUnblocked"]
+OPENED = [*FREED, "MudBurrowerQuestRewardTaken", "MudBurrowerQuestDefeatedMudBurrower", "CroneDropUsed", "UnaGrimTangleSummonAllySummoned", "GrimTangleRootsUnblocked"]
 
 
 def state(area="G1_4", level=4, flags=(), exits=("G1_2", "G1_5", "G1_6"), waypoints=("G1_town",), landmarks=(), town=False):
@@ -29,9 +29,9 @@ class Order(unittest.TestCase):
         return [s.id for s in quests.open_steps(set(flags))]
 
     def test_the_main_steps_come_one_after_the_other(self):
-        self.assertEqual(self.ids([]), ["runes", "devourer"])
-        self.assertEqual(self.ids(act1.RUNES), ["spikes", "devourer"])
-        self.assertEqual(self.ids(["TreeOfSoulsRedValeRunesForged"]), ["spikes", "devourer"])     # the runes are handed in
+        self.assertEqual(self.ids([]), ["runes", "devourer", "beira"])
+        self.assertEqual(self.ids(act1.RUNES), ["spikes", "devourer", "beira"])
+        self.assertEqual(self.ids(["TreeOfSoulsRedValeRunesForged"]), ["spikes", "devourer", "beira"])     # the runes are handed in
         self.assertEqual(self.ids(OPENED), ["asinia"])
         self.assertEqual(self.ids([*OPENED, "GraveyardKey1Held"]), ["draven"])
 
@@ -51,11 +51,11 @@ class Goals(unittest.TestCase):
         return list(quests.goals(state(**values), explored_out, memory or {}, ROUTE))
 
     def test_a_quest_it_is_strong_enough_for_comes_before_all_else(self):
-        self.assertEqual(self.goals(), ["quest:runes"])
-        self.assertEqual(self.goals(level=5), ["quest:runes", "quest:devourer"])
+        self.assertEqual(self.goals(), ["quest:runes", "quest:beira"])
+        self.assertEqual(self.goals(level=5), ["quest:runes", "quest:devourer", "quest:beira"])
 
     def test_what_can_be_done_here_comes_before_the_way_elsewhere(self):
-        self.assertEqual(self.goals(level=5, area="G1_5", exits=("G1_4",), flags=act1.RUNES), ["quest:spikes", "quest:devourer"])
+        self.assertEqual(self.goals(level=5, area="G1_5", exits=("G1_4",), flags=act1.RUNES), ["quest:spikes", "quest:devourer", "quest:beira"])
         self.assertEqual(self.goals(level=5, area="G1_town", exits=("G1_2",), flags=act1.RUNES), ["quest:spikes"])
 
     def test_too_weak_it_fights_where_the_route_would(self):
@@ -68,8 +68,8 @@ class Goals(unittest.TestCase):
 
     def test_what_kills_it_again_and_again_waits_for_a_level(self):
         memory = {"quest_deaths": {"devourer": (3, 5)}}
-        self.assertEqual(self.goals(memory, level=5), ["quest:runes"])
-        self.assertEqual(self.goals(memory, level=6), ["quest:runes", "quest:devourer"])
+        self.assertEqual(self.goals(memory, level=5), ["quest:runes", "quest:beira"])
+        self.assertEqual(self.goals(memory, level=6), ["quest:runes", "quest:devourer", "quest:beira"])
 
     def test_the_rules_take_the_first(self):
         choices = quests.goals(state(level=5), False, {}, ROUTE)
