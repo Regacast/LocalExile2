@@ -7,6 +7,7 @@ NEXT_TO         area -> the areas its exits lead to on foot
 CLOSED_UNTIL    (area, area) -> the flag that opens the way between them
 ROUTE           (area, level) rows: where to gain levels, in the order of the act
 TELLS           (area, area it leads to or step) or area -> how speedrunners find the way there, where it is not along the wall
+THROUGH         (area, area it leads to) -> the end of the type of a place the way there leads through; may be left out
 NAMES           area -> its name, for the map page
 """
 from typing import NamedTuple

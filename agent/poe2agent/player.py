@@ -80,6 +80,7 @@ class Agent:
         self.rares = {}                         # the rares seen here: id -> name, the nearest she came, the last distance
         self.shunned, self.leaving = {}, None   # the bosses here she is too weak for: id -> where; and since when she runs from one
         self.faced = set()                      # those that would not let her go
+        self.passed = None      # (when she entered, where to) of the last place she went through on her way (quests.through)
         self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
 
     def start_over(self):
@@ -394,6 +395,14 @@ class Agent:
     def look_round(self, at, now, what=None):
         """Fair play: the place is not known yet, so it looks for it, as runners look for what it wants: an area or a quest step.
         False once all is seen, by every stair and lift it came upon too."""
+        door = quests.through(self.area, what, self.state["landmarks"])
+        if door and self.passed != (self.entered, what):
+            where = door["x"], door["y"]
+            if distance(at, where) > 6 and now < self.ready_at.setdefault(("through", self.entered, what), now + 60 + distance(at, where) / 8):
+                self.go(at, where, now, near=4)
+                self.idle_since = None
+                return True
+            self.passed, self.map.came_in, self.exploring = (self.entered, what), at, None      # from here on she looks for it
         tell, looking = quests.tell(self.area, what), self.exploring and not self.map.was_seen(self.exploring)
         if not looking and self.map.unexplored(at, NEAREST) is None:
             new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]

@@ -95,7 +95,10 @@ ROUTE = [
 TELLS = {
     ("G1_4", "G1_6"): NEAREST,      # orange mushrooms lead there (note.com): the feed has none. The nearest unseen place first did best of all
     "G1_6": STRAIGHT_ON,            # "straight or spiral: keep pushing forward along open paths" (note.com)
+    ("G1_7", "G1_11"): STRAIGHT_ON,
 }
+# The way on leads through the memorial gate and Lachlann's arena behind it.
+THROUGH = {("G1_7", "G1_11"): "/GraveyardArenaDoorBlocker"}
 NAMES = {
     "G1_town": "Clearfell Encampment", "G1_1": "The Riverbank", "G1_2": "Clearfell", "G1_3": "Mud Burrow", "G1_4": "The Grelwood",
     "G1_5": "The Red Vale", "G1_6": "The Grim Tangle", "G1_7": "Cemetery of the Eternals", "G1_8": "Mausoleum of the Praetor",

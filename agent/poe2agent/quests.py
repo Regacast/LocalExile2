@@ -58,6 +58,12 @@ def tell(area, what):
     return TELLS.get((area, what)) or TELLS.get(area) or ALONG_THE_WALL
 
 
+def through(area, what, landmarks):
+    """The place she knows of that the way to an area leads through, or None."""
+    kind = next((act.THROUGH[area, what] for act in ACTS if (area, what) in getattr(act, "THROUGH", ())), None)
+    return next((l for l in landmarks if kind and l["type"].endswith(kind)), None)
+
+
 def finished(step, flags):
     return any(all(f in flags for f in group) for group in step.done)
 

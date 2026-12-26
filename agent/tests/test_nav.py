@@ -194,6 +194,26 @@ class Tells(unittest.TestCase):
         self.assertIsNotNone(area.unexplored((70, 70), NEAREST))
         self.assertIn("look all over", tried)
 
+    def test_it_looks_for_the_hunting_grounds_behind_the_memorial_gate(self):
+        gate = {"id": 9, "kind": "gate", "type": "Metadata/Terrain/Gallows/Act1/1_7/Objects/GraveyardArenaDoorBlocker", "x": 70, "y": 40}
+        self.assertEqual(quests.through("G1_7", "G1_11", [gate]), gate)
+        self.assertIsNone(quests.through("G1_7", "G1_8", [gate]))
+        self.assertIsNone(quests.through("G1_7", "G1_11", []))
+        area, went, looked = AreaMap(), [], []
+        area.add({"rows": ground(141, (0, 0, 141, 141)), "left": 0, "top": 0, "player_x": 70, "player_y": 120, "seen": 30})
+        agent = SimpleNamespace(map=area, area="G1_7", exploring=None, state={"landmarks": [gate]}, entered=5, ready_at={}, passed=None, goal="quest:crowbell",
+                                quest_since=0, idle_since=None, go=lambda at, to, now, near: went.append(to), explore=lambda at, now, tell: looked.append((at, tell)))
+        self.assertTrue(Agent.look_round(agent, (70, 120), 1.0, "G1_11"))
+        self.assertEqual((went, looked), ([(70, 40)], []))
+        self.assertTrue(Agent.look_round(agent, (70, 45), 9.0, "G1_11"))
+        self.assertTrue(Agent.look_round(agent, (70, 20), 12.0, "G1_11"))       # once through she does not go back to it
+        self.assertEqual((len(went), looked), (1, [((70, 45), STRAIGHT_ON), ((70, 20), STRAIGHT_ON)]))
+        self.assertEqual(area.came_in, (70, 45))
+        agent.passed, agent.entered = None, 6
+        Agent.look_round(agent, (70, 120), 20.0, "G1_11")
+        Agent.look_round(agent, (70, 120), 200.0, "G1_11")      # it cannot get there: she looks everywhere, as before
+        self.assertEqual((len(went), len(looked)), (2, 3))
+
     def test_on_a_second_visit_it_does_not_look_where_it_looked_before(self):
         rows = ground(141, (0, 60, 141, 80))
         area, view = AreaMap(), {"rows": rows, "left": 0, "top": 0, "player_x": 70, "player_y": 70, "seen": 62}
