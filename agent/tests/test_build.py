@@ -294,7 +294,9 @@ class Gems(unittest.TestCase):
     def test_it_waits_for_the_level_and_goes_on_past_the_list(self):
         have = [{"name": n, "level": 3} for n in ("Contagion", "Ice Nova", "Unearth", "Essence Drain", "Skeletal Sniper")]
         self.assertIsNone(next_gem([self.uncut(4, needs=10)], have, 9, GEMS))
-        self.assertEqual(next_gem([self.uncut(4, needs=10)], have, 10, GEMS), (9, "Contagion"))
+        self.assertEqual(next_gem([self.uncut(4, needs=10)], have, 10, GEMS), (9, "Enfeeble"))
+        have.append({"name": "Enfeeble", "level": 4})
+        self.assertEqual(next_gem([self.uncut(4, needs=10)], have, 10, GEMS), (9, "Essence Drain"))
         self.assertIsNone(next_gem([self.uncut(1)], have, 10, GEMS))
 
     def test_the_name_tells_the_kind_and_level(self):
@@ -310,20 +312,48 @@ class Gems(unittest.TestCase):
             bag, have = [u for u in bag if u["id"] != id], [*have, {"name": name, "level": 9}]
         self.assertEqual([g["name"] for g in have], ["Contagion", "Unearth", "Essence Drain", "Enfeeble"])
 
+    def spirit(self, level, *fits, kind="skill"):
+        return self.uncut(level) | {"kind": kind, "spirits": [{"name": n, "spirit": s, "minions": True} for n, s in fits]}
+
     def test_more_minions_as_far_as_the_spirit_goes(self):
-        spirits = [{"name": n, "spirit": s, "minions": m} for n, s, m in (("Herald of Ash", 30, False), ("Infernal Hound", 30, True), ("Skeletal Reaver", 60, True))]
-        uncut = self.uncut(4) | {"kind": "spirit", "spirits": spirits}
-        self.assertEqual(next_gem([uncut], [], 14, GEMS, spirit=60), (9, "Skeletal Reaver"))
-        self.assertEqual(next_gem([uncut], [], 14, GEMS, spirit=30), (9, "Infernal Hound"))
-        self.assertIsNone(next_gem([uncut], [], 14, GEMS, spirit=10))
-        hound = [{"name": "Infernal Hound", "level": 3, "kind": "spirit"}]
-        self.assertEqual(next_gem([uncut], hound, 14, GEMS, spirit=0), (9, "Infernal Hound"))
-        self.assertIsNone(next_gem([uncut | {"raises": []}], hound, 14, GEMS, spirit=0))       # the attributes are missing
+        have = [{"name": n, "level": 5} for n in (*GEMS["first"], "Ice Nova", "Enfeeble", "Pain Offering")]
+        uncut = self.spirit(5, ("Skeletal Sniper", 37), ("Skeletal Arsonist", 47), ("Skeletal Frost Mage", 49))
+        self.assertEqual(next_gem([uncut], have, 14, GEMS, spirit=60), (9, "Skeletal Sniper"))
+        self.assertIsNone(next_gem([uncut], have, 14, GEMS, spirit=30))
+        self.assertEqual(next_gem([uncut], [*have, {"name": "Skeletal Sniper", "level": 5}], 14, GEMS, spirit=60), (9, "Skeletal Arsonist"))
+
+    def test_what_a_player_cannot_cut_from_it_is_left(self):
+        """The server's list has the Skeletal Reaver and Warrior at any level; the game cuts them from level 9 and never."""
+        have = [{"name": n, "level": 9} for n in (*GEMS["first"], "Ice Nova", "Enfeeble", "Pain Offering", "Despair")]
+        fits = ("Skeletal Reaver", 35), ("Skeletal Warrior", 30), ("Summon Infernal Hound", 30)
+        self.assertIsNone(next_gem([self.spirit(5, *fits)], have, 40, GEMS, spirit=100))
+        self.assertEqual(next_gem([self.spirit(9, *fits)], have, 40, GEMS, spirit=100), (9, "Skeletal Reaver"))
+
+    def test_the_main_skills_are_raised_before_a_new_minion(self):
+        have = [{"name": n, "level": level} for n, level in (("Contagion", 1), ("Unearth", 4), ("Essence Drain", 5), ("Skeletal Sniper", 3))]
+        uncut = self.spirit(5, ("Skeletal Arsonist", 47))
+        self.assertEqual(next_gem([uncut], have, 14, GEMS, spirit=60), (9, "Contagion"))
+        have[0]["level"] = 5
+        self.assertEqual(next_gem([uncut], have, 14, GEMS, spirit=60), (9, "Skeletal Arsonist"))
+        self.assertEqual(next_gem([uncut], have, 14, GEMS), (9, "Enfeeble"))
+
+    def test_raging_spirits_come_with_a_fire_spell_of_the_worst_gem(self):
+        have = [{"name": n, "level": 5} for n in (*GEMS["first"], "Ice Nova")]
+        self.assertEqual(next_gem([self.spirit(4, ("Raging Spirits", 30), ("Herald of Ash", 30), kind="spirit")], have, 14, GEMS, spirit=30), (9, "Raging Spirits"))
+        bag = [self.uncut(5, id=1), self.uncut(1, id=2)]
+        self.assertEqual(next_gem(bag, have, 14, GEMS)[1], "Enfeeble")
+        have.append({"name": "Raging Spirits", "level": 4, "kind": "spirit"})
+        self.assertEqual(next_gem(bag, have, 14, GEMS), (2, "Flame Wall"))
+        have += [{"name": n, "level": 5} for n in ("Enfeeble", "Pain Offering")] + [{"name": "Flame Wall", "level": 1}]
+        self.assertIsNone(next_gem(bag, have, 14, GEMS))                    # it stays at its first level
+        better = self.spirit(5, kind="spirit")
+        self.assertEqual(next_gem([better], have, 14, GEMS), (9, "Raging Spirits"))
+        self.assertIsNone(next_gem([better | {"raises": []}], have, 14, GEMS))      # the attributes are missing
 
     def test_what_the_server_refused_leaves_the_gem_for_the_next_use(self):
         have = [{"name": n, "level": 3} for n in GEMS["first"]]
-        self.assertEqual(next_gem([self.uncut(5)], have, 9, GEMS), (9, "Enfeeble"))
-        self.assertEqual(next_gem([self.uncut(5)], have, 9, GEMS, refused={("skill", 5, "Enfeeble")}), (9, "Contagion"))
+        self.assertEqual(next_gem([self.uncut(5)], have, 9, GEMS), (9, "Essence Drain"))
+        self.assertEqual(next_gem([self.uncut(5)], have, 9, GEMS, refused={("skill", 5, "Essence Drain")}), (9, "Contagion"))
 
     @staticmethod
     def fit(gem, name, **factors):

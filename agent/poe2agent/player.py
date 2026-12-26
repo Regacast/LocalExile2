@@ -791,7 +791,10 @@ class Agent:
             return False        # one of them waits already
         if kind == "support":
             return any(g.get("sockets") for g in state["gems"])
-        # What it could become the feed only says in the bag: a spirit gem is worth a look.
+        # What it could become that stays on the feed only says in the bag: a spirit gem is worth a look, and any while there is Spirit for a minion.
+        have = {g["name"] for g in state["gems"]}
+        if state["player"].get("spirit", {"current": 0})["current"] >= 40 and any(new["name"] not in have and level >= new["from"] for new in self.config["gems"]["persistent"]):
+            return True
         return kind == "spirit" or next_gem([{"id": id, "level": level, "required_level": 0}], state["gems"], 0, self.config["gems"]) is not None
 
     def sells(self, item):

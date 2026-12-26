@@ -132,24 +132,28 @@ def cuts(ready, gems, rules, spirit):
         if name not in have:
             yield from ((u, name) for u in reversed(skills) if u["level"] >= least[name])
     settled = all(name in have for name in rules["first"])
-    for u in reversed(ready):
-        if settled or u.get("kind") == "spirit":
-            yield from ((u, name) for name in persistent(u, have, rules, spirit))
-    for name, wanted in rules["later"] if settled else ():
-        if name not in have:
-            yield from ((u, name) for u in reversed(skills) if u["level"] >= wanted)
-    # Past the guide's list a better gem still raises what is there, the most used first.
     kinds = {g["name"]: g.get("kind", "skill") for g in gems}
-    for name in dict.fromkeys([*rules["raise"], *have]):
-        if name in have:
-            yield from ((u, name) for u in reversed(ready) if u.get("kind", "skill") == kinds[name] and u["level"] > have[name] and raises(u, name))
+    found = []
+    for u in ready:
+        what = u.get("kind", "skill")
+        for name, level in have.items():        # a better gem raises what is there: a level more counts for as much as the skill does in a fight
+            if kinds[name] == what and u["level"] > level and raises(u, name):
+                found.append((rules["raise"].get(name, rules["raise"]["other"]) * (u["level"] - level), u, name))
+        if settled and what == "skill":
+            # A skill that stays at its level is made of the worst gem that does.
+            found += [(new["worth"] - u["level"] / 1000, u, new["name"]) for new in rules["later"]
+                      if new["name"] not in have and u["level"] >= new["from"] and new.get("with", new["name"]) in {*have, new["name"]}]
+        if settled or what == "spirit":
+            found += [(value, u, name) for value, name in persistent(u, have, rules, spirit)]
+    yield from ((u, name) for value, u, name in sorted(found, key=lambda f: (-f[0], -f[1]["level"])) if value > 0)
     yield from supports_to_cut(ready, rules["supports"])
 
 
 def persistent(uncut, have, rules, spirit):
-    """The persistent skills of minions an uncut gem can become that the free Spirit is enough for, the best first."""
-    fits = {s["name"] for s in uncut.get("spirits") or () if s["minions"] and s["spirit"] <= spirit and s["name"] not in have}
-    return [name for name in rules["persistent"] if name in fits]
+    """What an uncut gem can become that stays on and that the free Spirit is enough for, with what each is worth. A player
+    makes none from a gem below its lowest level, which the server does not say."""
+    fits = {s["name"] for s in uncut.get("spirits") or () if s["spirit"] <= spirit and s["name"] not in have}
+    return [(new["worth"], new["name"]) for new in rules["persistent"] if new["name"] in fits and uncut["level"] >= new["from"]]
 
 
 def support_value(fit, rules):
