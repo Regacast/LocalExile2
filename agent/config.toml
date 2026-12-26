@@ -161,15 +161,37 @@ order = [
     ["Contagion", 2], ["Skeletal Sniper", 2], ["Unearth", 2], ["Ice Nova", 2],
     ["Essence Drain", 3], ["Contagion", 3], ["Unearth", 3], ["Skeletal Sniper", 3],
 ]
-raise = ["Contagion", "Essence Drain", "Unearth", "Skeletal Sniper"]    # after that each better one goes to the first of these it raises, then to any other
 first = ["Contagion", "Unearth", "Essence Drain"]       # nothing new before these are there
-later = [["Enfeeble", 5]]         # new ones, from an uncut gem of at least that level: a fifth less damage from a pack or a boss
-persistent = [                    # more minions as far as the Spirit goes, the best first; from uncut skill or spirit gems
-    "Skeletal Sniper", "Skeletal Arsonist", "Skeletal Storm Mage", "Skeletal Frost Mage", "Skeletal Reaver", "Skeletal Brute", "Skeletal Warrior",
-    "Summon Infernal Hound", "Infernal Hound",
+# Past that list every use of a gem has a worth, and the best one is taken: raising by one level counts for "raise" below, something new for its "worth".
+# So the main skills are raised before a new one is taken, as the guides do, and none falls far behind. "from": the lowest uncut gem a player can cut it from
+# (Path of Building's data for 1.0). Not here: Skeletal Warrior (only a sceptre has it) and Infernal Hound (only the Infernalist).
+later = [
+    { name = "Enfeeble", from = 3, worth = 1.4 },        # a fifth less damage from a pack or a boss
+    { name = "Flame Wall", from = 1, worth = 4, with = "Raging Spirits" },   # each cast brings two of them, whatever its own level
+    { name = "Pain Offering", from = 5, worth = 1.2 },   # a fifth more damage and speed for the minions on a boss
+    { name = "Despair", from = 9, worth = 1.4 },         # more damage from Contagion, Essence Drain and the wand
+]
+persistent = [                    # what stays on as far as the Spirit goes, from uncut skill or spirit gems; worth: its damage for the Spirit it takes
+    { name = "Raging Spirits", from = 4, worth = 4 },
+    { name = "Skeletal Sniper", from = 1, worth = 2.5 }, { name = "Skeletal Brute", from = 13, worth = 2.2 }, { name = "Skeletal Arsonist", from = 3, worth = 1.6 },
+    { name = "Skeletal Reaver", from = 9, worth = 1.5 }, { name = "Skeletal Storm Mage", from = 11, worth = 1.4 }, { name = "Skeletal Cleric", from = 13, worth = 1.3 },
+    { name = "Skeletal Frost Mage", from = 5, worth = 1.2 },
 ]
 
-[gems.supports]                   # uncut support gems: the one that does most, as this server counts it
+[gems.raise]                      # Flame Wall and Pain Offering do as much at their first level and cost less mana there
+"Essence Drain" = 1
+"Contagion" = 0.9
+"Unearth" = 0.9
+"Raging Spirits" = 1
+"Skeletal Sniper" = 0.5
+"Skeletal Brute" = 0.5
+"Flame Wall" = 0
+"Pain Offering" = 0
+"Ice Nova" = 0.2
+"Enfeeble" = 0.2
+other = 0.4
+
+[gems.supports]                   # uncut support gems: the one that does most, as this server counts it, of those a guide would use
 at_least = 0.03
 damage = 1
 speed = 0.7
@@ -177,7 +199,15 @@ area = 0.4
 life = 0.5                        # the minions'
 taken = 0.5
 cost = 0.2
-gems = { "Contagion" = 1.3, "Essence Drain" = 1.2, "Unearth" = 1.2, "Skeletal Sniper" = 1, "Ice Nova" = 0.3, "Enfeeble" = 0.1, "other" = 0.8 }
+gems = { "Essence Drain" = 1.4, "Contagion" = 1.2, "Unearth" = 1.4, "Skeletal Sniper" = 1, "Flame Wall" = 0.7, "Ice Nova" = 0.3, "Enfeeble" = 0.1, "Despair" = 0.1, "other" = 0.8 }
+# A long cooldown, less area, or life and corpses for a little damage: no guide puts these in. The attunements and Brutality raise only hits in the game.
+never = ["Hourglass", "Expanse", "Concentrated Area", "Minion Pact", "Brutality", "Fire Attunement", "Cold Attunement", "Lightning Attunement", "Chaos Attunement", "Extraction", "Meat Shield", "Spell Echo"]
+
+[gems.supports.only]              # both sockets of the main skills are kept for these: from the guides, as far as this server plays them
+"Contagion" = ["Rapid Casting", "Magnified Area"]
+"Essence Drain" = ["Controlled Destruction", "Considered Casting", "Rapid Casting"]
+"Unearth" = ["Feeding Frenzy", "Minion Mastery", "Rapid Casting"]
+"Flame Wall" = ["Rapid Casting"]
 
 [screen]                          # rough pixels per map cell at 1920x1080, only used to aim and to click loot
 pixels_across = 14
