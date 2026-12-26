@@ -116,8 +116,8 @@ def kind(item):
 
 
 def worth_a_scroll(item, worn, rules):
-    """Whether an unidentified item of its rarity is often better than what is worn."""
-    hope = rules["unidentified"].get(item["rarity"], 0)
+    """Whether an unidentified item of its rarity is often better than what is worn. Boots may have movement speed."""
+    hope = rules["unidentified"].get(item["rarity"], float("-inf")) + (rules["unidentified_boots"] if any(p["slot"] == "boots" for p in item["places"]) else 0)
     return rules["enabled"] and item["usable"] and not item["identified"] and any(
         hope - sum(worth(worn[s]["stats"], rules["weights"]) for s in place["takes_off"] if s in worn) >= rules["at_least"] for place in item["places"])
 

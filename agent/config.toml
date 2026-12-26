@@ -68,6 +68,7 @@ skip = []
 enabled = true
 at_least = 3
 unidentified = { Magic = 15, Rare = 40, Unique = 40 }   # what one is hoped to be worth, for a Scroll of Wisdom
+unidentified_boots = 20           # and more for boots: one in a few has movement speed
 resist_to = 75                    # fire, cold and lightning resistance in percent, no more
 resist_later = 30                 # the acts after the third take so much off
 resist = 0.8                      # what one percent is worth until then; nothing while the server does not count them
