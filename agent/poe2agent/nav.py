@@ -41,6 +41,9 @@ class AreaMap:
         self.centre, self.margin = None, 50
         self.version = 0        # counts the readings, for the map page
         self.came_in, self.heading, self.last = None, (0.0, 0.0), None      # where she entered, and the way she went lately
+        self.doors, self.beside = (), set()     # the ways out and stairs she does not want to take by chance, and the nodes that would
+        self.all_seen = None    # what the map was like when nothing was left to look at
+        self.told = False       # the readings say themselves how far she saw (fair play)
 
     def wants(self, at):
         return self.centre is None or distance(self.centre, at) > self.margin
@@ -50,6 +53,22 @@ class AreaMap:
         self.centre = None
         self.unreachable.clear()
         self.blocked.clear()
+
+    def keep_off(self, doors):
+        """Places to walk round: (cell, how near takes her through)."""
+        doors = tuple(sorted(doors))
+        if doors != self.doors:
+            self.doors, self.beside = doors, set()
+            for at, near in doors:
+                x, y = self.node(at)
+                reach = math.ceil((near + 2) / STEP)
+                self.beside |= {(x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
+                                if distance(((x + i) * STEP, (y + j) * STEP), at) <= near + 2}
+
+    def another_round(self):
+        """What came since is looked for: nothing counts as seen."""
+        self.visited.clear()
+        self.centre = None
 
     def add(self, view):
         rows, left, top = view["rows"], view["left"], view["top"]
@@ -70,7 +89,8 @@ class AreaMap:
         self._gaps(open_cell, range(math.ceil(left / STEP) + 1, (left + width - 1) // STEP), range(math.ceil(top / STEP) + 1, (top + height - 1) // STEP))
         self.centre, self.margin = (view["player_x"], view["player_y"]), width / 6     # what is seen ahead stays wide enough to plan on
         self.version += 1
-        if view.get("seen"):        # fair play: from here every way out and place so near was seen, so none of it need be walked to
+        self.told = bool(view.get("seen"))
+        if self.told:        # fair play: from here every way out and place so near was seen, so none of it need be walked to
             reach, (x, y) = view["seen"], self.centre
             low, high = (int((x - reach) // VISIT), int((y - reach) // VISIT)), (int((x + reach) // VISIT), int((y + reach) // VISIT))
             for tx in range(low[0], high[0] + 1):
@@ -137,6 +157,8 @@ class AreaMap:
         """Whether no known wall is on the straight line between two cells."""
         steps = max(1, math.ceil(distance(start, goal) / STEP))
         way = [self.node((start[0] + (goal[0] - start[0]) * k / steps, start[1] + (goal[1] - start[1]) * k / steps)) for k in range(steps)]
+        if self.beside and way[-1] not in self.beside and any(n in self.beside for n in way):
+            return False
         return all(a == b or a not in self.edges or (b[0] - a[0], b[1] - a[1]) in {(dx, dy) for dx, dy, cost in self.edges[a] if cost < NARROW_COST}
                    for a, b in zip(way, way[1:]))
 
@@ -151,7 +173,12 @@ class AreaMap:
         return nx, ny
 
     def path(self, start, goal, now):
-        """Cells to walk through, or None. Searches the seen ground only. From its edge the rest counts as a straight
+        """Cells to walk through, or None: round the doors on the way, or past them when there is no other."""
+        beside = {n for n in self.beside if distance((n[0] * STEP, n[1] * STEP), goal) > 15} if self.beside else self.beside
+        return self._path(start, goal, now, beside) or (self._path(start, goal, now, ()) if beside else None)
+
+    def _path(self, start, goal, now, beside):
+        """Searches the seen ground only. From its edge the rest counts as a straight
         line, dearer than seen ground: the real areas are too large to search what nobody has seen."""
         first, last = self._nearest(start), self._nearest(goal)
         if self.nodes.get(last) is False:
@@ -177,7 +204,7 @@ class AreaMap:
                 reach(last, best[here] + UNKNOWN_COST * distance(here, last), here)
             for dx, dy, cost in self.edges.get(here, ()):
                 there = here[0] + dx, here[1] + dy
-                if self.nodes.get(there) and self.blocked.get(there, 0) <= now:
+                if self.nodes.get(there) and self.blocked.get(there, 0) <= now and not (there in beside and here not in beside):
                     reach(there, best[here] + cost, here)
         return None
 
@@ -186,9 +213,12 @@ class AreaMap:
         if 0 < step < 30:       # farther was no walking
             new = min(1.0, step / 25)
             self.heading = tuple(h * (1 - new) + (b - a) / step * new for h, a, b in zip(self.heading, self.last, at))
+        elif step:
+            self.all_seen = None        # she may be on another floor
         self.last = at
         tx, ty = int(at[0] // VISIT), int(at[1] // VISIT)
-        self.visited |= {(tx + dx, ty + dy) for dx in range(-3, 4) for dy in range(-3, 4)}
+        near = 1 if self.told else 3        # more would write off ground beyond the last reading that nobody has seen
+        self.visited |= {(tx + dx, ty + dy) for dx in range(-near, near + 1) for dy in range(-near, near + 1)}
 
     def was_seen(self, cell):
         return (int(cell[0] // VISIT), int(cell[1] // VISIT)) in self.visited
@@ -196,6 +226,14 @@ class AreaMap:
     def unexplored(self, at, tell=NEAREST, goal=None):
         """The tile not seen yet that she looks at next, as a cell, or None when all that can be reached was seen: the one with
         the shortest walk, less what the tell gives for it. With a goal, one she knows no way to, the nearer to it the better."""
+        now = len(self.visited), len(self.unreachable), self.version, self.doors
+        if self.all_seen == now:
+            return None
+        found = self._unexplored(at, tell, goal, self.beside) or (self._unexplored(at, tell, goal, ()) if self.beside else None)
+        self.all_seen = None if found else now
+        return found
+
+    def _unexplored(self, at, tell, goal, beside):
         first, best, found = self._nearest(at), math.inf, None
         came_in, turn = self.came_in or at, math.radians(tell.turn)
         ahead = (self.heading[0] * math.cos(turn) - self.heading[1] * math.sin(turn), self.heading[0] * math.sin(turn) + self.heading[1] * math.cos(turn))
@@ -209,7 +247,7 @@ class AreaMap:
                 continue
             cell = self.cell(here)
             tile = int(cell[0] // VISIT), int(cell[1] // VISIT)
-            if tile not in self.visited and tile not in self.unreachable and tile not in tiles:
+            if tile not in self.visited and tile not in self.unreachable and tile not in tiles and here not in self.beside:
                 tiles.add(tile)
                 if tell == NEAREST and goal is None:
                     return cell
@@ -224,7 +262,7 @@ class AreaMap:
                     best, found = score, cell
             for dx, dy, step in self.edges.get(here, ()):
                 there = here[0] + dx, here[1] + dy
-                if self.nodes.get(there) and cost + step < costs.get(there, math.inf):
+                if self.nodes.get(there) and cost + step < costs.get(there, math.inf) and not (there in beside and here not in beside):
                     costs[there] = cost + step
                     heapq.heappush(queue, (cost + step, there))
         return found

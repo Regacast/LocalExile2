@@ -47,21 +47,23 @@ By default the server tells the player only what a person at the game would know
 
 She looks for a way out or a quest place she has not seen as speedrunners do: along one outer wall, away from where she came in, and dead ends last. Where a guide says otherwise, `TELLS` in `poe2agent/acts` has its word for it, with its source. When she only fights for experience she still takes the nearest unseen place first.
 
-Tried on this server's own layouts of nine ways through Act 1, seconds of walking until the way out was reached, on average (a search was stopped at 243):
+She walks round ways out she does not mean to take.
+
+Tried on this server's own layouts of nine ways through Act 1, seconds of walking until the way out was reached, the mean of 12 layouts each (a search was stopped at 600):
 
 | Way | Nearest place first | As now |
 | --- | --- | --- |
-| Clearfell to the Grelwood | 232 | 37 |
-| Grelwood to the Grim Tangle | 201 | 201 |
-| Grelwood to the Red Vale | 234 | 76 |
-| Grim Tangle to the Cemetery | 195 | 107 |
-| Hunting Grounds to the Farmlands | 193 | 98 |
-| Hunting Grounds to Freythorn | 182 | 71 |
-| Farmlands to the Village | 190 | 103 |
-| Village to the Ramparts | 141 | 106 |
-| Ramparts to the Manor | 243 | 105 |
+| Clearfell to the Grelwood | 241 | 36 |
+| Grelwood to the Grim Tangle | 198 | 198 |
+| Grelwood to the Red Vale | 398 | 76 |
+| Grim Tangle to the Cemetery | 199 | 106 |
+| Hunting Grounds to the Farmlands | 247 | 101 |
+| Hunting Grounds to Freythorn | 275 | 75 |
+| Farmlands to the Village | 288 | 134 |
+| Village to the Ramparts | 171 | 110 |
+| Ramparts to the Manor | 406 | 99 |
 
-These are six layouts of each that were not used to choose the numbers. The later acts were not measured.
+The numbers behind it were chosen on layouts 1 to 6; on 7 to 12 alone it does as well. The later acts were not measured.
 
 ### The later acts
 

@@ -126,6 +126,8 @@ class Agent:
             self.map.add(view)
             self.path_at = float("-inf")
         self.map.visit(at)
+        self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via")]
+                          + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via")])
         if not self.trail or distance(at, self.trail[-1]) >= 10:
             self.trail = [*self.trail[-40:], at]
         if not self.calibration.ready:
@@ -268,7 +270,7 @@ class Agent:
                     return
             if not choices:
                 # Every quest waits and all is seen here: another round, for what came since. The ways on may be closed.
-                self.map.visited.clear()
+                self.map.another_round()
                 choices = {"explore": "look round once more, the quests cannot go on yet"}
         choices = choices or options(state, explored_out, self.memory, self.planner.route)
         picked = self.planner.poll(state, choices, self.memory)
