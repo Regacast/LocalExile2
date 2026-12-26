@@ -357,6 +357,7 @@ public sealed partial class InstanceSessionPoe2
     {
         double from = double.IsNaN(_lifeRegenFrom) ? now : _lifeRegenFrom;
         _lifeRegenFrom = now;
+        if (LiveRules) CombatStatsLocked(now);   // kept fresh for LiveStat, which has no time of its own (a quest's reward)
         if (!CombatRules || _playerLife <= 0 || _playerLife >= _maximumLife) { _lifeRegenFraction = 0; yield break; }
         var s = CombatStatsLocked(now);
         double perSecond = (_maximumLife * S(s, "life_regeneration_rate_per_minute_%") / 100.0 + S(s, "base_life_regeneration_rate_per_minute")) / 60

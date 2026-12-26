@@ -86,8 +86,8 @@ public static class Poe2Monsters
     /// four seconds (10–15 each every 2.5 s, live 2026-11-04), so <see cref="DamageScalePercent"/> scales it too.
     /// The skill rows are those of the highest level not above the monster's.
     /// </summary>
-    public static Attack? AttackOf(Variety v, LevelStats? level) =>
-        HitOf(v, level, v.AttackLevels, Math.Max(1, v.MaximumAttackDistance), v.ContactMs) is { } a ? a with { Minion = v.AttackMinion } : null;
+    public static Attack? AttackOf(Variety v, LevelStats? level, double? scale = null) =>
+        HitOf(v, level, v.AttackLevels, Math.Max(1, v.MaximumAttackDistance), v.ContactMs, scale) is { } a ? a with { Minion = v.AttackMinion } : null;
 
     /// <summary>
     /// A variety's ranged attack at a level, or null without a projectile skill or level stats: the same hit as its
@@ -95,11 +95,11 @@ public static class Poe2Monsters
     /// (<see cref="BaseShotCells"/> × (1 + spell_maximum_action_distance_+% / 100)) and its shot's release and
     /// projectile. Its skill id is the one after the melee's (the first when the variety has none).
     /// </summary>
-    public static Attack? RangedOf(Variety v, LevelStats? level)
+    public static Attack? RangedOf(Variety v, LevelStats? level, double? scale = null)
     {
         if (v.Ranged is not { } r) return null;
         int range = Math.Max(1, (int)Math.Round(BaseShotCells * (100 + r.ActionDistance) / 100.0));
-        if (HitOf(v, level, r.Levels, range, r.ReleaseMs) is not { } a) return null;
+        if (HitOf(v, level, r.Levels, range, r.ReleaseMs, scale) is not { } a) return null;
         // The record of a monster without a kit carries no stat set (Poe2SkillRecordStats is the kits' and bosses'), so
         // its volley is the plain one: one projectile, the default fan, no contact flags.
         var projectile = new ShotProjectile(r.Projectile, r.Speed / InstanceSessionPoe2.UnitsPerCell, Math.Max(0, r.Radius) + ShotSlack,
@@ -108,11 +108,11 @@ public static class Poe2Monsters
         return a with { Minion = r.Minion, Projectile = projectile, SkillId = id };
     }
 
-    private static Attack? HitOf(Variety v, LevelStats? level, int[][]? rows, int reach, int contactMs)
+    private static Attack? HitOf(Variety v, LevelStats? level, int[][]? rows, int reach, int contactMs, double? scale)
     {
         if (level is null || rows is not { Length: > 0 }) return null;
         var row = rows.Where(r => r[0] <= level.Level).DefaultIfEmpty(rows[0]).MaxBy(r => r[0])!;
-        double damage = level.Damage * v.DamageMultiplier / 100.0 * DamageScalePercent / 100.0, spread = v.DamageSpread / 100.0;
+        double damage = level.Damage * v.DamageMultiplier / 100.0 * (scale ?? DamageScalePercent / 100.0), spread = v.DamageSpread / 100.0;
         int min = Math.Max(1, (int)Math.Round(damage * (1 - spread))), max = Math.Max(min, (int)Math.Round(damage * (1 + spread)));
         int attackMs = v.AttackSpeed > 0 ? v.AttackSpeed : DefaultAttackMs;
         return new(min, max, attackMs, reach, (uint)row[1], (uint)Math.Max(0, row[2]),
@@ -120,8 +120,10 @@ public static class Poe2Monsters
             row.Length > 3 ? [.. row.Skip(3).Select(r => (uint)Math.Max(0, r))] : null);
     }
 
-    /// <summary>DefaultMonsterStats at a level: the base values a variety's multipliers scale.</summary>
-    public sealed record LevelStats(int Level, int Life, double Damage, int Experience, int Accuracy, int Evasion, int Armour);
+    /// <summary>DefaultMonsterStats at a level: the base values a variety's multipliers scale. A player's minions have
+    /// their own life and damage (AllyLife, MinionDamage; 0 in a file written before them).</summary>
+    public sealed record LevelStats(int Level, int Life, double Damage, int Experience, int Accuracy, int Evasion, int Armour,
+        int AllyLife = 0, double AllyDamage = 0);
 
     public const string DefaultPath = "data/poe2/monster-varieties.json", DefaultLevelsPath = "data/poe2/default-monster-stats.json";
 
@@ -170,9 +172,12 @@ public static class Poe2Monsters
     /// <summary>The captured objects that are monster varieties the server can write, at <paramref name="level"/>, with
     /// their life from <paramref name="levels"/>; one note per monster left out.</summary>
     public static IReadOnlyList<Poe2Monster> InArea(IReadOnlyList<Poe2Areas.PlacedObject> objects,
-        IReadOnlyDictionary<string, Variety> varieties, byte level, IReadOnlyList<LevelStats> levels, List<string> notes)
+        IReadOnlyDictionary<string, Variety> varieties, byte level, IReadOnlyList<LevelStats> levels, List<string> notes, bool ally = false)
     {
         var stats = level >= 1 && level <= levels.Count ? levels[level - 1] : null;
+        // A player's minions: the allies' numbers as they are, not the monsters' at the monsters' scale.
+        double? scale = null;
+        if (ally && stats is { AllyLife: > 0, AllyDamage: > 0 }) (stats, scale) = (stats with { Life = stats.AllyLife, Damage = stats.AllyDamage }, 1);
         var monsters = new List<Poe2Monster>();
         foreach (var o in objects.Where(o => o.Type.StartsWith("Metadata/Monsters/", StringComparison.OrdinalIgnoreCase)))
         {
@@ -182,8 +187,8 @@ public static class Poe2Monsters
                 notes.Add($"{v.Id} at ({o.X}, {o.Y}): components {string.Join(", ", v.Components)} not written");
                 continue;
             }
-            var attack = AttackOf(v, stats);
-            var ranged = RangedOf(v, stats);
+            var attack = AttackOf(v, stats, scale);
+            var ranged = RangedOf(v, stats, scale);
             IReadOnlyList<GrantedSkillPoe2>? skills = attack is null && ranged is null ? null
                 : [.. new[] { attack, ranged }.OfType<Attack>().Select(Skill)];
             monsters.Add(new(v.Id, v.Row, level, new MonsterObjectPoe2(o.X, o.Y, Life(v, stats), v.Components, o.Rotation,

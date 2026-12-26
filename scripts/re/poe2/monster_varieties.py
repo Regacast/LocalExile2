@@ -74,7 +74,7 @@ MINIONS = ["Metadata/Monsters/SkeletalConstruct/BoneConstructPlayerSummoned",
 COMBAT = ["Name", "LifeMultiplier", "DamageMultiplier", "ExperienceMultiplier", "AttackSpeed", "MinimumAttackDistance",
           "MaximumAttackDistance", "MovementSpeed", "ObjectSize", "MaxAgroRange", "ModelSizeMultiplier"]
 LEVEL_FIELDS = {"MonsterLife": "life", "Damage": "damage", "Experience": "experience", "Accuracy": "accuracy",
-                "Evasion": "evasion", "Armour": "armour"}
+                "Evasion": "evasion", "Armour": "armour", "AllyLife": "allyLife", "MinionDamage": "allyDamage"}
 VARIETIES = "Data/Balance/MonsterVarieties.datc64"
 ROW_SIZE, ID, BASE_TYPE = 1046, 0, 72  # 1.0.0: a 16-byte column at the end (0.5.5h: 1030)
 

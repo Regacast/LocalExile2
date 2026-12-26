@@ -14,6 +14,8 @@ check an allocation the way the client does.
   "jewel" IsJewelSocket, "attribute" IsAttribute.
 - "ascendancies": the Ascendancy rows: Id, Name, Character (Characters row), ClassNo (the class byte's bits 5-7) and
   Disabled; BaseAscendancy for a variant (Abyssal Lich).
+- "classOverrides": ClassPassiveSkillOverrides, the nodes that are another one for a class: Characters row -> graph id
+  of the node -> graph id of the one it is (whose stats passives.json has).
 - "ascendancyPointFlags": QuestStaticRewards column _5 by quest flag (AscendancyPoints1..4: 2 each, the trials').
 
 The .psg (version 3, PoE2): u8 version, u8 kind, u8 n + n orbit sizes, u32 n roots of (u32 node, u32), u32 n groups of
@@ -96,7 +98,13 @@ def main():
     for r in dat.table("QuestStaticRewards"):
         if r.get("_5") and isinstance(r.get("QuestFlag"), int):
             points[flags[r["QuestFlag"]]] = r["_5"]
-    out = {"roots": root_rows, "nodes": nodes, "ascendancies": ascendancies, "ascendancyPointFlags": points}
+    skills = [r["PassiveSkillGraphId"] for r in dat.table("PassiveSkills")]
+    overrides = {}
+    for r in dat.table("ClassPassiveSkillOverrides"):
+        node, instead = skills[r["SkillToOverride"]], skills[r["Override"]]
+        if node is not None and instead is not None:
+            overrides.setdefault(str(r["CharacterToOverrideFor"]), {})[str(node)] = instead
+    out = {"roots": root_rows, "nodes": nodes, "ascendancies": ascendancies, "ascendancyPointFlags": points, "classOverrides": overrides}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"), ensure_ascii=False)

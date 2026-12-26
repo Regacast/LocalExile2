@@ -243,6 +243,9 @@ Game_POE2_LATER_OBJECTS = "all"   # their NPCs and objects, also those no client
 Game_POE2_ENDGAME = "auto"         # the Ziggurat Refuge, where Doryani gives the campaign's last book
 Game_POE2_QUEST_TRAVEL = "auto"   # an NPC's "Travel East" goes there
 Game_POE2_BOSSES = "1"            # with the late acts' own moves when data/poe2/bosses-late.json is there
+Game_POE2_LIVE_RULES = "1"        # as near the live game as the server can: monsters at full damage, resistances and
+                                  # critical hits, minions and passives as there; "0": the easier rules. One of them alone:
+                                  # add its own switch, as Game_POE2_MONSTER_DAMAGE = "50" (README, "The live rules")
 Game_POE2_QUEST_OBJECTS = "1"     # the quests' objects are there, and the ways they close
 Game_POE2_CHESTS = "1"
 Game_POE2_PASSIVE_RULES = "1"     # passive points work: one a level, and the nodes' damage counts

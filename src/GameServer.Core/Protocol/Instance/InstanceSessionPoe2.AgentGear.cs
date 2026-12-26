@@ -161,7 +161,7 @@ public sealed partial class InstanceSessionPoe2
             if (steps > AgentPassiveSteps) break;
             foreach (ushort next in _passiveTree.Find(at)?.Adjacent ?? [])
             {
-                if (_passiveTree.Find(next) is not { Ascendancy: null, Option: false, MultipleChoice: false } || _passiveNodes.Find(next) is not { Keystone: false } skill
+                if (_passiveTree.Find(next) is not { Ascendancy: null, Option: false, MultipleChoice: false } || _passiveNodes.Find(_passiveTree.OfClass(_player.ClassRow, next)) is not { Keystone: false } skill
                     || !from.TryAdd(next, (steps, steps == 1 ? null : at))) continue;
                 queue.Enqueue(next);
                 nodes.Add(new(next, skill.Name, skill.Notable, steps, from[next].Before, StatsOf(skill),

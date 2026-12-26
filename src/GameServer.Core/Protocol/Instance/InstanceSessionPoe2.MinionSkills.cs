@@ -318,7 +318,7 @@ public sealed partial class InstanceSessionPoe2
         if (!m.Persistent || !_activePersistent.Values.Any(a => a.SkillId == m.SkillId)) return;
         double delay = SkillKind(m.SkillId)?.Combat.Stat("minion_base_resummon_time_ms", (int)(DefaultResummonSeconds * 1000)) / 1000.0
             ?? DefaultResummonSeconds;
-        _resummons.Add((m.SkillId, now + delay));
+        _resummons.Add((m.SkillId, now + delay / MinionResummonIncrease));
     }
 
     /// <summary>A persistent minion's resummon time when its gem gives none (seconds; the skeletons' 12).</summary>
@@ -514,8 +514,8 @@ public sealed partial class InstanceSessionPoe2
     // Its skill's supports and the offerings on it, each once.
     // With the passives' damage on (Game_POE2_PASSIVE_DAMAGE), their increased minion damage too.
     private double MinionDamageMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(m.DamageMore, (a, o) => a * o.DamageMore)
-        * (_passiveDamage ? Math.Max(0, 100 + PassiveModifiers().Where(s => s.Id == "minion_damage_+%").Sum(s => s.Value)) / 100.0 : 1);
-    private double MinionSpeedMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(1.0, (a, o) => a * o.SpeedMore);
+        * (_passiveDamage ? Math.Max(0, 100 + (LiveRules ? LiveStat("minion_damage_+%") : PassiveModifiers().Where(s => s.Id == "minion_damage_+%").Sum(s => s.Value))) / 100.0 : 1);
+    private double MinionSpeedMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(MinionAttackSpeedIncrease, (a, o) => a * o.SpeedMore);
     private double MinionTakenMore(Minion m, double now) => OfferingsOn(m, now).Aggregate(m.DamageTakenMore, (a, o) => a * o.TakenMore);
 
     /// <summary>Soul Offering's more spell damage for the player's spells while it lasts (1 without it).</summary>

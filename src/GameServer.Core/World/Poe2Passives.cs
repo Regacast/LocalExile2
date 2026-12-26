@@ -113,10 +113,11 @@ public sealed class Poe2Passives
 
     /// <summary>The stats of a save (<see cref="Split"/>) with weapon set <paramref name="activeSet"/> (0 or 1, the
     /// player's) in use: the main tree's nodes and the active set's (set byte <paramref name="activeSet"/> + 1).</summary>
-    public IEnumerable<(string Id, uint Key, int Value)> ModifiersOf(IEnumerable<int>? saved, int activeSet = 0)
+    public IEnumerable<(string Id, uint Key, int Value)> ModifiersOf(IEnumerable<int>? saved, int activeSet = 0,
+        Func<ushort, ushort>? ofClass = null)
     {
         var (nodes, sets, _) = Split(saved);
-        return Modifiers(nodes.Where(n => !sets.TryGetValue(n.Key, out byte s) || s == activeSet + 1).Select(n => (n.Key, n.Value)));
+        return Modifiers(nodes.Where(n => !sets.TryGetValue(n.Key, out byte s) || s == activeSet + 1).Select(n => (ofClass?.Invoke(n.Key) ?? n.Key, n.Value)));
     }
 
     /// <summary>The stats these allocations grant: each node's, or for a node allocated with a choice the chosen

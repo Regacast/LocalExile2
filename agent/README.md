@@ -114,9 +114,20 @@ She plays a minion build after two levelling guides: [Act 1](https://allthings.h
 - **Shopping:** she goes back to the camp only at the levels where a speedrunner does, those with new weapon bases, faster boots or better flasks (`shop.trip_levels`), with enough gold and from a near waypoint. When a quest takes her to the camp she looks at the vendors again every second level: Una's stock, then Renly's, and Finn's random wands only with plenty of gold. A better life flask comes first, then a mana flask, the best wand or sceptre she can pay, boots with movement speed and other armour. She puts things on outside the camp.
 - **Selling:** gear she will not wear but a vendor pays enough for (`shop.sell_from`, `sell_per_level`) goes into the bag when it lies near, and is sold before she buys. She picks up every unidentified rare and reads a scroll on it first: a vendor pays many times as much then. She goes back with a full bag when it pays for the way; else the cheapest makes room for something better.
 
-What differs from the guides: this server's passive tree has no nodes of the Witch's own, so the first points raise only her spells. Contagion carries nothing but itself to the next monster here, so Essence Drain goes on one after the other. She raises no Spectres, has one skeleton of each kind instead of several of one, and the support gems that raise only damage over time do nothing here.
+What differs from the guides: with the live rules (below) Contagion takes one enemy and carries curses and Essence Drain to the next ones, as in the game. Without them it takes every enemy in its area and carries nothing but itself, and the tree has none of the Witch's own nodes.
 
 Another class: set `class` in `[offline]`, empty the two `order` lists, and change the weights.
+
+### The live rules
+
+`Game_POE2_LIVE_RULES = "1"` in `[offline.server]` (the default here; the server's own default is off) brings the server as near the live game as it can come. It turns on the rules the server keeps behind their own switches: full monster damage instead of half, armour, evasion, resistances, critical hits, regeneration, ailments, stuns, the monsters' modifiers and skills, ground effects, ascendancies and charms. And it adds:
+
+- **Minions:** the life and damage the game has for a player's minions, not a monster's. At level 1 they hit softer than before and live over three times as long; from about level 12 they hit harder.
+- **Passives and gear:** increases by damage type, to damage over time, to cast speed, and to minions' life, speed, resistances and return.
+- **Contagion:** one enemy, stronger with each spread, and it carries curses and Essence Drain.
+- **The classes' own nodes** of the passive tree, once `passive-tree.json` has been written again by `scripts/re/poe2/passive_tree.py` (these also without the switch).
+
+The minions need `default-monster-stats.json` written again by `scripts/re/poe2/monster_varieties.py`; with an older file they stay as they were. To turn one rule off alone, set its own switch beside it, for example `Game_POE2_MONSTER_DAMAGE = "50"`. Spells still have no critical hits, and most conditional passives ("if you've hit recently") do nothing. Runs from before these rules cannot be compared with runs under them.
 
 ## Play the game's client
 

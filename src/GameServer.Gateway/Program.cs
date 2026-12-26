@@ -1,6 +1,7 @@
 using GameServer.Core.Diagnostics;
 using GameServer.Core.Protocol.Instance;
 
+GameServer.Core.World.Poe2LiveRules.Apply(Environment.GetEnvironmentVariable, Environment.SetEnvironmentVariable);   // first: the switches are read once
 if (!GameServer.Core.Protocol.Poe2Build.AcceptsClient(Environment.GetEnvironmentVariable("Game_CLIENT")))
 {
     Console.Error.WriteLine("Only PoE2 is supported. Unset Game_CLIENT or use poe2.");

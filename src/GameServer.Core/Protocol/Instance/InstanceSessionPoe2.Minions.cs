@@ -281,7 +281,7 @@ public sealed partial class InstanceSessionPoe2
             double d = Distance(at, goal), share = d <= stopAt ? 0 : (d - stopAt) / d;
             next = ((int)Math.Round(at.X + (goal.X - at.X) * share), (int)Math.Round(at.Y + (goal.Y - at.Y) * share));
         }
-        m.Walk.Speed = Math.Max(1, m.Monster.Variety?.MovementSpeed ?? 30) * MonsterSpeedScale;
+        m.Walk.Speed = Math.Max(1, m.Monster.Variety?.MovementSpeed ?? 30) * MonsterSpeedScale * MinionWalkIncrease;
         if (m.Walk.Go(next, now, MonsterCorrectionSeconds) is { } order) yield return SendWalk(m.Id, m.Walk, order, now);
     }
 
@@ -321,6 +321,7 @@ public sealed partial class InstanceSessionPoe2
         // .MinionSkills.cs).
         int damage = (int)Math.Round(_random.Next(attack.MinimumDamage, attack.MaximumDamage + 1) * MonsterDamageMore(i, now)
             * MinionTakenMore(m, now), MidpointRounding.AwayFromZero);
+        damage = MinionMitigated(i, attack, damage);
         int before = m.Life;
         m.Life = Math.Max(0, m.Life - damage);
         measure?.Emit("pool", now, MonsterId(i), m.Id, new { pool = "life", cause = "damage", before, after = m.Life, maximum = m.MaximumLife, rolled = damage, owner = PlayerId });
@@ -381,8 +382,10 @@ public sealed partial class InstanceSessionPoe2
         double now, Action<Minion>? setup = null, SkillModifiers? supports = null)
     {
         supports ??= GemModifiers(skillId);
-        if (supports.MinionLifeMore != 1)
-            type = type with { Object = type.Object with { Life = (uint)Math.Max(1, Math.Round(type.Object.Life * supports.MinionLifeMore, MidpointRounding.AwayFromZero)) } };
+        double lifeMore = supports.MinionLifeMore * MinionLifeIncrease;
+        if (double.IsFinite(seconds)) seconds *= MinionDurationIncrease;
+        if (lifeMore != 1)
+            type = type with { Object = type.Object with { Life = (uint)Math.Max(1, Math.Round(type.Object.Life * lifeMore, MidpointRounding.AwayFromZero)) } };
         var sent = new List<byte[]>();
         while (limit > 0 && _minions.Count(m => m.SkillId == skillId) >= limit)
             sent.AddRange(Unsummon(_minions.FindIndex(m => m.SkillId == skillId), now));

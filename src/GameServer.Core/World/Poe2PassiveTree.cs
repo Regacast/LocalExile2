@@ -50,6 +50,16 @@ public sealed class Poe2PassiveTree
 
     public Node? Find(ushort graphId) => _nodes.GetValueOrDefault(graphId);
 
+    /// <summary>The nodes that are another one for a class (ClassPassiveSkillOverrides: the Witch's minion nodes where the
+    /// Sorceress has elemental ones): Characters row → graph id → the graph id of the node whose stats it has. Empty with
+    /// a passive-tree.json older than them.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyDictionary<ushort, ushort>> ClassOverrides { get; init; } =
+        new Dictionary<int, IReadOnlyDictionary<ushort, ushort>>();
+
+    /// <summary>The node a character of this class has at that place of the tree: another for some, else the node itself.</summary>
+    public ushort OfClass(int characterRow, ushort graphId) =>
+        ClassOverrides.TryGetValue(characterRow, out var own) && own.TryGetValue(graphId, out ushort instead) ? instead : graphId;
+
     /// <summary>The class start nodes of a Characters row.</summary>
     public IEnumerable<ushort> ClassRoots(int characterRow) => _roots.Where(r => r.Value.Contains(characterRow)).Select(r => r.Key);
 
@@ -190,7 +200,10 @@ public sealed class Poe2PassiveTree
             : [];
         var flags = root.TryGetProperty("ascendancyPointFlags", out var f)
             ? f.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32()) : [];
-        return new(nodes, roots, ascendancies, flags);
+        var overrides = !root.TryGetProperty("classOverrides", out var classes) ? new Dictionary<int, IReadOnlyDictionary<ushort, ushort>>()
+            : classes.EnumerateObject().ToDictionary(c => int.Parse(c.Name),
+                c => (IReadOnlyDictionary<ushort, ushort>)c.Value.EnumerateObject().ToDictionary(o => ushort.Parse(o.Name), o => o.Value.GetUInt16()));
+        return new(nodes, roots, ascendancies, flags) { ClassOverrides = overrides };
     }
 
     static bool Flag(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;

@@ -80,11 +80,12 @@ public sealed partial class InstanceSessionPoe2
     }
 
     // The curse lands: each live monster in the area, not above the level cap, takes it (replacing its curse).
-    private IEnumerable<byte[]> ApplyCurse(PendingCurse p, double now)
+    private IEnumerable<byte[]> ApplyCurse(PendingCurse p, double now, int? only = null)
     {
         var sent = new List<byte[]>();
         for (int i = 0; i < _monsters.Count; i++)
         {
+            if (only is int one && one != i) continue;
             if (_monsterLife[i] <= 0 || _monsters[i].Level > p.MaximumLevel || Distance(MonsterCell(i, now), p.Centre) > p.Radius) continue;
             if (MonsterCurseShare(i) <= 0) continue;     // hexproof (wave 98, InstanceSessionPoe2.MonsterMods.cs)
             if (_debuffs.TryGetValue(i, out var list))
@@ -116,6 +117,7 @@ public sealed partial class InstanceSessionPoe2
                 if (now < list[d].Until && _monsterLife[i] > 0) continue;
                 var gone = list[d];
                 list.RemoveAt(d--);
+                if (_monsterLife[i] <= 0) NoteCurseAtDeath(i, gone);
                 if (_monsterLife[i] > 0) foreach (var m in HideBuff(MonsterId(i), gone.Buff, now)) yield return m;
             }
     }

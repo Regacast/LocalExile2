@@ -225,7 +225,8 @@ partial class Program
                 var row = Poe2Classes.Of(ticket.Class);
                 // The client derives no life or mana from the attributes: the final values go in the Stats, full pools.
                 // The quest flags' permanent stats (QuestStaticRewards: a Spirit Draught's spirit ...) count as the passives' do.
-                var sheet = Poe2CharacterStats.For(row, ticket.Level, [.. Poe2PassiveNodes.Value.ModifiersOf(ticket.Passives, ticket.WeaponSet),
+                var sheet = Poe2CharacterStats.For(row, ticket.Level, [.. Poe2PassiveNodes.Value.ModifiersOf(ticket.Passives, ticket.WeaponSet,
+                        n => Poe2PassiveTreeTable.Value.OfClass(row.Index, n)),
                     .. Poe2QuestTables.Value.RewardStats(ticket.QuestFlags),
                     .. Poe2MoveSpeedPercent != 0 ? new[] { ("base_movement_velocity_+%", 0xadu, Poe2MoveSpeedPercent) } : []]);
                 if (Poe2PassiveNodes.Value.Count == 0)
@@ -979,7 +980,7 @@ partial class Program
     {
         var notes = new List<string>();
         var minion = Poe2Monsters.InArea([new(variety, null, null, 0, 0, 0)], Poe2Varieties.Value, level,
-            Poe2MonsterLevels.Value, notes).FirstOrDefault();
+            Poe2MonsterLevels.Value, notes, ally: Poe2LiveRules.Enabled).FirstOrDefault();
         foreach (var note in notes) Console.WriteLine($"[gateway] {remote} minion: {note}");
         if (minion is null) Console.WriteLine($"[gateway] {remote} no {variety} in {Poe2Monsters.DefaultPath}: its skill summons nothing (scripts/re/poe2/monster_varieties.py)");
         return minion;

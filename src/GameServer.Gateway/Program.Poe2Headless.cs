@@ -215,7 +215,8 @@ partial class Program
         var row = Poe2Classes.Of(character.Class);
         var flags = new HashSet<string>(character.QuestFlags ?? [], StringComparer.Ordinal);
         var passives = character.Passives ?? [];
-        var sheet = Poe2CharacterStats.For(row, character.Level, [.. Poe2PassiveNodes.Value.ModifiersOf([.. passives], character.WeaponSet),
+        var sheet = Poe2CharacterStats.For(row, character.Level, [.. Poe2PassiveNodes.Value.ModifiersOf([.. passives], character.WeaponSet,
+                n => Poe2PassiveTreeTable.Value.OfClass(row.Index, n)),
             .. Poe2QuestTables.Value.RewardStats([.. flags])]);
         var walkable = layout.Walkable!;
         var (allExits, objects) = Poe2Layout(remote, area, seed, layout);

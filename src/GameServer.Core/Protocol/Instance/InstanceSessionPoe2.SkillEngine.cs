@@ -140,6 +140,12 @@ public sealed partial class InstanceSessionPoe2
         var cast = new SkillCastPoe2(skill.Id, key, skill, gem?.Gem, gem?.Level ?? 1, gem?.Gem.Effect, combat, supports, weapon,
             flags, target, monster, from, aim, now, origin is null ? Math.Max(now, _attackFreeAt) : now, 0, repeat);
         cast = cast with { Seconds = behaviour?.Seconds?.Invoke(cast) ?? ActionSeconds(cast.Effect, cast.Combat, cast.Weapon) };
+        // The live rules: the passives' and the worn items' cast speed, added to the supports' own increase.
+        if (LiveRules && cast.Is("Spell") && LiveStat("base_cast_speed_+%") is not 0 and var speed)
+        {
+            double own = Math.Max(0.01, 1 + GemModifiers(skill.Id).CastSpeedIncrease / 100.0);
+            cast = cast with { Seconds = cast.Seconds * own / Math.Max(0.01, own + speed / 100.0) };
+        }
         foreach (var (support, level) in supports)
             if (SupportBehaviourOf(support.Effect.Id)?.Cast is { } change) cast = change(cast, support, level);
         if (supports.Count > 0) ApplySupportModifiers(ref cast);

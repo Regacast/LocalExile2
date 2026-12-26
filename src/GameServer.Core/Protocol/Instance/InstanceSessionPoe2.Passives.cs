@@ -102,7 +102,7 @@ public sealed partial class InstanceSessionPoe2
     private int AscendancyPointsOf(IEnumerable<string> flags) => _ascendancyOn ? _passiveTree.AscendancyPoints(flags) : 0;
 
     // A node's SkillPointsGranted (passives.json "points") is counted by the client too (+0x2d0).
-    private int GrantedPoints(IEnumerable<ushort> nodes) => nodes.Sum(n => _passiveNodes.Find(n)?.Points ?? 0);
+    private int GrantedPoints(IEnumerable<ushort> nodes) => nodes.Sum(n => _passiveNodes.Find(_passiveTree.OfClass(_player.ClassRow, n))?.Points ?? 0);
 
     // node â†’ weapon set byte (0: the main tree), as the client keeps its +0x1a8 list.
     private Dictionary<ushort, byte> Allocations() => _passives.Keys.ToDictionary(n => n, n => _passiveSets.GetValueOrDefault(n));
@@ -135,7 +135,7 @@ public sealed partial class InstanceSessionPoe2
     // The allocated nodes' stats: a weapon set node's only while its set is the one in use (set byte = weapon set + 1).
     // The sheet, the combat stats (CombatRules.cs) and the charge and flask stats (ChargeSources.cs) all read them here.
     private IEnumerable<(string Id, uint Key, int Value)> PassiveModifiers() =>
-        _passiveNodes.Modifiers(_passives.Where(p => !_passiveSets.TryGetValue(p.Key, out byte s) || s == _weaponSet + 1).Select(p => (p.Key, p.Value)));
+        _passiveNodes.Modifiers(_passives.Where(p => !_passiveSets.TryGetValue(p.Key, out byte s) || s == _weaponSet + 1).Select(p => (_passiveTree.OfClass(_player.ClassRow, p.Key), p.Value)));
 
     private byte[] PassivesMessage() =>
         InstancePassivesPoe2.CharacterPassives((byte)Math.Clamp(_level, 1, 255),
@@ -212,7 +212,7 @@ public sealed partial class InstanceSessionPoe2
         var after = Allocations();
         after[allocate.Node] = set;
         var spent = _passiveTree.Spend(after);
-        int passives = (_level - 1) * PointsPerLevel + QuestPoints() + _passives.Keys.Append(allocate.Node).Distinct().Sum(n => _passiveNodes.Find(n)?.Points ?? 0);
+        int passives = (_level - 1) * PointsPerLevel + QuestPoints() + _passives.Keys.Append(allocate.Node).Distinct().Sum(n => _passiveNodes.Find(_passiveTree.OfClass(_player.ClassRow, n))?.Points ?? 0);
         // A pool already over (an old save) may stay so; a new node may only not raise what it overdraws.
         if (spent.Passive > passives && spent.Passive > before.Passive) return Refused($"node {allocate.Node}: no passive point left");
         if (spent.WeaponSet > WeaponSetPoints() + spent.GrantedWeaponSet && spent.WeaponSet > before.WeaponSet)
@@ -237,7 +237,7 @@ public sealed partial class InstanceSessionPoe2
         if (_passiveTree.Count == 0) return null;
         if (node is null) return "not in the tree";
         if (_passiveNodes.Count == 0) return null;
-        if (_passiveNodes.Find(allocate.Node) is not { } skill) return "no passive skill";
+        if (_passiveNodes.Find(_passiveTree.OfClass(_player.ClassRow, allocate.Node)) is not { } skill) return "no passive skill";
         if (!_passiveNodes.HasChoices) return null;
         bool offered = skill.Choices is { } choices
             ? choices.Contains(allocate.Choice) || (skill.Attribute
@@ -398,7 +398,7 @@ public sealed partial class InstanceSessionPoe2
     }
 
     // Wave 101 (Game_POE2_PASSIVE_DAMAGE): the passives' increased damage on a player hit, by the skill's types.
-    private int PassiveDamage(SkillCastPoe2 cast, int damage) => Increased(damage, PassiveIncrease(cast.Is));
+    private int PassiveDamage(SkillCastPoe2 cast, int damage) => Increased(damage, PassiveIncrease(cast.Is) + (_passiveDamage ? SpellTypeIncrease() : 0));
 
     // The same for an attack outside the skill engine, taken as it starts, with the weapon and the weapon set it is made
     // with: a gem's by its skill's types, a basic one's by its weapon (the wand's own bolt is a spell).
@@ -417,7 +417,8 @@ public sealed partial class InstanceSessionPoe2
     private int PassiveIncrease(Func<string, bool> isType)
     {
         if (!_passiveDamage) return 0;
-        var stats = PassiveModifiers().GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.Sum(s => s.Value));
+        IReadOnlyDictionary<string, int> stats = LiveRules ? _combatStats ?? CombatStatsLocked(_combatStatsAt)   // the worn items' too
+            : PassiveModifiers().GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.Sum(s => s.Value));
         return PassiveDamageIncrease(stats, isType("Attack"), isType("Spell"), isType("Melee"), isType("Projectile"), isType("Area"));
     }
 
