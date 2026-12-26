@@ -1,4 +1,5 @@
 """Act 5, Oriath: through the city to Lumerius, and past him to Act 6."""
+from ..nav import STRAIGHT_ON
 from . import POINTS, Step
 
 TOWN, OPEN = "G5_town", ("Act4BossDefeated",)
@@ -65,7 +66,12 @@ ROUTE = [
     ("G5_14", 57),
     ("G5_16", 58),
 ]
-TELLS = {}
+# How runners find the way where it is not along the wall (quests.tell). None of it was measured on this server's layouts yet.
+# note: note.com, poe2_tyayura. cc: conquestcapped.com's speedrun guide. act_helper: zhmiao's poe_act_helper.
+TELLS = {
+    "G5_13": STRAIGHT_ON, "G5_14": STRAIGHT_ON,     # cc: "two short boss zones"
+    "G5_16": STRAIGHT_ON,       # act_helper: "reach the end"
+}
 NAMES = {
     "G5_1": "harbour of Oriath", "G5_town": "The Hideaway", "G5_2": "Slums of Theopolis", "G5_3_1": "The Cisterns", "G5_4": "Den of Pleasure",
     "G5_5": "Plaza of Patrons", "G5_6": "The Grand Arena", "G5_7": "The Eternal Pantheon", "G5_8_1": "The Hallowed Tombs", "G5_8_2": "The Blighted Crypt",

@@ -1,4 +1,5 @@
 """Act 6: three dreams, Oriana, the Beast. The last book waits in the Ziggurat Refuge."""
+from ..nav import STRAIGHT_ON
 from . import POINTS, Step
 
 TOWN, OPEN = "G6_town", ("Act5BossDefeated",)
@@ -50,7 +51,11 @@ ROUTE = [
     ("G6_5", 61),
     ("G6_6_1", 62),
 ]
-TELLS = {}
+# How runners find the way where it is not along the wall (quests.tell). None of it was measured on this server's layouts yet.
+# note: note.com, poe2_tyayura. cc: conquestcapped.com's speedrun guide. act_helper: zhmiao's poe_act_helper.
+TELLS = {
+    "G6_6_1": STRAIGHT_ON, "G6_6_2": STRAIGHT_ON,       # cc: "essence crystals line the way to the Beast"; act_helper: "reach the end"
+}
 NAMES = {
     "G6_1": "The Corrupted Expanse", "G6_2": "Asala's Dream", "G6_3": "Doryani's Dream", "G6_4": "Tavakai's Dream", "G6_5": "Oriana's Dream",
     "G6_6_1": "Domain of the Beast", "G6_6_2": "Nexus of Nightmare", "G6_town": "the camp by the Corrupted Expanse", "G_Endgame_Town": "The Ziggurat Refuge",

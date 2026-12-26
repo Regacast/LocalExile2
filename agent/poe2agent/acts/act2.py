@@ -1,4 +1,5 @@
 """Act 2, the Vastiri Desert. The Ardura Caravan goes from any of its stops to any other: the areas at its door are not joined."""
+from ..nav import STRAIGHT_ON
 from . import POINTS, Step, past
 
 TOWN, OPEN = "G2_town", ("IronCountKilled",)
@@ -97,7 +98,19 @@ ROUTE = [
     ("G2_9_2", 27),
     ("G2_12", 29),
 ]
-TELLS = {}
+# How runners find the way where it is not along the wall (quests.tell). None of it was measured on this server's layouts yet.
+# note: note.com, poe2_tyayura. cc: conquestcapped.com's speedrun guide. act_helper: zhmiao's poe_act_helper.
+TELLS = {
+    "G2_10_1": STRAIGHT_ON,     # note: "cross diagonally through the open area past the bridge"
+    "G2_3": STRAIGHT_ON,        # cc: "three gates in a row"
+    "G2_5_2": STRAIGHT_ON,      # note: "along the opposite wall, almost in a straight line with the bone arch" of the way in
+    ("G2_4_1", "G2_4_2"): STRAIGHT_ON,      # cc: "head the way the entrance faces: across the zone past a big bridge"
+    "G2_7": STRAIGHT_ON,        # poe2-leveling-overlay: "opposite the entry point"
+    ("G2_8", "G2_9_1"): STRAIGHT_ON,        # note: the corridor "splits into a diamond and merges back together"
+    "G2_9_1": STRAIGHT_ON,      # poe2-leveling-overlay: "single path"
+    "G2_9_2": STRAIGHT_ON,      # note: Tor Gul "straight across from the entrance"
+    "G2_12": STRAIGHT_ON,       # note: "a linear path"
+}
 NAMES = {
     "G2_town": "The Ardura Caravan", "G2_1": "Vastiri Outskirts", "G2_10_1": "Mawdun Quarry", "G2_10_2": "Mawdun Mine",
     "G2_2": "Traitor's Passage", "G2_3": "The Halani Gates", "G2_4_1": "Keth", "G2_4_2": "The Lost City", "G2_4_3": "Buried Shrines",

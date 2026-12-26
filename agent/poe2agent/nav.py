@@ -43,6 +43,7 @@ class AreaMap:
         self.came_in, self.heading, self.last = None, (0.0, 0.0), None      # where she entered, and the way she went lately
         self.doors, self.beside = (), set()     # the ways out and stairs she does not want to take by chance, and the nodes that would
         self.all_seen = None    # what the map was like when nothing was left to look at
+        self.places, self.flags, self.before = set(), set(), set()      # the ways out told of here, the quest flags then, and what was seen on earlier visits
         self.told = False       # the readings say themselves how far she saw (fair play)
 
     def wants(self, at):
@@ -64,6 +65,14 @@ class AreaMap:
                 reach = math.ceil((near + 2) / STEP)
                 self.beside |= {(x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)
                                 if distance(((x + i) * STEP, (y + j) * STEP), at) <= near + 2}
+
+    def come_back(self):
+        """The same instance once more: she knows its walls, and what she saw then need not be looked at again to find a way."""
+        self.before |= self.visited
+        self.another_round()
+        self.unreachable, self.blocked = set(), {}
+        self.came_in, self.heading, self.last, self.all_seen = None, (0.0, 0.0), None, None
+        self.version += 1
 
     def another_round(self):
         """What came since is looked for: nothing counts as seen."""
@@ -223,10 +232,11 @@ class AreaMap:
     def was_seen(self, cell):
         return (int(cell[0] // VISIT), int(cell[1] // VISIT)) in self.visited
 
-    def unexplored(self, at, tell=NEAREST, goal=None):
-        """The tile not seen yet that she looks at next, as a cell, or None when all that can be reached was seen: the one with
-        the shortest walk, less what the tell gives for it. With a goal, one she knows no way to, the nearer to it the better."""
-        now = len(self.visited), len(self.unreachable), self.version, self.doors
+    def unexplored(self, at, tell=None, goal=None):
+        """The tile not seen yet that she looks at next, as a cell, or None when all that can be reached was seen. Without a tell
+        the nearest she was not at this time, for its monsters; to find something, the one with the shortest walk less what the
+        tell gives for it, and never what she saw on an earlier visit. With a goal, one she knows no way to, the nearer to it the better."""
+        now = len(self.visited), len(self.unreachable), self.version, self.doors, tell is None and goal is None
         if self.all_seen == now:
             return None
         found = self._unexplored(at, tell, goal, self.beside) or (self._unexplored(at, tell, goal, ()) if self.beside else None)
@@ -234,6 +244,8 @@ class AreaMap:
         return found
 
     def _unexplored(self, at, tell, goal, beside):
+        before = self.before if tell or goal else ()
+        nearest, tell = goal is None and tell in (None, NEAREST), tell or NEAREST
         first, best, found = self._nearest(at), math.inf, None
         came_in, turn = self.came_in or at, math.radians(tell.turn)
         ahead = (self.heading[0] * math.cos(turn) - self.heading[1] * math.sin(turn), self.heading[0] * math.sin(turn) + self.heading[1] * math.cos(turn))
@@ -247,9 +259,9 @@ class AreaMap:
                 continue
             cell = self.cell(here)
             tile = int(cell[0] // VISIT), int(cell[1] // VISIT)
-            if tile not in self.visited and tile not in self.unreachable and tile not in tiles and here not in self.beside:
+            if tile not in self.visited and tile not in before and tile not in self.unreachable and tile not in tiles and here not in self.beside:
                 tiles.add(tile)
-                if tell == NEAREST and goal is None:
+                if nearest:
                     return cell
                 there = cell[0] - at[0], cell[1] - at[1]
                 score = (cost * STEP - tell.away * (distance(cell, came_in) - distance(at, came_in))
