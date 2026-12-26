@@ -327,5 +327,23 @@ class AreaMap:
                     queue.append(there)
         return None
 
+    def cut_off(self, at):
+        """The ground she saw and can only walk to through a way out: that way out -> how many nodes lie behind it."""
+        def reached(shut):
+            queue = [self._nearest(at)]
+            done = set(queue)
+            for here in queue:
+                for dx, dy, _ in self.edges.get(here, ()):
+                    there = here[0] + dx, here[1] + dy
+                    if there not in done and self.nodes.get(there) and there not in shut:
+                        done.add(there)
+                        queue.append(there)
+            return done
+        behind, found = reached(()) - reached(self.through) - self.through, {}
+        for node in behind:
+            door = min((d for d, near in self.doors if near <= 6), key=lambda d: distance(d, self.cell(node)), default=None)
+            found[door] = found.get(door, 0) + 1
+        return found
+
     def give_up(self, cell):
         self.unreachable.add((int(cell[0] // VISIT), int(cell[1] // VISIT)))

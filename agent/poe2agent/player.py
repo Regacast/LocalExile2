@@ -350,7 +350,9 @@ class Agent:
     # ---- quests ---------------------------------------------------------------------------------------------------
 
     def put_off(self, step, why, now, seconds):
-        self.log("quest_put_off", name=step.words, why=why, seen=[(l["type"].rsplit("/", 1)[-1], l["ready"]) for l in self.state["landmarks"] if l["kind"] == step.kind][:12])
+        self.log("quest_put_off", name=step.words, why=why, seen=[(l["type"].rsplit("/", 1)[-1], l["ready"]) for l in self.state["landmarks"] if l["kind"] == step.kind][:12],
+                 cut_off=[(*door, nodes) for door, nodes in self.map.cut_off(self.last_at).items() if door] if self.last_at and step.area == self.area else [],
+                 not_reached=len(self.map.unreachable))
         tries = self.memory.setdefault("put_off", {})
         tries[step.id] = tries.get(step.id, 0) + 1
         if (tries[step.id] % 2 == 0 or self.state["area"]["town"]) and step.area == self.area:

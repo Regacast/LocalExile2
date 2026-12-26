@@ -153,6 +153,14 @@ class Tells(unittest.TestCase):
                     nearest = min(nearest, max(abs(at[0] - door[0]), abs(at[1] - door[1])))
                 self.assertGreater(nearest, 7)
 
+    def test_it_knows_what_lies_behind_a_way_out(self):
+        area = AreaMap()
+        area.add({"rows": ground(141, (10, 60, 130, 72)), "left": 0, "top": 0, "player_x": 30, "player_y": 66})
+        area.keep_off([((70, 66), 6)])
+        self.assertEqual(list(area.cut_off((30, 66))), [(70, 66)])
+        area.keep_off([])
+        self.assertEqual(area.cut_off((30, 66)), {})
+
     def test_before_it_says_a_place_is_not_here_it_looks_where_it_only_passed(self):
         area = AreaMap()
         area.add({"rows": ground(141, (0, 60, 141, 80)), "left": 0, "top": 0, "player_x": 70, "player_y": 70, "seen": 62})
