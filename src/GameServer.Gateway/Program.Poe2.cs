@@ -920,7 +920,7 @@ partial class Program
         }
         var notes = new List<string>();
         var exits = Poe2Areas.Exits(area, objects, notes, layout.Entrances, Poe2InAreaTags(layout), layout.RoomDestinations,
-            Poe2LaterEntrancePoints(area, layout));
+            Poe2LaterEntrancePoints(area, layout), [.. layout.EntranceLines.Select(e => (e.Room, e.Index, e.X, e.Y))]);
         exits = Poe2Act4Quests.WithWays(area, objects, exits);
         exits = [.. exits, .. Poe2Lifts(area, layout, notes, exits)];
         if (Poe2InAreaOn && Environment.GetEnvironmentVariable("Game_POE2_HEADLESS") == "1") exits = Poe2HeadlessFloors.Join(area, layout, exits, notes);

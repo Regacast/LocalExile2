@@ -1,3 +1,4 @@
+using GameServer.Data.Terrain.Generation;
 using GameServer.Core.Protocol.Instance;
 using GameServer.Core.World;
 
@@ -47,23 +48,24 @@ public class Poe2HeadlessAct1Tests
         Assert.Null(Place("waypoint", "Waypoint").Via);
     }
 
+    // The arena's two transitions: the graph describes neither, one names its connection itself, the other leads back to the gate.
     [Fact]
-    public void The_way_to_the_Hunting_Grounds_is_made_where_one_arrives_from_there_when_the_level_lacks_it()
+    public void The_way_to_the_Hunting_Grounds_is_the_one_the_arena_names_itself()
     {
-        ushort H(string id) => Poe2Areas.ById(id)!.Hash;
-        var log = new List<string>();
-        var cemetery = Poe2Areas.ById("G1_7")!;
-        var known = new Dictionary<string, (int, int)> { ["entrance:G1_11"] = (280, 180), ["entrance:G1_8"] = (90, 90) };
-        AreaTransitionObjectPoe2[] exits = [new(10, 10, H("G1_6")), new(50, 50, H("G1_9")), new(60, 60, cemetery.Hash, InAreaTarget: (70, 70))];
-        Assert.Equal(["G1_8", "G1_11"], Poe2HeadlessWays.NoWayTo(cemetery, exits).Select(a => a.Id));
-        var made = Poe2HeadlessWays.AddAtEntrances(cemetery, exits, known, log.Add);
-        Assert.Equal((280, 180, H("G1_11")), made.Except(exits).Select(e => (e.GridX, e.GridY, e.DestinationHash16)).Single());
-        Assert.Equal(["G1_8"], Poe2HeadlessWays.NoWayTo(cemetery, made).Select(a => a.Id));       // told, not made
+        const string Exit = "Metadata/MiscellaneousObjects/AreaTransition_Animate", Arena = "1_7/Rooms/Unique/arena.arm", Gate = "1_7/Rooms/Unique/arena_gate.arm";
+        static (PlacedTileObject, string) Line(string type, string room, int x, int y, string? transition) => (new(type, "a.ao", x, y, 0, 0, Transition: transition), room);
+        var named = Poe2Exits.Lines([Line(Exit, Gate, 10, 10, "entrance1"), Line(Exit, Arena, 200, 90, "teleport2"), Line(Exit, Arena, 200, 20, "entrance3"),
+            Line(Exit, Arena, 5, 5, "entrance4disabled"), Line("Metadata/MiscellaneousObjects/Waypoint", Arena, 6, 6, "entrance2"), Line(Exit, Arena, 7, 7, null)]);
+        Assert.Equal([new(Gate, 1, 10, 10), new(Arena, 3, 200, 20)], named);
 
-        // No such place: none is made up. A level that has the way, or another area, is left alone.
-        Assert.Equal(exits, Poe2HeadlessWays.AddAtEntrances(cemetery, exits, new Dictionary<string, (int, int)>(), log.Add));
-        Assert.Equal(made, Poe2HeadlessWays.AddAtEntrances(cemetery, made, known, log.Add));
-        Assert.Empty(Poe2HeadlessWays.AddAtEntrances(Poe2Areas.ById("G1_9"), [], known, log.Add));
+        var cemetery = Poe2Areas.ById("G1_7")!;
+        Poe2Areas.PlacedObject[] objects = [new(Exit, "a.ao", Gate, 10, 10, 0), new(Exit, "a.ao", Arena, 200, 90, 0), new(Exit, "a.ao", Arena, 200, 20, 0)];
+        IReadOnlyList<AreaTransitionObjectPoe2> Exits(bool lines) => Poe2Areas.Exits(cemetery, objects, [], new Dictionary<string, int> { [Gate] = 1 },
+            entranceLines: lines ? [.. named.Select(n => (n.Room, n.Index, n.X, n.Y))] : null);
+        Assert.Equal(["G1_6"], Exits(false).Select(e => Poe2Areas.ByHash(e.DestinationHash16)!.Id));
+        Assert.Equal([("G1_6", 10, 10), ("G1_11", 200, 20)], Exits(true).Select(e => (Poe2Areas.ByHash(e.DestinationHash16)!.Id, e.GridX, e.GridY)));
+        Assert.Equal(["G1_8", "G1_11", "G1_9"], Poe2HeadlessWays.NoWayTo(cemetery, Exits(false)).Select(a => a.Id));
+        Assert.Equal(["G1_8", "G1_9"], Poe2HeadlessWays.NoWayTo(cemetery, Exits(true)).Select(a => a.Id));
     }
 
     [Fact]

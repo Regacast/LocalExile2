@@ -221,7 +221,6 @@ partial class Program
         var walkable = layout.Walkable!;
         var (allExits, objects) = Poe2Layout(remote, area, seed, layout);
         allExits = Poe2CaravanExits(remote, ticket, HeadlessName, area, objects, allExits);
-        allExits = Poe2HeadlessWays.AddAtEntrances(Poe2Areas.ByHash(area), allExits, Poe2WaysIn(area, layout), line => Console.WriteLine($"[headless] {Poe2AreaId(area)}: {line}"));
         IReadOnlyList<AreaTransitionObjectPoe2> exits = [.. allExits.Where(e => e.InAreaTarget is not null || !closed.Contains(e.DestinationHash16) || Poe2HeadlessWays.Past(e.DestinationHash16, area) is not null)];
         var spawn = Poe2Spawn(remote, ticket, area, allExits, objects, walkable, layout.Points);
         IReadOnlyList<(int X, int Y)> clear = [spawn, .. exits.Select(e => (e.GridX, e.GridY))];

@@ -21,24 +21,6 @@ internal static class Poe2HeadlessWays
 
     static readonly string[] Barred = ["G5_15"];
 
-    // Before Act 5 a way is only made where the level has the place one arrives at from there: behind Lachlann's arena.
-    static readonly (string From, string To)[] AtEntrance = [("G1_7", "G1_11")];
-
-    /// <summary>The exits with the ones the level lacks although it has the place one arrives at from there.</summary>
-    /// <param name="known">"entrance:G1_11" (where one arrives from there) → cell.</param>
-    public static IReadOnlyList<AreaTransitionObjectPoe2> AddAtEntrances(Poe2Areas.Area? area, IReadOnlyList<AreaTransitionObjectPoe2> exits,
-        IReadOnlyDictionary<string, (int X, int Y)> known, Action<string> log)
-    {
-        var all = exits.ToList();
-        foreach (var to in NoWayTo(area, exits).Where(to => AtEntrance.Contains((area!.Id, to.Id))))
-        {
-            bool made = known.TryGetValue("entrance:" + to.Id, out var at);
-            if (made) all.Add(new(at.X, at.Y, to.Hash));
-            log($"no way to {to.Id}" + (made ? $": one made at ({at.X}, {at.Y})" : ", and no place for one"));
-        }
-        return all;
-    }
-
     /// <summary>The areas an area is connected to that no exit of its level leads to.</summary>
     public static IEnumerable<Poe2Areas.Area> NoWayTo(Poe2Areas.Area? area, IReadOnlyList<AreaTransitionObjectPoe2> exits) =>
         (area?.Connections ?? []).Distinct().Select(Poe2Areas.ById).OfType<Poe2Areas.Area>()

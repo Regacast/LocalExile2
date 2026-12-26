@@ -7,6 +7,9 @@ namespace GameServer.Data.Terrain.Generation;
 /// the way back to Act 1's camp).</summary>
 public sealed record Poe2EntranceSet(IReadOnlyList<int> Enabled, IReadOnlyList<int> Disabled);
 
+/// <summary>An exit that names its connection itself (<see cref="Poe2Exits.Lines"/>): the 1-based index, the exit's room and cell.</summary>
+public sealed record Poe2EntranceLine(string Room, int Index, int X, int Y);
+
 /// <summary>Where each exit of a generated PoE2 level leads, for any act (PORTING-POE2.md wave 88). Act 1 names one
 /// connection per exit room (<see cref="Poe2Level.FindEntrances"/>); from Act 2 on, one room often holds several
 /// "entranceK" descriptions that name the same area: the Act 2 areas list the caravan town once per way in (G2_2's
@@ -44,6 +47,14 @@ public static class Poe2Exits
     /// <summary>Each room's entrance set in a generation result.</summary>
     public static Dictionary<string, Poe2EntranceSet> Sets(GenerationResult result) =>
         Sets(result.Records.SelectMany(r => r.Rooms).Select(p => (p.Room.Path, (IReadOnlyList<string>)p.Descriptions)));
+
+    /// <summary>The exits whose own room line names the connection they lead to (<c>transition="entrance3"</c>), at their cells: the
+    /// Cemetery's arena holds the way to the Hunting Grounds, and the level graph gives that room no description.</summary>
+    public static List<Poe2EntranceLine> Lines(IEnumerable<(PlacedTileObject Object, string Room)> lines) =>
+        [.. lines.Where(l => ExitTypes.Contains(Poe2Objects.Bare(l.Object.Type)))
+            .Select(l => (l.Object, l.Room, Named: Entrance.Match(l.Object.Transition ?? "")))
+            .Where(l => l.Named.Success && !l.Named.Groups[2].Value.StartsWith("disabled", StringComparison.Ordinal))
+            .Select(l => new Poe2EntranceLine(l.Room, int.Parse(l.Named.Groups[1].Value), l.Object.X, l.Object.Y))];
 
     /// <summary>The one area a room's entrances name: its enabled indexes' connections when they agree, else (none
     /// enabled) its disabled ones' when they agree; null when they disagree or name no connection.</summary>

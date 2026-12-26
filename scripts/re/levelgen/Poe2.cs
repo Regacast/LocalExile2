@@ -147,6 +147,8 @@ static class Poe2
                     var objects = Poe2Objects.Of(Files(), result);
                     foreach (var o in objects.Where(o => o.Type.Contains("Transition") || o.Type.Contains("Stair")))
                         Console.WriteLine($"object {o.Type} ({o.X}, {o.Y}) rot {o.Rotation:0.###} room {o.Room} model {o.Model}");
+                    foreach (var (o, room) in Poe2Objects.RoomLines(result))
+                        if (o.Transition is { } named) Console.WriteLine($"line {named} {o.Type} room {room}");
                     var notes = new List<string>();
                     var placed = objects.Select(o => new GameServer.Core.World.Poe2Areas.PlacedObject(o.Type, o.Model, o.Room, o.X, o.Y, o.Rotation)).ToList();
                     foreach (var end in GameServer.Core.World.Poe2InAreaExits.Pair(placed, Poe2InAreaTransitions.RoomTags(result), notes))

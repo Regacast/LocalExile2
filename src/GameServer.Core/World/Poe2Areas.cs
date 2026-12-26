@@ -198,9 +198,12 @@ public static class Poe2Areas
     /// cells. A town room that holds several ways out names one point by each (Clearfell Encampment's town_1.arm:
     /// entrance1 14 cells from the lumbermill exit, entrance2–4 by the three gates, as the hand-written rules have them;
     /// the Act 3 camp's two exits by entrance1 and entrance2).</param>
+    /// <param name="entranceLines">The exits whose own room line names their connection (room path, K, cell): for one nothing else gives a
+    /// destination, as the way from the Cemetery's arena to the Hunting Grounds.</param>
     public static IReadOnlyList<AreaTransitionObjectPoe2> Exits(Area area, IReadOnlyList<PlacedObject> objects, List<string> notes,
         IReadOnlyDictionary<string, int>? entrances = null, IReadOnlyDictionary<string, string>? roomTags = null,
-        IReadOnlyDictionary<string, string>? roomDestinations = null, IReadOnlyList<(string Room, int Index, int X, int Y)>? entrancePoints = null)
+        IReadOnlyDictionary<string, string>? roomDestinations = null, IReadOnlyList<(string Room, int Index, int X, int Y)>? entrancePoints = null,
+        IReadOnlyList<(string Room, int Index, int X, int Y)>? entranceLines = null)
     {
         var rules = ExitRules.GetValueOrDefault(area.Id) ?? [];
         var exits = new List<AreaTransitionObjectPoe2>();
@@ -222,6 +225,9 @@ public static class Poe2Areas
                     .OrderBy(p => Math.Max(Math.Abs(p.X - o.X), Math.Abs(p.Y - o.Y))).FirstOrDefault() is { Room: not null } point
                 && point.Index >= 1 && point.Index <= area.Connections.Length)
                 destination = area.Connections[point.Index - 1];
+            if (destination is null && entranceLines?.FirstOrDefault(l => l.Room == o.Room && (l.X, l.Y) == (o.X, o.Y)) is { Room: not null } line
+                && line.Index >= 1 && line.Index <= area.Connections.Length)
+                destination = area.Connections[line.Index - 1];
             if (destination is null) { notes.Add($"{where}: no destination known, not created"); continue; }
             if (ById(destination) is not { } to) { notes.Add($"{where}: {destination} is not served, not created"); continue; }
             // The client reads an exit's index only in some areas (AreaTransitionObjectPoe2.Index): in the town, not in Clearfell.

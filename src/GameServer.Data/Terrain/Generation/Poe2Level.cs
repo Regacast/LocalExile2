@@ -46,6 +46,9 @@ public sealed record Poe2Level(string Area, uint Seed, int Width, int Height, by
     /// <summary>Every placed room's "entranceK" descriptions, several per room included (<see cref="Poe2Exits"/>).</summary>
     public IReadOnlyDictionary<string, Poe2EntranceSet> EntranceSets { get; init; } = new Dictionary<string, Poe2EntranceSet>();
 
+    /// <summary>The exits that name their connection themselves (<see cref="Poe2Exits.Lines"/>).</summary>
+    public IReadOnlyList<Poe2EntranceLine> EntranceLines { get; init; } = [];
+
     /// <summary>The topology variant of a plain load for the selected PoE2 build.</summary>
     public static int DefaultVariant => AreaInfo.Poe2DefaultVariant;
 
@@ -95,7 +98,7 @@ public sealed record Poe2Level(string Area, uint Seed, int Width, int Height, by
         return new Poe2Level(areaId, seed, walk.Width, walk.Height, walk.Walk, Poe2Objects.Of(files, result), AreaObjects.Rooms(result),
             FindEntrances(result), result.Grid.Hash(), stage.Placed.Count, notes)
         { Milliseconds = clock.ElapsedMilliseconds, Points = AreaObjects.RoomPoints(result), RoomTags = Poe2InAreaTransitions.RoomTags(result),
-          EntranceSets = Poe2Exits.Sets(result), Teleports = Poe2Teleports.Of(result, files.Text, ClientString, notes),
+          EntranceSets = Poe2Exits.Sets(result), EntranceLines = Poe2Exits.Lines(Poe2Objects.RoomLines(result)), Teleports = Poe2Teleports.Of(result, files.Text, ClientString, notes),
           QuestTiles = [.. AreaObjects.Poe2QuestTiles(files, result).Select(o => new Poe2PlacedObject(o.Type, o.Model, null, o.X, o.Y, o.Rotation))],
           // The model the client built for the record when it loaded the tile (TileObject.ClientModel): a story glyph's
           // type (StoryGlyphBase) has none of its own, so without it the glyph is clickable but not drawn (live
