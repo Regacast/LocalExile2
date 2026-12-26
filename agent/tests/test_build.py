@@ -360,13 +360,25 @@ class Gems(unittest.TestCase):
         return {"gem": gem, "name": name} | {"damage": 1, "speed": 1, "area": 1, "cost": 1, "life": 1, "taken": 1} | factors
 
     def test_the_support_that_does_most_goes_where_it_does(self):
-        uncut = self.uncut(1) | {"kind": "support", "fits": [self.fit("Contagion", "Magnified Area", area=1.3, cost=1.2), self.fit("Contagion", "Swift Affliction", damage=1.3),
+        uncut = self.uncut(1) | {"kind": "support", "fits": [self.fit("Contagion", "Magnified Area I", area=1.3, cost=1.2), self.fit("Essence Drain", "Controlled Destruction", damage=1.3),
                                                             self.fit("Ice Nova", "Cold Penetration", damage=1.4), self.fit("Unearth", "Nothing")]}
-        self.assertEqual(next_gem([uncut], [], 9, GEMS), (9, "Swift Affliction"))
+        self.assertEqual(next_gem([uncut], [], 9, GEMS), (9, "Controlled Destruction"))
         self.assertIsNone(next_gem([uncut | {"fits": uncut["fits"][3:]}], [], 9, GEMS))
-        loose = [{"id": 4, "name": "Rapid Casting", "fits": [self.fit("Enfeeble", "Rapid Casting", speed=1.2), self.fit("Contagion", "Rapid Casting", speed=1.2)]}]
-        self.assertEqual(next_socket(loose, GEMS), (4, "Contagion"))
-        self.assertIsNone(next_socket([{"id": 4, "name": "Rapid Casting", "fits": []}], GEMS))
+        loose = [{"id": 4, "name": "Rapid Casting I", "fits": [self.fit("Enfeeble", "Rapid Casting I", speed=1.2), self.fit("Contagion", "Rapid Casting I", speed=1.2)]}]
+        self.assertEqual(next_socket(loose, [], GEMS), (4, "Contagion"))
+        self.assertIsNone(next_socket([{"id": 4, "name": "Rapid Casting I", "fits": []}], [], GEMS))
+
+    def test_supports_no_guide_uses_are_left(self):
+        fits = [self.fit("Contagion", "Hourglass", damage=1.3), self.fit("Essence Drain", "Brutality II", damage=1.3, cost=1.2), self.fit("Unearth", "Cold Penetration", damage=1.4)]
+        self.assertIsNone(next_gem([self.uncut(2) | {"kind": "support", "fits": fits}], [], 9, GEMS))
+        self.assertIsNone(next_socket([{"id": 4, "name": f["name"], "fits": [f]} for f in fits], [], GEMS))
+
+    def test_one_support_of_a_kind_in_a_gem(self):
+        have = [{"name": "Essence Drain", "level": 3, "supports": ["Rapid Casting I"]}]
+        fits = [self.fit("Essence Drain", "Rapid Casting II", speed=1.2)]
+        self.assertIsNone(next_socket([{"id": 4, "name": "Rapid Casting II", "fits": fits}], have, GEMS))
+        self.assertIsNone(next_gem([self.uncut(4) | {"kind": "support", "fits": fits}], have, 9, GEMS))
+        self.assertEqual(next_socket([{"id": 4, "name": "Rapid Casting II", "fits": [*fits, self.fit("Contagion", "Rapid Casting II", speed=1.2)]}], have, GEMS), (4, "Contagion"))
 
 
 class Orbs(unittest.TestCase):

@@ -612,7 +612,7 @@ class Agent:
             if self.first_time("passive", passive[0], now):
                 self.log("passive", name=name, level=level)
                 return self.body.allocate(*passive)
-        socket = next_socket(state.get("supports", ()), self.config["gems"], {what for name, what in self.refused if name == "socket"})
+        socket = next_socket(state.get("supports", ()), state["gems"], self.config["gems"], {what for name, what in self.refused if name == "socket"})
         if socket:
             support = next(s["name"] for s in state["supports"] if s["id"] == socket[0])
             if self.first_time("socket", (support, socket[1]), now):

@@ -181,7 +181,7 @@ persistent = [                    # what stays on as far as the Spirit goes, fro
 "Enfeeble" = 0.2
 other = 0.4
 
-[gems.supports]                   # uncut support gems: the one that does most, as this server counts it
+[gems.supports]                   # uncut support gems: the one that does most, as this server counts it, of those a guide would use
 at_least = 0.03
 damage = 1
 speed = 0.7
@@ -189,7 +189,15 @@ area = 0.4
 life = 0.5                        # the minions'
 taken = 0.5
 cost = 0.2
-gems = { "Contagion" = 1.3, "Essence Drain" = 1.2, "Unearth" = 1.2, "Skeletal Sniper" = 1, "Ice Nova" = 0.3, "Enfeeble" = 0.1, "other" = 0.8 }
+gems = { "Essence Drain" = 1.4, "Contagion" = 1.2, "Unearth" = 1.4, "Skeletal Sniper" = 1, "Flame Wall" = 0.7, "Ice Nova" = 0.3, "Enfeeble" = 0.1, "Despair" = 0.1, "other" = 0.8 }
+# A long cooldown, less area, or life and corpses for a little damage: no guide puts these in. The attunements and Brutality raise only hits in the game.
+never = ["Hourglass", "Expanse", "Concentrated Area", "Minion Pact", "Brutality", "Fire Attunement", "Cold Attunement", "Lightning Attunement", "Chaos Attunement", "Extraction", "Meat Shield", "Spell Echo"]
+
+[gems.supports.only]              # both sockets of the main skills are kept for these: from the guides, as far as this server plays them
+"Contagion" = ["Rapid Casting", "Magnified Area"]
+"Essence Drain" = ["Controlled Destruction", "Considered Casting", "Rapid Casting"]
+"Unearth" = ["Feeding Frenzy", "Minion Mastery", "Rapid Casting"]
+"Flame Wall" = ["Rapid Casting"]
 
 [screen]                          # rough pixels per map cell at 1920x1080, only used to aim and to click loot
 pixels_across = 14
