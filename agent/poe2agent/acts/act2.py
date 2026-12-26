@@ -7,6 +7,7 @@ UNLOCKED, KING_FLED, HORN_WANTED = "MarakethMysticVastiriOutskirtsArduraCaravanU
 GATHERED = "ZarkaA2AllComponentsGatheredSeen"
 HAVE_HORN = ("AncientGateKeyHeld",)
 ZARKA, ASALA, SHAMBRIN = ("/MarakethMystic",), ("/MarakethMatriarchCouncil", "/MarakethMatriarchWalk"), ("/MarakethTrader",)
+RISU = "/RisuCaravan", "/RisuCouncil"
 GODDESS = "/WaterGoddess", "/WaterGoddessUnnamed", "/WaterGoddessNamed"
 BURNED = ("ZarkaA2EssenceReceived",), ("EssenceOfTheWaterGodHeld",), ("WaterGoddessBurned",)
 
@@ -18,11 +19,12 @@ STEPS = [
          "have Zarka let down the caravan's ramp", main=True),
     Step("caravan_reward", "G2_town", "npc", (*ZARKA, *ASALA), 1, (("MatriarchGatesRewardTaken",),),
          "take the caravan's thanks for Rathbreaker", needs=(UNLOCKED,), bonus="an uncut skill gem and 200 gold"),
-    Step("asala", "G2_town", "npc", ASALA[:1], 1, (("RisuRevealedTraitorsPassage",), ("AsalaA2PursuingTheBeastSeen",)),
+    # The camp as it is served has no Asala at the council: then Risu tells of the passage without her.
+    Step("asala", "G2_town", "npc", (*ASALA[:1], *RISU), 1, (("RisuRevealedTraitorsPassage",), ("AsalaA2PursuingTheBeastSeen",)),
          "ask Asala the way after the Beast", main=True),
     Step("rudja", "G2_10_2", "boss", ("/RudjaDreadEngineer",), 17, (("RudjaFoundryDefeated",),),
          "kill Rudja in the Mawdun Mine", needs=("AsalaA2PursuingTheBeastSeen",)),
-    Step("risu", "G2_town", "npc", ("/RisuCaravan", "/RisuCouncil"), 1, (("RisuRevealedTraitorsPassage",),),
+    Step("risu", "G2_town", "npc", RISU, 1, (("RisuRevealedTraitorsPassage",),),
          "have Risu tell of the Traitor's Passage", main=True),
     Step("halani", "G2_3", "boss", ("/PerennialKingHumanBoss",), 19, ((KING_FLED, "DesertSandstormSeen"),),
          "beat Jamanra at the Halani Gates", main=True),
