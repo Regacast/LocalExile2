@@ -1,4 +1,4 @@
-"""The interludes played through in a stand-in by the server's flags, from Lumerius' death to the last book in the Ziggurat Refuge."""
+"""Act 6 played through in a stand-in by the server's flags, from Lumerius' death to the last book in the Ziggurat Refuge."""
 import unittest
 
 from poe2agent import acts, quests
@@ -31,7 +31,7 @@ PLACES = {
 ENTERING = {b: (flag,) for (_, b), flag in act6.CLOSED_UNTIL.items()}
 
 
-class Interludes(Strong):
+class Act6(Strong):
     """The server counts the dreamers set free, and the Ziggurat Refuge is a pin of every waypoint once Doryani has spoken."""
 
     def state(self):
@@ -43,7 +43,7 @@ class Interludes(Strong):
 
 
 class Act6(unittest.TestCase):
-    def campaign(self, start=START, area="G5_16", kind=Interludes):
+    def campaign(self, start=START, area="G5_16", kind=Act6):
         return kind(test_act5.PLACES | PLACES, ("G5_town", "G6_town", "G_Endgame_Town"), area, start, waypoints=("G5_town",),
                     entering=test_act5.ENTERING | ENTERING, books=test_act5.BOOKS | BOOKS)
 
@@ -76,7 +76,7 @@ class Act6(unittest.TestCase):
         two = START | set(RESCUED[1:])
         self.assertEqual([s.id for s in quests.open_steps(two) if s.area[:2] == "G6"], ["a6_asala"])
 
-    def test_the_interludes_are_shut_until_lumerius_is_dead(self):
+    def test_act_6_is_shut_until_lumerius_is_dead(self):
         self.assertNotIn(act6, quests.opened(test_act5.START))
         self.assertNotIn("G5_16", quests.hops_to("G6_town", test_act5.START | {"Act5SeaGateOpened"}))
         self.assertIn("G5_16", quests.hops_to("G6_town", START))

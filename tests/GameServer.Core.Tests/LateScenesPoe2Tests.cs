@@ -2,16 +2,16 @@ using GameServer.Core.World;
 
 namespace GameServer.Core.Tests;
 
-/// <summary>The tables of Act 5 and the interludes (Poe2LateScenes): that nothing in them waits for a flag nobody sets.</summary>
+/// <summary>The tables of Acts 5 and 6 (Poe2LateScenes): that nothing in them waits for a flag nobody sets.</summary>
 public class LateScenesPoe2Tests
 {
-    static readonly string[] Areas = [.. Poe2Act5Quests.Scenes.Concat(Poe2InterludeQuests.Scenes).Select(s => s.Area).Distinct()];
+    static readonly string[] Areas = [.. Poe2Act5Quests.Scenes.Concat(Poe2Act6Quests.Scenes).Select(s => s.Area).Distinct()];
 
     [Fact]
     public void Every_flag_a_scene_waits_for_is_set_by_a_boss_an_item_or_another_scene()
     {
         var set = Poe2LateScenes.WithImplied([.. Areas.SelectMany(Poe2LateScenes.In).SelectMany(s => s.Sets),
-            .. Poe2Act5Quests.Bosses.Values.Concat(Poe2InterludeQuests.Bosses.Values).SelectMany(b => b.Kill)], new HashSet<string>()).ToHashSet();
+            .. Poe2Act5Quests.Bosses.Values.Concat(Poe2Act6Quests.Bosses.Values).SelectMany(b => b.Kill)], new HashSet<string>()).ToHashSet();
         string[] elsewhere = ["ReadEstatesBedroomBook"];        // the book in the Fallen Estates, an NPC's option
         Assert.Empty(Areas.SelectMany(Poe2LateScenes.In).SelectMany(s => s.Requires).Where(f => !set.Contains(f)).Except(elsewhere));
         // What the areas on the main way ask for besides the bosses' own flags.

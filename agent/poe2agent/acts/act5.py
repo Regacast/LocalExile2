@@ -1,4 +1,4 @@
-"""Act 5, Oriath: through the city to Lumerius, and past him to the interludes (act6)."""
+"""Act 5, Oriath: through the city to Lumerius, and past him to Act 6."""
 from . import POINTS, Step
 
 TOWN, OPEN = "G5_town", ("Act4BossDefeated",)

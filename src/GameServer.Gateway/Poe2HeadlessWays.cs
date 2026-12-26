@@ -2,7 +2,7 @@ using GameServer.Core.Protocol.Instance;
 using GameServer.Core.World;
 
 /// <summary>
-/// Ways on through Act 5 and the interludes that this server's levels lack, for the headless player only: no client is told of them.
+/// Ways on through Acts 5 and 6 that this server's levels lack, for the headless player only: no client is told of them.
 /// What a way leads to is from the quests' stages and WorldAreas' connections; where it stands is the best guess the level allows. A way
 /// is only a way: nobody's fight, flag or level is skipped by it, and the agent keeps to its CLOSED_UNTIL.
 /// </summary>

@@ -120,6 +120,6 @@ public class AgentFairPoe2Tests
     [InlineData("DoryaniNightmareBossKilled")]
     [InlineData("TavakaiNightmareBossKilled")]
     [InlineData("Act6OrianaBossDefeated")]
-    public void The_deeds_of_act_5_and_the_interludes_are_a_players_own(string flag) =>
+    public void The_deeds_of_acts_5_and_6_are_a_players_own(string flag) =>
         Assert.Contains(flag, Session(new(), flags: [flag]).AgentView(0, 120)!.QuestFlags);
 }

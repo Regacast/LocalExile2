@@ -4,7 +4,7 @@ namespace GameServer.Core.World;
 
 /// <summary>
 /// Act 5, Oriath: what its quests ("The Siege of Oriath", "Dear Veronica", "Pleasure and Pain") wait for and what sets it here.
-/// It comes after Act 4 and before the interludes: G5_1 needs Act4BossDefeated, G6_town Act5BossDefeated (WorldAreas RequiredFlags).
+/// It comes after Act 4 and before Act 6: G5_1 needs Act4BossDefeated, G6_town Act5BossDefeated (WorldAreas RequiredFlags).
 /// From the data: the flags and their order (QuestStates), the options (NPCTalk), the items (QuestItems, QuestRewardOffers). Inferred: that a
 /// boss's "seen" and "defeated" flags follow the start of its fight and its death, as in Acts 1 to 3; which boss drops which item (by the
 /// item's name and the tracker's "Pick up ..."); the <see cref="Implied"/> flags; the <see cref="Scenes"/>' places.

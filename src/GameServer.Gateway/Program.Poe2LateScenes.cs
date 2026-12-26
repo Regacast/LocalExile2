@@ -2,22 +2,22 @@ using GameServer.Core.Protocol.Instance;
 using GameServer.Core.World;
 using GameServer.Data.Terrain.Generation;
 
-// Act 5 and the interludes (Game_POE2_LATER_ACTS=1): the scenes of their quests in the generated level, and the Beast's two places.
+// Acts 5 and 6 (Game_POE2_LATER_ACTS=1): the scenes of their quests in the generated level, and the Beast's two places.
 partial class Program
 {
     /// <summary>The cells an area's bosses can stand at, the Beast's own first.</summary>
     internal static IReadOnlyList<(int X, int Y, float Angle)> Poe2LateBossSpots(string area, IReadOnlyList<Poe2Areas.PlacedObject> objects,
         IReadOnlyList<Poe2RoomPoint> points, ServerLevelsPoe2.AreaData? map) =>
-        [.. Poe2InterludeQuests.BossPoints.Where(b => b.Area == area).SelectMany(b => points.Where(p => p.Name == b.Point)).Select(p => Poe2BossSpot(p, map)),
+        [.. Poe2Act6Quests.BossPoints.Where(b => b.Area == area).SelectMany(b => points.Where(p => p.Name == b.Point)).Select(p => Poe2BossSpot(p, map)),
             .. points.Where(p => p.Name == MapBossPoint).Select(p => Poe2BossSpot(p, map)),
             .. objects.Where(o => o.Type.EndsWith("BossRoomMinimapIcon", StringComparison.Ordinal)).Select(o => (o.X, o.Y, o.Rotation))];
 
-    /// <summary>The objects with the bosses that have a room point of their own (<see cref="Poe2InterludeQuests.BossPoints"/>), but for the killed ones.</summary>
+    /// <summary>The objects with the bosses that have a room point of their own (<see cref="Poe2Act6Quests.BossPoints"/>), but for the killed ones.</summary>
     internal static IReadOnlyList<Poe2Areas.PlacedObject> Poe2WithPointBosses(string area, IReadOnlyList<Poe2Areas.PlacedObject> objects,
         IReadOnlyList<Poe2RoomPoint> points, ServerLevelsPoe2.AreaData? map, IReadOnlySet<string> killed)
     {
         var added = new List<Poe2Areas.PlacedObject>();
-        foreach (var (_, variety, name) in Poe2InterludeQuests.BossPoints.Where(b => b.Area == area))
+        foreach (var (_, variety, name) in Poe2Act6Quests.BossPoints.Where(b => b.Area == area))
             if (points.FirstOrDefault(p => p.Name == name) is { } point && !killed.Contains(variety) && !killed.Contains(variety + "#1")
                 && !objects.Any(o => string.Equals(o.Type, variety, StringComparison.OrdinalIgnoreCase)))
             {
@@ -51,7 +51,7 @@ partial class Program
         return known;
     }
 
-    // The headless player's exits, with the ways the levels of Act 5 and the interludes lack (Poe2HeadlessWays).
+    // The headless player's exits, with the ways the levels of Acts 5 and 6 lack (Poe2HeadlessWays).
     static IReadOnlyList<AreaTransitionObjectPoe2> Poe2LateWays(ushort hash, IReadOnlyList<AreaTransitionObjectPoe2> exits, ServerLevelsPoe2.AreaData layout, (int X, int Y) spawn,
         IReadOnlyList<Poe2Areas.PlacedObject> objects, IReadOnlyList<(int X, int Y)> places) =>
         Poe2LaterActsOn && Poe2Areas.ByHash(hash) is { } area

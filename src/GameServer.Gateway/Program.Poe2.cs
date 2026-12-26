@@ -352,7 +352,7 @@ partial class Program
                     Benches = Poe2Benches.Enabled,   // wave 106: the Salvage Bench, Game_POE2_BENCHES=1
                     // Wave 102: the quest objects' triggers, the reward window, SendOpenScreen.
                     QuestObjectsOn = Poe2QuestObjectsOn, QuestTriggers = Poe2QuestTriggers(remote, area, objects, layout),
-                    Scenes = Poe2Scenes(remote, area, objects, exits, layout),   // Act 5 and the interludes (Poe2LateScenes)
+                    Scenes = Poe2Scenes(remote, area, objects, exits, layout),   // Acts 5 and 6 (Poe2LateScenes)
                     RewardWindow = Poe2RewardWindowOn, OpenScreens = Poe2OpenScreensOn,
                     // The server's NPC barks (S→C 0x1f2, Poe2Barks): on unless Game_POE2_BARKS=0.
                     Barks = Environment.GetEnvironmentVariable("Game_POE2_BARKS") != "0",

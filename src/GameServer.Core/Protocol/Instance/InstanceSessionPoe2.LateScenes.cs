@@ -2,7 +2,7 @@ using GameServer.Core.World;
 
 namespace GameServer.Core.Protocol.Instance;
 
-/// <summary>The scenes of Act 5 and the interludes (<see cref="Poe2LateScenes"/>), only with Game_POE2_LATER_ACTS=1.</summary>
+/// <summary>The scenes of Acts 5 and 6 (<see cref="Poe2LateScenes"/>), only with Game_POE2_LATER_ACTS=1.</summary>
 public sealed partial class InstanceSessionPoe2
 {
     /// <summary>The area's scenes at their places, as the Gateway found them in the level.</summary>

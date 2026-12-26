@@ -3,11 +3,11 @@ using static GameServer.Core.World.Poe2LateScenes;
 namespace GameServer.Core.World;
 
 /// <summary>
-/// The interludes after Act 5, which the data calls Act 6 (G6_*, "The Edge of Oblivion" and the three dreams): what they wait for and what sets it
+/// Act 6 (G6_*, "The Edge of Oblivion" and the three dreams): what they wait for and what sets it
 /// here. As <see cref="Poe2Act5Quests"/>: flags, order, options and items are from the data; that the bosses' flags follow the fight, that the
 /// scenes are played by walking up to them and the <see cref="Implied"/> flags are inferred.
 /// </summary>
-public static class Poe2InterludeQuests
+public static class Poe2Act6Quests
 {
     const string M = "Metadata/Monsters/", Q = "Metadata/Items/QuestItems/Gallows/Act6/";
     const string Phase1 = M + "TheBeast/Phase1/TheBeastPhase1", Phase2 = M + "TheBeast/Phase2/TheBeastPhase2_";

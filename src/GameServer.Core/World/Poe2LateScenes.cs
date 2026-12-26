@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace GameServer.Core.World;
 
 /// <summary>
-/// The story of Act 5 and of the interludes after it (<see cref="Poe2Act5Quests"/>, <see cref="Poe2InterludeQuests"/>), only with
+/// The story of Acts 5 and 6 (<see cref="Poe2Act5Quests"/>, <see cref="Poe2Act6Quests"/>), only with
 /// Game_POE2_LATER_ACTS=1. The game sets most of these quests' flags from things this server does not serve: a summoned
 /// companion, a lever, a cocoon, a ceremony one walks in on. A <see cref="Scene"/> stands for one of them: with its flags held, the
 /// player who comes near its place sets the next ones. What each stage waits for is from the data (quests.json, build
@@ -20,10 +20,10 @@ public static class Poe2LateScenes
     /// <summary>A scene with its cell, or null for one that has no place.</summary>
     public sealed record Placed(Scene Scene, (int X, int Y)? At);
 
-    public static IEnumerable<Scene> In(string area) => Poe2Act5Quests.Scenes.Concat(Poe2InterludeQuests.Scenes).Where(s => s.Area == area);
+    public static IEnumerable<Scene> In(string area) => Poe2Act5Quests.Scenes.Concat(Poe2Act6Quests.Scenes).Where(s => s.Area == area);
 
     static Poe2LaterQuests.BossFlags? Boss(string? variety) =>
-        variety is null ? null : Poe2Act5Quests.Bosses.GetValueOrDefault(variety) ?? Poe2InterludeQuests.Bosses.GetValueOrDefault(variety);
+        variety is null ? null : Poe2Act5Quests.Bosses.GetValueOrDefault(variety) ?? Poe2Act6Quests.Bosses.GetValueOrDefault(variety);
 
     /// <summary>The flags the start of a boss's fight sets, and those its death sets: its fight's too, for one killed before it began.</summary>
     public static IReadOnlyList<string> SeenFlags(string? variety) => Boss(variety)?.Seen ?? [];
@@ -31,7 +31,7 @@ public static class Poe2LateScenes
 
     /// <summary>The quest item a boss drops, or null.</summary>
     public static string? BossQuestItem(string variety) =>
-        Poe2Act5Quests.BossQuestItems.GetValueOrDefault(variety) ?? Poe2InterludeQuests.BossQuestItems.GetValueOrDefault(variety);
+        Poe2Act5Quests.BossQuestItems.GetValueOrDefault(variety) ?? Poe2Act6Quests.BossQuestItems.GetValueOrDefault(variety);
 
     /// <summary>The flags with those they bring with them, and the rescued dreamers' count.</summary>
     public static IReadOnlyList<string> WithImplied(IEnumerable<string> flags, IReadOnlySet<string> held)
@@ -41,11 +41,11 @@ public static class Poe2LateScenes
         {
             if (all.Contains(flag)) return;
             all.Add(flag);
-            foreach (string more in Poe2Act5Quests.Implied.GetValueOrDefault(flag) ?? Poe2InterludeQuests.Implied.GetValueOrDefault(flag) ?? []) Take(more);
+            foreach (string more in Poe2Act5Quests.Implied.GetValueOrDefault(flag) ?? Poe2Act6Quests.Implied.GetValueOrDefault(flag) ?? []) Take(more);
         }
         foreach (string flag in flags) Take(flag);
-        if (all.Any(Poe2InterludeQuests.Rescued.Contains))
-            foreach (string count in Poe2InterludeQuests.RescuedCount(Poe2InterludeQuests.Rescued.Count(f => held.Contains(f) || all.Contains(f)))) Take(count);
+        if (all.Any(Poe2Act6Quests.Rescued.Contains))
+            foreach (string count in Poe2Act6Quests.RescuedCount(Poe2Act6Quests.Rescued.Count(f => held.Contains(f) || all.Contains(f)))) Take(count);
         return all;
     }
 

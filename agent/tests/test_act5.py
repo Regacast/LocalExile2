@@ -1,4 +1,4 @@
-"""Act 5 played through in a stand-in by the server's flags, from the end of Act 4 to the camp of the interludes."""
+"""Act 5 played through in a stand-in by the server's flags, from the end of Act 4 to the camp of Act 6."""
 import unittest
 
 from poe2agent import acts, quests
@@ -61,7 +61,7 @@ class Act5(unittest.TestCase):
     def campaign(self, kind=Strong, start=START, area="G4_town", **more):
         return kind(PLACES, ("G4_town", "G5_town", "G6_town"), area, start, waypoints=("G5_1",), entering=ENTERING, books=BOOKS, **more)
 
-    def test_it_is_played_from_the_end_of_act_4_to_the_interludes(self):
+    def test_it_is_played_from_the_end_of_act_4_to_act_6(self):
         world = self.campaign()
         done, log = play(world, "Act5BossDefeated", 5400)
         self.assertIn("Act5BossDefeated", world.flags, [v for e, v in log if e == "quest_put_off"])

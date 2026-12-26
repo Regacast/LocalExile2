@@ -1,4 +1,4 @@
-"""The interludes after Act 5, which the game counts as act 6: three dreams, Oriana, the Beast. The last book waits in the Ziggurat Refuge."""
+"""Act 6: three dreams, Oriana, the Beast. The last book waits in the Ziggurat Refuge."""
 from . import POINTS, Step
 
 TOWN, OPEN = "G6_town", ("Act5BossDefeated",)
@@ -15,7 +15,7 @@ def dream(area, name, title, boss, killed, rescued, last=False):
     ]
 
 
-# "gate" places as in act5: scenes the server plays when one comes near (Poe2InterludeQuests.Scenes).
+# "gate" places as in act5: scenes the server plays when one comes near (Poe2Act6Quests.Scenes).
 STEPS = [
     *dream("G6_2", "asala", "Asala's Dream", "/AsalaDreamBoss", "AsalasNightmareBossKilled", "AsalasNightmareRescued"),
     *dream("G6_3", "doryani", "Doryani's Dream", "/DreamDoryani", "DoryaniNightmareBossKilled", "DoryaniRedRealmRescued"),

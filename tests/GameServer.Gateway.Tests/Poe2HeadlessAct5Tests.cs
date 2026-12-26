@@ -7,7 +7,7 @@ using Placed = GameServer.Core.World.Poe2Areas.PlacedObject;
 
 namespace GameServer.Gateway.Tests;
 
-/// <summary>Act 5 and the interludes against the real session, in small stand-ins of their areas (Poe2Act5Quests, Poe2InterludeQuests,
+/// <summary>Acts 5 and 6 against the real session, in small stand-ins of their areas (Poe2Act5Quests, Poe2Act6Quests,
 /// Poe2LateScenes): one character goes through every place in its order and ends with all four books.</summary>
 [Collection("Private campaign")]   // it changes the served areas and the endgame of the whole process
 public sealed class Poe2HeadlessAct5Tests : IDisposable
@@ -54,7 +54,7 @@ public sealed class Poe2HeadlessAct5Tests : IDisposable
 
     static readonly string[] States = ["boss_life_bar", "hidden", "dead"];
     static readonly Poe2Monsters.LevelStats Level = new(60, 158, 29.93, 100, 0, 0, 0);
-    static readonly string[] BossIds = [.. Poe2Act5Quests.Bosses.Keys, .. Poe2InterludeQuests.Bosses.Keys];
+    static readonly string[] BossIds = [.. Poe2Act5Quests.Bosses.Keys, .. Poe2Act6Quests.Bosses.Keys];
     static readonly Poe2Bosses Bosses = Poe2Bosses.Parse("{\"bosses\": [" + string.Join(",", BossIds.Select((id, i) =>
         $$"""{"id":"{{id}}","row":{{800 + i}},"name":"Boss {{i}}","areas":[],"bar":true,"lifeMultiplier":100,"damageMultiplier":100,"skills":[{"effect":200,"id":"Melee","active":"melee","castMs":1000,"levels":[[1,900,950]]}]}""")) + "]}");
 
@@ -216,7 +216,7 @@ public sealed class Poe2HeadlessAct5Tests : IDisposable
         Kill();
         Assert.Contains("Act5BossDefeated", _flags);
 
-        // The interludes: the last of the three dreamers opens the way to Oriana.
+        // Act 6: the last of the three dreamers opens the way to Oriana.
         Dream("G6_3", "/DreamDoryani", "DoryaniRedRealmRescued");
         Dream("G6_2", "/AsalaDreamBoss", "AsalasNightmareRescued");
         Assert.Contains("A6NightmareNPCsRescued2", _flags);

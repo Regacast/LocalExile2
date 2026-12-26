@@ -1,6 +1,6 @@
 namespace GameServer.Core.Protocol.Instance;
 
-/// <summary>The feed's places of Act 5 and the interludes.</summary>
+/// <summary>The feed's places of Acts 5 and 6.</summary>
 public sealed partial class InstanceSessionPoe2
 {
     const uint SceneId = 0x7e00_0000;
