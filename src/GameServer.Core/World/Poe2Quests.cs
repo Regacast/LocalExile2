@@ -214,6 +214,16 @@ public sealed class Poe2Quests
         return new(points, weaponSet);
     }
 
+    /// <summary>The flag of the one taken where a quest gives one of several (Servi's draughts, the tattoos, the totems): all of
+    /// them set the same "...UsedMaster" flag, and the bonus hangs on the item's own (SnakeLadyPotionHeld2: SnakeLadyPotionUsed2;
+    /// the first draught's held flag has no number). Null for any other item.</summary>
+    public string? ChosenFlag(QuestItem item)
+    {
+        if (item.Used?.EndsWith("UsedMaster", StringComparison.Ordinal) != true) return null;
+        string own = item.Held.Replace("Held", "Used", StringComparison.Ordinal);
+        return new[] { own, own + "1" }.FirstOrDefault(_flagRows.ContainsKey);
+    }
+
     /// <summary>The permanent stats these flags grant (QuestStaticRewards RewardStats), for the character's sheet.</summary>
     public IEnumerable<(string Id, uint Key, int Value)> RewardStats(IEnumerable<string> flags)
     {

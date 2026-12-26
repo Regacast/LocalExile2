@@ -162,8 +162,28 @@ def met_flags(flags):
 # the Spirit Draughts, +10 % resistances ...) as [Stats Id, client key (Stats row + 1), value], like passives.json's.
 # Rows granting nothing are left out, and the Split* test flags; the "_5" byte (2 on the four first rows) is not
 # understood.
+# Since 1.0 the campaign's bonuses for good stand on passive skills ("QuestFlagRewardPassiveSpiritDraught1Used", 30
+# base_spirit), and their QuestStaticRewards rows hold only a placeholder (PLACEHOLDER, 1): see campaign_bonuses.
+PLACEHOLDER, BONUS = "number_of_broken_faces", "QuestFlagRewardPassive"
+
+
+def campaign_bonuses(skills, stats, flags):
+    """The stats of the campaign's bonus passives by the quest flag that grants each: the flag its Id names (one of the two
+    clan relics, of the two scales), else its QuestFlag. A skill without stats only heads a choice."""
+    known, bonuses = set(flags), {}
+    for s in skills:
+        if not s["Id"].startswith(BONUS) or not s["Stats"]:
+            continue
+        named = s["Id"][len(BONUS):].rstrip("_")
+        flag = named if named in known else flags[s["QuestFlag"]] if isinstance(s["QuestFlag"], int) else None
+        if flag is not None:
+            bonuses[flag] = [[stats[k], k + 1, s[f"Stat{n}Value"]] for n, k in enumerate(s["Stats"], 1)]
+    return bonuses
+
+
 def passive_rewards(flags):
     stats = [r["Id"] for r in dat.table("Stats")]
+    bonuses = campaign_bonuses(dat.table("PassiveSkills"), stats, flags)
     rewards = {}
     for r in dat.table("QuestStaticRewards"):
         points, weapon_set = r["_1"], r["_7"]
@@ -171,6 +191,9 @@ def passive_rewards(flags):
         if r["QuestFlag"] is None or flags[r["QuestFlag"]].startswith("Split") or not (points or weapon_set or given):
             continue
         rewards[flags[r["QuestFlag"]]] = {"points": points, "weaponSet": weapon_set, "stats": given}
+    for flag, given in bonuses.items():
+        row = rewards.setdefault(flag, {"points": 0, "weaponSet": 0, "stats": []})
+        row["stats"] = [s for s in row["stats"] if s[0] != PLACEHOLDER and s[0] not in {g[0] for g in given}] + given
     return rewards
 
 

@@ -170,4 +170,18 @@ public class QuestItemsPoe2Tests
         // No flask in the bar: nothing, and no item of the main inventory is touched by the bar's id.
         Assert.Empty(session.Handle(Use(InstanceFlasksPoe2.FlaskInventoryId, 1), 1));
     }
+
+    // Servi's draughts, Navali's tattoos and Kaimana's totems: the item sets the flag all of its choices share, and its own.
+    [Theory]
+    [InlineData("SnakeLadyPotionHeld", "SnakeLadyPotionUsedMaster", "SnakeLadyPotionUsed1")]
+    [InlineData("SnakeLadyPotionHeld2", "SnakeLadyPotionUsedMaster", "SnakeLadyPotionUsed2")]
+    [InlineData("Tattoo1_2Held", "Tattoo1UsedMaster", "Tattoo1_2Used")]
+    [InlineData("Act4KaomTotemHeld", "Act4MedicineWomanTotemUsedMaster", "Act4KaomTotemUsed")]
+    [InlineData("Tattoo4Held", "A4Tattoo4Used", null)]
+    [InlineData("UnaSkillBookHeld", "UnaSkillBookUsed", null)]
+    public void OneOfSeveralSetsItsOwnFlagToo(string held, string used, string? own)
+    {
+        var quests = new Poe2Quests([held, used, "SnakeLadyPotionUsed1", "SnakeLadyPotionUsed2", "Tattoo1_2Used", "Act4KaomTotemUsed", "Tattoo4Used"], []);
+        Assert.Equal(own, quests.ChosenFlag(new(held, used, "skill_book")));
+    }
 }
