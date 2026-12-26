@@ -62,7 +62,8 @@ crowded = { speed = 50, steps = [22, 45], room = 14 }
 enabled = true
 within = 40
 within_running = 12
-within_worth = 25                 # for better gear, orbs, gems and unidentified rares, also while it is on its way
+within_worth = 25                 # for better gear, orbs and gems, also while it is on its way
+within_rare = 70                  # for an unidentified rare: as far as it sees one
 only = ["Gold"]                   # besides better gear, uncut gems it can use and what it sells; [] takes everything
 within_to_sell = 15               # how far it goes for a thing it only sells
 skip = []

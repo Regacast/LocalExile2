@@ -77,6 +77,7 @@ class Agent:
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
         self.quest_since, self.idle_since, self.way, self.last_at = 0.0, None, None, None
         self.taking, self.ways_taken = None, set()      # the stairs it went by to look at another floor
+        self.rares = {}                         # the rares seen here: id -> name, the nearest she came, the last distance
         self.shunned, self.leaving = {}, None   # the bosses here she is too weak for: id -> where; and since when she runs from one
         self.faced = set()                      # those that would not let her go
         self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
@@ -122,6 +123,7 @@ class Agent:
                 self.map.came_in = at       # another floor: she looks for the way on from here
             self.taking = None
         self.last_at = at
+        self.watch_rares(state)
         if self.map.wants(at):
             view = self.feed.map()
             if state.get("fair"):
@@ -177,7 +179,9 @@ class Agent:
                 self.goal = None        # a quest goes on in the next area
             self.quest_since, self.idle_since, self.way = now, None, None
             self.sold, self.left, self.trail = {}, set(), []
-            self.shunned, self.leaving, self.faced = {}, None, set()
+            for name, nearest, _ in self.rares.values():
+                self.log("rare_left", name=name, nearest=nearest, level=player["level"])
+            self.shunned, self.leaving, self.faced, self.rares = {}, None, set(), {}
             self.shut, self.no_way = set(), 0
             state["shut"] = self.shut
             self.map = self.maps.setdefault(area, AreaMap())
@@ -955,6 +959,16 @@ class Agent:
         self.body.drop(spare[0]["id"])
         return True
 
+    def watch_rares(self, state):
+        """For the log: each rare that lay there, and whether she took it."""
+        seen = {i["id"]: i for i in state["items"] if i["rarity"] == "Rare" and i.get("gear")} if state["area"]["id"] == self.area else {}
+        for id, item in seen.items():
+            if id not in self.rares:
+                self.log("rare_seen", name=item["name"], distance=item["distance"])
+            self.rares[id] = item["name"], min(item["distance"], self.rares.get(id, (0, 1e9))[1]), item["distance"]
+        for id in [id for id, (_, _, last) in self.rares.items() if id not in seen and last <= 6]:
+            self.log("rare_taken", name=self.rares.pop(id)[0])
+
     def loot(self, state, at, now):
         rules = self.config["loot"]
         if not rules["enabled"]:
@@ -964,8 +978,9 @@ class Agent:
             quest = self.quests and item.get("quest")
             near = 120 if quest else within
             rare = item.get("gear") and unseen_rare(item["gear"])
-            if near < item["distance"] <= rules["within_worth"] and item["name"] not in rules["only"] and item.get("fits", True) and (rare or self.wants(item, state)):
-                near = rules["within_worth"]        # better gear, a rare, an orb or a gem is worth a few steps more than gold
+            worth = rules["within_rare" if rare else "within_worth"]
+            if near < item["distance"] <= worth and item["name"] not in rules["only"] and item.get("fits", True) and (rare or self.wants(item, state)):
+                near = worth        # better gear, a rare, an orb or a gem is worth a few steps more than gold
             if item["distance"] > near or self.skipped_loot.get(item["id"], 0) > now:
                 continue
             if quest:
@@ -974,11 +989,15 @@ class Agent:
             elif item["name"] in rules["skip"]:
                 continue
             elif rules["only"] and item["name"] not in rules["only"] and not self.wants(item, state):
-                if item["distance"] > rules["within_worth" if rare else "within_to_sell"] or not item["fits"] or not self.sells(item["gear"]) or kind(item["gear"]) in self.left:
+                if item["distance"] > rules["within_rare" if rare else "within_to_sell"] or not item["fits"] or not self.sells(item["gear"]) or kind(item["gear"]) in self.left:
                     continue
             elif not item["fits"] and item["name"] not in rules["only"] and item["distance"] <= 5 and hasattr(self.body, "drop"):
                 self.once("room", now, 1.0, lambda: self.make_room(state))
             self.body.attack(False)
+            if now - self.ready_at.get(f"looted{item['id']}", now) > 1:       # a fight came between: it begins again
+                self.ready_at.pop(f"loot{item['id']}", None)
+                self.ready_at.pop(f"reached{item['id']}", None)
+            self.ready_at[f"looted{item['id']}"] = now
             first = self.ready_at.setdefault(f"loot{item['id']}", now)
             reached = self.ready_at.setdefault(f"reached{item['id']}", now) if item["distance"] <= 5 else now
             if now - first > 10 or now - reached > 2 or not self.walk(at, (item["x"], item["y"]), now, near=3):

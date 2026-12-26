@@ -624,6 +624,26 @@ class Playing(unittest.TestCase):
         world.size, world.walls, world.exits, world.x, world.y = 400, set(), [], 200, 200
         return world
 
+    def test_a_rare_is_fetched_from_as_far_as_it_is_seen_and_after_a_fight(self):
+        wand = gear("Bone Wand", {"weapon": []}, {}, id=77, rarity="Rare", identified=False, sells=6)
+        for lies, seconds in ((255, 9), (230, 24)):
+            world, near = self.field(), [1e9]
+            state, step = world.state, world.step
+            def fighting():
+                return lies == 230 and 3 < world.now < 15
+            def view(radius=120):
+                far = ((world.x - lies) ** 2 + (world.y - 200) ** 2) ** 0.5
+                monster = {"id": 7, "name": "Zombie", "type": "Zombie", "rarity": "Normal", "level": 1, "life": 50, "maximum_life": 50, "x": world.x + 15, "y": world.y,
+                           "distance": 15, "aggro": True, "on_you": True, "reach": 5, "speed": 1, "cursed": False}
+                return state(radius) | {"monsters": [monster] if fighting() else [], "items": [{"id": 5, "name": "Bone Wand", "class": "Wand", "rarity": "Rare",
+                    "stack": 1, "x": lies, "y": 200, "distance": round(far, 1), "gear": wand, "quest": False, "fits": True}] if world.now > 2 else []}
+            def watch(dt):
+                step(dt)
+                near[0] = min(near[0], ((world.x - lies) ** 2 + (world.y - 200) ** 2) ** 0.5) if world.now > (15 if lies == 230 else 2) else 1e9
+            world.state, world.step, world.sell = view, watch, lambda id: None
+            self.play(world, seconds)
+            self.assertLess(near[0], 6, lies)
+
     def boss(self, level, x, awake=False, seconds=20):
         world = self.field()
         state, world.level = world.state, level
@@ -697,7 +717,7 @@ class Playing(unittest.TestCase):
         self.assertEqual(lying(rag), (True, []))
         self.assertEqual(lying(rag | {"sells": 2}), (True, []))         # a rare pays once it is seen
         self.assertEqual(lying(rag | {"sells": 2, "rarity": "Magic"}), (False, []))
-        self.assertEqual(lying(rag, away=70), (False, []))
+        self.assertEqual(lying(rag, away=140), (False, []))
         self.assertEqual(lying(rag, fits=False), (False, []))
 
     def test_what_is_worth_more_than_gold_is_worth_a_few_steps_more(self):
@@ -719,7 +739,8 @@ class Playing(unittest.TestCase):
         self.assertTrue(goes(None, "Regal Orb"))
         self.assertFalse(goes(rag | {"rarity": "Magic"}))
         self.assertFalse(goes(None, "Gold"))
-        self.assertFalse(goes(rag, far=30))
+        self.assertTrue(goes(rag, far=60))
+        self.assertFalse(goes(rag, far=80))
 
     def test_the_higher_her_level_the_less_she_stoops_for(self):
         world = World()
