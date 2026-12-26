@@ -196,7 +196,8 @@ public sealed partial class InstanceSessionPoe2
     private IEnumerable<(string Id, uint Key, int Value)> EquipmentModifiers()
     {
         // Each worn piece's defences with its local mods and quality (Poe2ItemProperties.Defences, wave 70), and a worn
-        // sceptre's Spirit (ItemSpirit, into base_spirit: the pool of wave 64).
+        // sceptre's Spirit (ItemSpirit, into base_spirit: the pool of wave 64); the "+N to Spirit" of body armour and amulets
+        // (base_spirit_from_equipment, a mod or the Solar Amulet's implicit) goes into the same pool.
         int armour = 0, evasion = 0, shield = 0, spirit = 0;
         var uniques = Poe2Uniques.Current;
         foreach (var row in ActiveRows)
@@ -204,7 +205,8 @@ public sealed partial class InstanceSessionPoe2
             {
                 var (a, e, es) = Poe2ItemProperties.Defences(worn.Item, wornType, _modTable, uniques, _itemTypesByHash);
                 (armour, evasion, shield) = (armour + a, evasion + e, shield + es);
-                spirit += Poe2ItemProperties.Spirit(worn.Item, wornType, _modTable, uniques, _itemTypesByHash);
+                spirit += Poe2ItemProperties.Spirit(worn.Item, wornType, _modTable, uniques, _itemTypesByHash)
+                    + Poe2ItemProperties.Stats(worn.Item, wornType, _modTable, uniques, _itemTypesByHash).Where(s => s.Id == "base_spirit_from_equipment").Sum(s => s.Value);
             }
         if (armour != 0) yield return ("armour", Poe2CharacterStats.Armour, armour);
         if (evasion != 0) yield return ("evasion_rating", Poe2CharacterStats.EvasionRating, evasion);
