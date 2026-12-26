@@ -192,13 +192,16 @@ def next_socket(loose, rules, refused=()):
 
 
 def next_orb(orbs, gear, level, rules):
-    """The orb to use now and the worn item it goes on. Magic items are filled up before they become rare."""
+    """The orb to use now and the worn item it goes on. Magic items are filled up before they become rare. The last few of each
+    kind wait for the slots that come first: a new weapon or new boots may be for sale at the next level."""
     worn = {g["slot"]: g for g in gear if g["slot"]}
-    for kind, rarity, share in rules["orbs"]:
+    for kind, rarity, share, from_level in rules["orbs"]:
         orb = next((o for o in orbs if o["kind"] == kind), None)
-        for slot in rules["orb_slots"] if orb else ():
+        for slot in rules["orb_slots"] if orb and level >= from_level else ():
             item = worn.get(slot)
-            if item and item["identified"] and item["rarity"] == rarity and item["level"] >= share * level:
+            # A wand or sceptre of an early base is a new one all the same: its skill goes with the item level.
+            made = item and (slot in HANDS and item.get("item_level") or item["level"])
+            if item and item["identified"] and item["rarity"] == rarity and made >= share * level and (slot in rules["orb_slots_first"] or orb["stack"] > rules["orbs_kept"]):
                 yield orb, item
 
 

@@ -407,20 +407,28 @@ class Gems(unittest.TestCase):
 class Orbs(unittest.TestCase):
     orbs = [{"id": i, "kind": k, "name": k, "stack": 1} for i, k in enumerate(("CurrencyUpgradeToMagic", "CurrencyAddModToMagic", "CurrencyUpgradeMagicToRare", "CurrencyAddModToRare"))]
 
-    def first(self, *worn, level=5):
-        return next(((o["kind"], i["slot"]) for o, i in next_orb(self.orbs, worn, level, GEAR)), None)
+    def first(self, *worn, level=5, stack=1):
+        return next(((o["kind"], i["slot"]) for o, i in next_orb([o | {"stack": stack} for o in self.orbs], worn, level, GEAR)), None)
 
-    def test_the_weapon_first_and_each_orb_on_what_it_works_on(self):
-        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet"), WAND), ("CurrencyUpgradeToMagic", "weapon"))
-        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet", rarity="Magic")), ("CurrencyAddModToMagic", "helmet"))
-        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet", rarity="Unique")))
-        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet", rarity="Magic", identified=False)))
-        self.assertIsNone(self.first(gear("Cap", {}, {}), WAND | {"slot": None}))       # what lies in the bag
+    def test_boots_and_weapon_first_and_each_orb_on_what_it_works_on(self):
+        cap, boots = gear("Cap", {}, {}, "helmet"), gear("Boots", {}, {}, "boots")
+        self.assertEqual(self.first(cap, WAND), ("CurrencyUpgradeToMagic", "weapon"))
+        self.assertEqual(self.first(cap, WAND, boots), ("CurrencyUpgradeToMagic", "boots"))
+        self.assertEqual(self.first(cap | {"rarity": "Magic"}, stack=3), ("CurrencyAddModToMagic", "helmet"))
+        self.assertIsNone(self.first(cap | {"rarity": "Unique"}, stack=3))
+        self.assertIsNone(self.first(cap | {"rarity": "Magic", "identified": False}, stack=3))
+        self.assertIsNone(self.first(cap | {"slot": None}, WAND | {"slot": None}, stack=3))       # what lies in the bag
 
-    def test_a_dear_orb_is_not_for_what_is_soon_replaced(self):
-        cap = gear("Cap", {}, {}, "helmet", rarity="Rare")
-        self.assertEqual(self.first(cap, level=1), ("CurrencyAddModToRare", "helmet"))
-        self.assertIsNone(self.first(cap, level=20))
+    def test_the_last_orbs_wait_for_the_next_weapon_or_boots(self):
+        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet"), stack=2))
+        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet"), stack=3), ("CurrencyUpgradeToMagic", "helmet"))
+
+    def test_a_dear_orb_waits_for_level_16_and_is_not_for_what_is_soon_replaced(self):
+        wand_ = WAND | {"rarity": "Rare", "item_level": 16}
+        self.assertIsNone(self.first(wand_ | {"item_level": 12}, level=12))
+        self.assertEqual(self.first(wand_, level=16), ("CurrencyAddModToRare", "weapon"))
+        self.assertEqual(self.first(WAND | {"rarity": "Magic", "item_level": 16}, level=16), ("CurrencyAddModToMagic", "weapon"))       # filled up first
+        self.assertIsNone(self.first(wand_, level=30))
 
 
 class Resistances(unittest.TestCase):

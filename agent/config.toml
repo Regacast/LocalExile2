@@ -72,10 +72,12 @@ resist_to = 75                    # fire, cold and lightning resistance in perce
 resist_later = 30                 # the acts after the third take so much off
 resist = 0.8                      # what one percent is worth until then; nothing while the server does not count them
 orb_names = ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Orb of Alchemy"]    # it picks them up
-orb_slots = ["weapon", "offhand", "body", "helmet", "gloves", "boots", "amulet", "ring1", "ring2", "belt"]
-orbs = [                          # an orb, what it is used on, and the item's level as a share of hers: what is soon replaced gets no dear one
-    ["CurrencyUpgradeToRare", "Normal", 0.6], ["CurrencyUpgradeToMagic", "Normal", 0], ["CurrencyAddModToMagic", "Magic", 0],
-    ["CurrencyUpgradeMagicToRare", "Magic", 0.6], ["CurrencyAddModToRare", "Rare", 0.6],
+orb_slots = ["boots", "weapon", "offhand", "helmet", "body", "amulet", "gloves", "ring1", "ring2", "belt"]    # boots first: movement speed does more here than most a wand can get
+orb_slots_first = ["boots", "weapon", "offhand"]        # these take every orb, the others what is over
+orbs_kept = 2                     # this many of each kind
+orbs = [                          # an orb, what it is used on, the item's level as a share of hers, and from which level of hers: the guides keep the dear ones for the weapon of level 16
+    ["CurrencyUpgradeToRare", "Normal", 0.7, 16], ["CurrencyUpgradeToMagic", "Normal", 0, 1], ["CurrencyAddModToMagic", "Magic", 0, 1],
+    ["CurrencyUpgradeMagicToRare", "Magic", 0.7, 16], ["CurrencyAddModToRare", "Rare", 0.7, 16],
 ]
 
 [gear.weights]                    # what one point of a stat is worth (Stats Ids, and the feed's own names). What is not here does nothing on gear on this server: minion, chaos and spell damage, cast speed

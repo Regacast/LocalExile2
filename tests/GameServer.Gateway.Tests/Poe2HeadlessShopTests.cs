@@ -99,6 +99,7 @@ public class Poe2HeadlessShopTests
         var view = session.AgentView(now, 0)!;
         var bought = Assert.Single(view.Gear, g => g.Slot is null);
         Assert.Equal((0u, 6, 57), (view.Player.Gold, bought.Sells, view.BagFree));      // 11 % of its 60 gold, and 1 by 3 cells
+        Assert.Equal(session.MainInventory.Single().Item.ItemLevel, bought.ItemLevel);
 
         player.Act(new(Leave: true));
         Run(player, 1);
