@@ -36,6 +36,7 @@ public class Poe2HeadlessArena
         ["wolves"] = [(150, 100, Of("wolf", 7)), (250, 130, Of("wolf", 7)), (350, 90, Of("wolf", 9))],
         ["ancients"] = [(150, 100, Of("ancient", 4)), (215, 130, Of("ancient", 5)), (290, 85, [.. Of("ancient", 4), "leader"]), (360, 120, Of("ancient", 5))],
         ["mixed"] = [(150, 100, [.. Of("grunt", 7), .. Of("spitter", 2)]), (240, 125, [.. Of("grunt", 6), .. Of("spitter", 4)]), (340, 95, [.. Of("grunt", 9), .. Of("spitter", 3)])],
+        ["swarm"] = [(170, 105, [.. Of("wolf", 9), .. Of("grunt", 8)]), (330, 100, [.. Of("wolf", 11), .. Of("grunt", 9), .. Of("spitter", 3)])],
         ["boss"] = [(200, 105, ["boss", .. Of("grunt", 4)])],
     };
 
@@ -101,7 +102,8 @@ public class Poe2HeadlessArena
         })).ToArray();
         var witch = Poe2Classes.Of(CharacterClass.Witch);
         var basic = Poe2StartingSkills.For(witch, Wand);
-        int[] gems = [Poe2Gems.Encode(500, 1, 0), Poe2Gems.Encode(332, 1, 1), Poe2Gems.Encode(501, 1, 2)];
+        // The swarm meets her as most campaigns do at level 5: with Contagion alone.
+        int[] gems = [Poe2Gems.Encode(500, 1, 0), .. pack == "swarm" ? [] : new[] { Poe2Gems.Encode(332, 1, 1), Poe2Gems.Encode(501, 1, 2) }];
         var items = new[] { Wand, Sceptre, Life, Mana }.ToDictionary(i => i.Id);
         var session = new InstanceSessionPoe2(new PlayerObjectPoe2(40, 110, 110, Mana: 100, ClassRow: witch.Index, Experience: 9000,
                 Skills: [.. basic, .. InstanceGemsPoe2.Skills(Table, gems, InstanceGemsPoe2.HandOf(basic))]),
