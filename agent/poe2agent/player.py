@@ -9,6 +9,7 @@ from .planner import by_rules, options
 
 KEYS = ("w", "a", "s", "d")
 EXIT_REACH = 4      # the server takes an exit within 6 cells, once the character has been away from every exit
+SHUN = 45           # how far she keeps from a boss she is too weak for: about where one wakes
 
 
 class Calibration:
@@ -76,6 +77,8 @@ class Agent:
         self.finished, self.goal_deaths, self.waiting = None, 0, {}
         self.quest_since, self.idle_since, self.way, self.last_at = 0.0, None, None, None
         self.taking, self.ways_taken = None, set()      # the stairs it went by to look at another floor
+        self.shunned, self.leaving = {}, None   # the bosses here she is too weak for: id -> where; and since when she runs from one
+        self.faced = set()                      # those that would not let her go
         self.shut, self.no_way = set(), 0       # the ways out of this area that could not be reached, and how often in a row
 
     def start_over(self):
@@ -129,7 +132,8 @@ class Agent:
         self.map.flags = {f for f in state.get("quest_flags", ()) if not f.startswith("Visited-")}
         self.map.places = {(e["destination"], e["x"], e["y"]) for e in state["exits"]}
         self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via")]
-                          + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via")])
+                          + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via")]
+                          + [(where, SHUN) for where in self.shun(state).values()])
         if not self.trail or distance(at, self.trail[-1]) >= 10:
             self.trail = [*self.trail[-40:], at]
         if not self.calibration.ready:
@@ -144,6 +148,8 @@ class Agent:
             self.doing = "talk"
             self.body.attack(False)
             return self.body.move(())       # the dialogue goes on by itself
+        if self.leave_alone(state, at, now):
+            return
         if now >= self.running_until and (self.fight(state, at, now) or self.raise_dead(state, now) or self.loot(state, at, now)):
             return
         self.body.attack(False)
@@ -171,6 +177,7 @@ class Agent:
                 self.goal = None        # a quest goes on in the next area
             self.quest_since, self.idle_since, self.way = now, None, None
             self.sold, self.left, self.trail = {}, set(), []
+            self.shunned, self.leaving, self.faced = {}, None, set()
             self.shut, self.no_way = set(), 0
             state["shut"] = self.shut
             self.map = self.maps.setdefault(area, AreaMap())
@@ -758,7 +765,7 @@ class Agent:
         # Where a quest is done it fights its way: what it runs past there would gather at the quest's place.
         notice = rules["notice"] if self.goal == "explore" or step and step.area == self.area else rules["notice_running"]
         near = [m for m in state["monsters"] if m["distance"] <= notice
-                and self.skipped_loot.get(m["id"], 0) <= now]
+                and self.skipped_loot.get(m["id"], 0) <= now and m["id"] not in self.shunned]
         if not near or state["area"]["town"]:
             self.fleeing_until = 0.0
             return False
@@ -783,6 +790,42 @@ class Agent:
         self.body.attack(True)
         back = not caster and any(away) and target["distance"] < rules["keep_distance"]
         self.body.move(self.calibration.keys(*away) if back else ())
+        return True
+
+    def shun(self, state):
+        """The bosses seen here whose quest is for a higher level than hers, and that are not her goal: she walks round them."""
+        flags, level = set(state.get("quest_flags", ())), state["player"]["level"]
+        ends = tuple(end for s in quests.STEPS if s.kind == "boss" and s.area == self.area and s.id != (self.goal or "")[6:]
+                     and quests.needed_level(s, self.memory) > level and not quests.finished(s, flags) for end in s.targets)
+        if not ends:
+            self.shunned = {}
+        for m in state["monsters"] if ends else ():
+            if m["type"].endswith(ends) and m["id"] not in self.faced:
+                where = round(m["x"]), round(m["y"])
+                if m["id"] not in self.shunned:
+                    self.log("too_strong", name=m["name"], level=level)
+                    self.path = []
+                if distance(self.shunned.get(m["id"], (-1e9, 0)), where) > 8:
+                    self.shunned[m["id"]] = where
+        return self.shunned
+
+    def leave_alone(self, state, at, now):
+        """A boss she is too weak for has seen her: away from it the way she came. When that does not end it, she fights."""
+        after = [m for m in state["monsters"] if m["id"] in self.shunned and m["on_you"] and m["distance"] < SHUN + 30]
+        if not after:
+            self.leaving = None
+            return False
+        self.leaving = self.leaving if self.leaving is not None else now
+        if now - self.leaving > 25:
+            self.faced.update(self.shunned)
+            self.shunned = {}
+            return False
+        boss = min(after, key=lambda m: m["distance"])
+        self.doing = "leave alone"
+        self.body.attack(False)
+        back = next((p for p in reversed(self.trail) if distance(p, (boss["x"], boss["y"])) > SHUN + 40), None)
+        if back is None or not self.walk(at, back, now, sprint=True):
+            self.body.move(self.calibration.keys(at[0] - boss["x"], at[1] - boss["y"]))
         return True
 
     def flee(self, state, at, near, away, rules, caster, now):

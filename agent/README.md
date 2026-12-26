@@ -113,6 +113,7 @@ She plays a minion build after two levelling guides: [Act 1](https://allthings.h
 
 - **Shopping:** she goes back to the camp only at the levels where a speedrunner does, those with new weapon bases, faster boots or better flasks (`shop.trip_levels`), with enough gold and from a near waypoint. When a quest takes her to the camp she looks at the vendors again every second level: Una's stock, then Renly's, and Finn's random wands only with plenty of gold. A better life flask comes first, then a mana flask, the best wand or sceptre she can pay, boots with movement speed and other armour. She puts things on outside the camp.
 - **Selling:** gear she will not wear but a vendor pays enough for (`shop.sell_from`, `sell_per_level`) goes into the bag when it lies near, and is sold before she buys. She picks up every unidentified rare and reads a scroll on it first: a vendor pays many times as much then. She goes back with a full bag when it pays for the way; else the cheapest makes room for something better.
+- **Bosses above her:** a quest's boss whose level she has not reached is walked round, 45 cells off. One that has seen her she runs from, for 25 seconds at most.
 
 What differs from the guides: with the live rules (below) Contagion takes one enemy and carries curses and Essence Drain to the next ones, as in the game. Without them it takes every enemy in its area and carries nothing but itself, and the tree has none of the Witch's own nodes.
 

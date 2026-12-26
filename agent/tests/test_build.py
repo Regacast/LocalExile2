@@ -617,6 +617,33 @@ class Playing(unittest.TestCase):
         self.play(world, 10)
         self.assertEqual(world.did, [("socket", 4, "Contagion")] * 3 + [("orb", 0, "weapon"), ("orb", 0, "offhand")])
 
+    def boss(self, level, x, awake=False, seconds=20):
+        world = World()
+        state = world.state
+        world.level, world.x, world.y = level, 200, 200
+        world.state = lambda radius=120: state(radius) | {"monsters": [{"id": 7, "name": "Beira", "type": "Metadata/Monsters/UrchinHagBoss", "rarity": "Unique",
+            "level": 4, "life": 500, "maximum_life": 500, "x": x, "y": 200, "distance": abs(world.x - x) + abs(world.y - 200), "aggro": awake, "on_you": awake,
+            "reach": 5, "speed": 20, "cursed": False}]}
+        nearest, step = [1e9], world.step
+        def watch(dt):
+            step(dt)
+            nearest[0] = min(nearest[0], ((world.x - x) ** 2 + (world.y - 200) ** 2) ** 0.5)
+        world.step = watch
+        events = self.play(world, seconds)
+        return world, nearest[0], [e for e, _ in events]
+
+    def test_she_keeps_off_a_boss_above_her(self):
+        _, nearest, events = self.boss(1, 270)
+        self.assertIn("too_strong", events)
+        self.assertGreater(nearest, 35)
+
+    def test_she_runs_from_one_that_has_seen_her(self):
+        world, _, _ = self.boss(1, 230, awake=True, seconds=8)
+        self.assertGreater(abs(world.x - 230) + abs(world.y - 200), 60)
+
+    def test_at_its_level_it_is_a_boss_like_any(self):
+        self.assertNotIn("too_strong", self.boss(4, 270)[2])
+
     def test_unknown_gear_is_identified_and_the_rest_is_dropped(self):
         unknown = gear("Unknown", {"boots": []}, {}, id=6, rarity="Rare", identified=False)
         worse = gear("Worse", {"boots": []}, {"armour": 1}, id=7)
