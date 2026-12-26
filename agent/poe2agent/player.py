@@ -555,6 +555,8 @@ class Agent:
                 self.goal = None
                 return self.body.move(())
         if not self.walk(at, self.exploring, now):
+            if self.map.blocked:        # only where it got stuck a moment ago is in the way: a gap is the one way there
+                return self.map.blocked.clear()
             self.map.give_up(self.exploring)
             self.exploring = None
 

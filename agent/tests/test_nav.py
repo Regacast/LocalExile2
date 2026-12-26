@@ -62,6 +62,23 @@ class Fighting(unittest.TestCase):
             agent.explore(at, 1090 + tenth / 10)
         self.assertTrue(agent.map.unreachable)
 
+    def test_where_it_got_stuck_in_a_gap_does_not_write_off_what_lies_behind(self):
+        world, settings = Sim(), config()
+        agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None), lambda *_, **__: None)
+        while not agent.calibration.ready:
+            agent.step(world.now)
+            world.step(0.1)
+        at, agent.map = (70, 40), AreaMap()
+        agent.map.add(two_rooms(4, False))
+        agent.map.visited = {(x, y) for x in range(12) for y in range(7)}      # only the other room is left
+        for y in range(60, 80, 3):
+            for x in range(57, 70, 3):
+                agent.map.blocked[agent.map.node((x, y))] = 1010.0
+        for tenth in range(5):
+            agent.explore(at, 1000 + tenth / 10)
+        self.assertEqual(agent.map.unreachable, set())
+        self.assertGreater(agent.exploring[1], 80)
+
 
 if __name__ == "__main__":
     unittest.main()
