@@ -87,6 +87,13 @@ class Shop(unittest.TestCase):
         self.assertEqual(self.buy(offers, SHOP["gamble_from"] - 1, scrolls=2), (None, 0))
         self.assertEqual(self.buy(offers, 1000, saving=800, scrolls=2), (None, 800))
 
+    def test_random_boots_are_bought_until_hers_are_fast(self):
+        fast, slow = (gear("Boots", {"boots": ["boots"]}, {"energy_shield": 10, "base_movement_velocity_+%": s}, "boots") for s in (10, 0))
+        offers = [unseen(1, 250, "Random Boots")]
+        self.assertEqual(self.buy(offers, 1000, scrolls=2), (1, 0))
+        self.assertEqual(self.buy(offers, 1000, (WAND, SCEPTRE, slow), scrolls=2), (1, 0))
+        self.assertEqual(self.buy(offers, 1000, (WAND, SCEPTRE, fast), scrolls=2), (None, 0))
+
     def test_boots_may_take_most_of_the_gold(self):
         boots = gear("Boots", {"boots": []}, {"base_movement_velocity_+%": 10})
         self.assertEqual(self.buy([offer(1, 80, boots)], 100), (1, 0))
