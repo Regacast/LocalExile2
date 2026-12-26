@@ -216,7 +216,7 @@ class Waiting(unittest.TestCase):
             world.step(0.1)
             if world.now > 40:
                 places.append((world.x, world.y))
-        self.assertIn({"name": quests.BY_ID["summon"].words, "why": "its place is there but not ready"}, [v for e, v in log if e == "quest_put_off"])
+        self.assertIn((quests.BY_ID["summon"].words, "its place is there but not ready"), [(v["name"], v["why"]) for e, v in log if e == "quest_put_off"])
         self.assertFalse([v for e, v in log if e == "goal_set" and v["goal"] == "exit:G1_7"])      # the roots are closed
         self.assertGreater(max(math.dist(p, places[0]) for p in places), 60)
 
