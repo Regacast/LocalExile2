@@ -13,7 +13,7 @@ internal sealed partial class Poe2HeadlessPlayer
     // Raging Spirits come two at a time with each fire spell; a small group dies before they pay.
     const int SpiritsAt = 3, SpiritsMost = 10, ContagionAt = 3;
     // One that a curse did not hold on, as some monsters take none, is not cursed again before it would have run out.
-    const double CurseAgain = 2.5, CurseStays = 8, CommandWithin = 40, CommandAgain = 1.5;
+    const double CurseAgain = 2.5, CurseStays = 8, ContagionBefore = 20, CommandWithin = 40, CommandAgain = 1.5;
     // A boss lives long enough to hurt her; a pack is best dead soon. Vulnerability does nothing on this server.
     static readonly string[] BossCurses = ["EnfeeblePlayer", "TemporalChainsPlayer", "DespairPlayer"], PackCurses = ["DespairPlayer", "EnfeeblePlayer", "TemporalChainsPlayer"], Offerings = ["PainOfferingPlayer", "BoneOfferingPlayer"];
     static readonly byte[] PressDodge = [0x02, 0xe6, 0, 1];
@@ -95,9 +95,10 @@ internal sealed partial class Poe2HeadlessPlayer
             On(curse, target);
             return;
         }
-        // On one or two Essence Drain does several times as much for less mana; without it Contagion takes pairs too.
+        // On one or two Essence Drain does several times as much for less mana; without it Contagion takes pairs too. And
+        // Contagion is for the way in: with something at her its second is better spent on what comes.
         var drain = session.AgentSpell("EssenceDrainPlayer", now);
-        if (pack >= (view.Gems.Any(g => g.Name == "Essence Drain") ? ContagionAt : SlamAt) && session.AgentSpell("ContagionPlayer", now) is { } contagion)
+        if (pack >= (view.Gems.Any(g => g.Name == "Essence Drain") ? ContagionAt : SlamAt) && !monsters.Any(m => m.OnYou && m.Distance <= ContagionBefore) && session.AgentSpell("ContagionPlayer", now) is { } contagion)
         {
             // Another one of the pack may have it already, and passes it on as it dies.
             var fresh = monsters.Where(m => Math.Abs(m.X - target.X) + Math.Abs(m.Y - target.Y) <= PackSize && !session.AgentAfflicted(m.Id, contagion, now)).ToList();
