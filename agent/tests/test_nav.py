@@ -1,5 +1,6 @@
 """The agent's map: ways only a few cells wide are ways too."""
 import unittest
+from types import SimpleNamespace
 
 from poe2agent import quests
 from poe2agent.nav import ALONG_THE_WALL, NEAREST, STRAIGHT_ON, AreaMap, Tell, distance
@@ -128,6 +129,10 @@ class Tells(unittest.TestCase):
         self.assertGreater(min(max(abs(x - door[0]), abs(y - door[1])) for x, y in way), 6)
         self.assertFalse(area.sees((55, 60), (79, 60)))                 # both are beside the door, and it is between them
         self.assertTrue(area.sees((55, 60), (79, 60), walking=False))   # a spell flies past it
+        self.assertFalse(area.clear((55, 60), (72, 60)))                # nor does she dodge into it or through it
+        self.assertFalse(area.clear((55, 60), (85, 60)))
+        self.assertTrue(area.clear((60, 69), (80, 69)))                 # but past it
+        self.assertTrue(area.clear((68, 60), (50, 60)))                 # and away from it
         area.visit((30, 62))
         self.assertGreater(area.unexplored((30, 62))[0], 70)            # and it looks beyond
 
@@ -147,6 +152,19 @@ class Tells(unittest.TestCase):
                     at, late = (at[0] + late[0], at[1] + late[1]), tuple((b - a) * 4 / far for a, b in zip(at, way[0]))
                     nearest = min(nearest, max(abs(at[0] - door[0]), abs(at[1] - door[1])))
                 self.assertGreater(nearest, 7)
+
+    def test_before_it_says_a_place_is_not_here_it_looks_where_it_only_passed(self):
+        area = AreaMap()
+        area.add({"rows": ground(141, (0, 60, 141, 80)), "left": 0, "top": 0, "player_x": 70, "player_y": 70, "seen": 62})
+        area.visit((70, 70))
+        area.before = {(x, y) for x in range(12) for y in range(12)}
+        tried = []
+        agent = SimpleNamespace(map=area, area="G1_9", exploring=None, state={"landmarks": []}, ways_taken=set(), entered=0, refused=set(), ready_at={},
+                                first_time=lambda kind, what, now: tried.append(kind) or tried.count(kind) == 1)
+        self.assertIsNone(area.unexplored((70, 70), NEAREST))
+        self.assertTrue(Agent.look_round(agent, (70, 70), 1.0, "asinia"))
+        self.assertIsNotNone(area.unexplored((70, 70), NEAREST))
+        self.assertIn("look all over", tried)
 
     def test_on_a_second_visit_it_does_not_look_where_it_looked_before(self):
         rows = ground(141, (0, 60, 141, 80))

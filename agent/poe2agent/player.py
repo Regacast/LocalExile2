@@ -393,6 +393,10 @@ class Agent:
                 if self.map.unreachable and self.first_time("try again", self.entered, now):
                     self.map.look_again()
                     return True
+                if self.map.before and self.first_time("look all over", self.entered, now):
+                    self.map.before = set()     # what she only passed on an earlier visit may hold it after all
+                    self.map.version += 1
+                    return True
                 return False
             way = min(new, key=lambda l: l.get("via") is not None)      # one on this floor first, else the way to its floor
             way = way.get("via") or way["id"]
@@ -845,7 +849,7 @@ class Agent:
             x, y = math.cos(k * math.pi / 8), math.sin(k * math.pi / 8)
             far = next((f for f in range(4, 64, 4) if not any(struck(d, (at[0] + x * f, at[1] + y * f), d["in"]) for d in wide)), None)
             there = at[0] + x * (far or 0), at[1] + y * (far or 0)
-            if far and self.map.is_open(there) and self.map.sees(at, there):
+            if far and self.map.clear(at, there):
                 woken = sum(not m["aggro"] and distance(there, (m["x"], m["y"])) < 30 for m in state["monsters"])
                 ways.append((far + 3 * woken, x, y, far))
         soon = min(d["in"] for d in over)
@@ -897,7 +901,7 @@ class Agent:
         # Too many for her walk to get away from: she rolls and sprints, farther, and stands still for none of them.
         crowd = sum(m["on_you"] and m["distance"] < 30 for m in state["monsters"]) >= rules["crowd"]
         steps = rules | rules["crowded"] if crowd else rules
-        way = best_way(at, state, steps["speed"], lambda a, b: self.map.is_open(b) and self.map.sees(a, b), steps, (target["x"], target["y"]), self.retreat)
+        way = best_way(at, state, steps["speed"], self.map.clear, steps, (target["x"], target["y"]), self.retreat)
         if way is None:
             return False
         self.sprint = crowd

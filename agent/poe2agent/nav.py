@@ -182,6 +182,15 @@ class AreaMap:
         return all(a == b or a not in self.edges or (b[0] - a[0], b[1] - a[1]) in {(dx, dy) for dx, dy, cost in self.edges[a] if cost < NARROW_COST}
                    for a, b in zip(way, way[1:]))
 
+    def clear(self, start, goal):
+        """Whether she can dodge straight to a cell: no wall on the line and no way out that would take her."""
+        if not self.is_open(goal) or not self.sees(start, goal, walking=False):
+            return False
+        if self.node(start) in self.through:
+            return self.node(goal) not in self.through
+        steps = max(1, math.ceil(distance(start, goal) / STEP))
+        return not any(self.node((start[0] + (goal[0] - start[0]) * k / steps, start[1] + (goal[1] - start[1]) * k / steps)) in self.through for k in range(steps + 1))
+
     def _nearest(self, at):
         """The walkable node nearest a cell (the player can stand beside a wall)."""
         nx, ny = self.node(at)
