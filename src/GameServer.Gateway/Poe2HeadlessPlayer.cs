@@ -165,7 +165,7 @@ internal sealed partial class Poe2HeadlessPlayer(InstanceSessionPoe2 session)
             session.Handle(Lift(session.AgentBag, unwanted), now);
             session.Handle(DropHeld, now);
         }
-        if (command.Use is { } place) Click(place, now);
+        if (command.Use is { } place && !session.ClickExit(place, now)) Click(place, now);
         if (command.Shop is { } vendor) Click(vendor, now, shop: true);
         if (session.AgentDialogue is { Buying: true })
         {

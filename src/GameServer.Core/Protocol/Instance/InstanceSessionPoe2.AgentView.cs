@@ -37,6 +37,8 @@ public sealed partial record AgentSnapshot(double Time, bool Leaving, AgentArea 
     public AgentRun? Run { get; init; }
     /// <summary>Only what a player would know is told (<see cref="AgentSight"/>).</summary>
     public bool Fair { get; init; }
+    /// <summary>An exit is taken by a click on it (use) from close by, and not by walking into it.</summary>
+    public bool ExitsByClick { get; init; }
 }
 
 /// <param name="Left">The grid cell of the first character of the first row (with <paramref name="Top"/>); a row is one y.</param>
@@ -115,7 +117,7 @@ public sealed partial class InstanceSessionPoe2
                 AgentGearView(), AgentPassivesView(), AgentGemsView(), AgentUncutView(), AgentMinionsView(now), AgentRaisable(now),
                 _mainInventory.Items.Where(e => e.Item.TypeHash == AgentScroll?.Hash).Sum(e => e.Item.StackSize),
                 AgentLandmarks(now, From), [.. _questFlags.Order(StringComparer.Ordinal)], AgentQuestItems(), AgentWaypoints(), _talkingTo != 0, AgentShopView(), AgentBagFree)
-                { Travel = AgentTravels(now), Closed = AgentClosed, Run = AgentRunOf?.Invoke(), Supports = AgentCutsView().Loose, Orbs = AgentOrbsView(), Dangers = AgentDangers(now) };
+                { Travel = AgentTravels(now), Closed = AgentClosed, Run = AgentRunOf?.Invoke(), Supports = AgentCutsView().Loose, Orbs = AgentOrbsView(), Dangers = AgentDangers(now), ExitsByClick = ExitsByClick };
             return AgentSight is { } sight ? Fair(all, sight) : all;
         }
     }

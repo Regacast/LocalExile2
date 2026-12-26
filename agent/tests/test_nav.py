@@ -153,6 +153,17 @@ class Tells(unittest.TestCase):
                     nearest = min(nearest, max(abs(at[0] - door[0]), abs(at[1] - door[1])))
                 self.assertGreater(nearest, 7)
 
+    def test_a_way_out_taken_by_a_click_is_walked_up_to_and_clicked(self):
+        did = []
+        body = SimpleNamespace(move=lambda keys: did.append("stand"), use=lambda place: did.append(place))
+        agent = SimpleNamespace(body=body, by_way=lambda *a: False, go=lambda at, to, now, near: did.append((to, near)),
+                                once=lambda name, now, wait, act: act() or True)
+        state = {"exits": [{"id": 9, "destination": "G1_7", "x": 100, "y": 50}], "exits_by_click": True}
+        Agent.leave_by(agent, "G1_7", state, (60, 50), 1.0)
+        self.assertEqual(did, [((100, 50), 4)])
+        Agent.leave_by(agent, "G1_7", state, (97, 50), 2.0)
+        self.assertEqual(did[1:], ["stand", 9])
+
     def test_it_knows_what_lies_behind_a_way_out(self):
         area = AreaMap()
         area.add({"rows": ground(141, (10, 60, 130, 72)), "left": 0, "top": 0, "player_x": 30, "player_y": 66})

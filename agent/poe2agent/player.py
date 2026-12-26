@@ -133,7 +133,7 @@ class Agent:
         self.map.visit(at)
         self.map.flags = {f for f in state.get("quest_flags", ()) if not f.startswith("Visited-")}
         self.map.places = {(e["destination"], e["x"], e["y"]) for e in state["exits"]}
-        if self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via")]
+        if self.map.keep_off([((e["x"], e["y"]), 6) for e in state["exits"] if not e.get("via") and not state.get("exits_by_click")]
                           + [((l["x"], l["y"]), 3) for l in state["landmarks"] if l["kind"] == "way" and l["name"] != "Lift" and not l.get("via")]
                           + [(where, SHUN) for where in self.shun(state).values()]):
             self.path = []          # the way she was on may lead through one of them
@@ -327,6 +327,12 @@ class Agent:
         exits = [e for e in state["exits"] if e["destination"] == where]
         if exits and self.by_way(exits[0], state, at, now):
             return
+        if exits and state.get("exits_by_click"):
+            door = exits[0]["x"], exits[0]["y"]
+            if distance(at, door) > EXIT_REACH + 1:
+                return self.go(at, door, now, near=EXIT_REACH)
+            self.body.move(())
+            return self.once("exit click", now, 0.5, lambda: self.body.use(exits[0]["id"]))
         if self.step_off(at, exits, now):
             return
         if not exits:

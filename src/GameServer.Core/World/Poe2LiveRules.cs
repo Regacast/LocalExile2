@@ -7,7 +7,8 @@ namespace GameServer.Core.World;
 /// <list type="bullet">
 /// <item>a player's minions take the allies' life and damage of DefaultMonsterStats, without the monsters' scale;</item>
 /// <item>the passives' and the worn items' increases by damage type, on damage over time, on cast speed and on minions;</item>
-/// <item>Contagion takes one enemy, grows with each spread and carries curses and other chaos damage over time.</item>
+/// <item>Contagion takes one enemy, grows with each spread and carries curses and other chaos damage over time;</item>
+/// <item>the headless player takes an exit by a click, not by walking past it (InstanceSessionPoe2.ExitClick.cs).</item>
 /// </list>
 /// Several of the switches send messages no live client has been seen to take: with the game's client, try them one by one.
 /// </summary>

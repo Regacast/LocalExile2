@@ -299,6 +299,30 @@ public class Poe2HeadlessPlayerTests
     }
 
     [Fact]
+    public void With_exits_by_click_walking_past_one_does_not_take_it()
+    {
+        ushort camp = Poe2Areas.ById("G1_town")!.Hash;
+        var (session, player) = Start([new AreaTransitionObjectPoe2(240, 200, camp)]);
+        session.ExitsByClick = true;
+        uint door = session.AgentView(now, 100)!.Exits.Single().Id;
+        Assert.True(session.AgentView(now, 100)!.ExitsByClick);
+        player.Act(new(Use: door));             // too far off: nothing comes of it
+        Run(player, 2);
+        player.Act(new(Move: [1, 0]));
+        Run(player, 2);
+        Assert.True(session.Walk.Cell(now).X > 250);
+        Assert.Null(session.LeavingTo);
+
+        player.Act(new(Move: [-1, 0]));
+        while (session.Walk.Cell(now).X > 242) Run(player, Frame);
+        player.Act(new(Move: []));
+        player.Act(new(Use: door));
+        Run(player, 1);
+        Assert.Equal(camp, session.LeavingTo);
+        Assert.True(session.LeaveAcknowledged);
+    }
+
+    [Fact]
     public void Bad_commands_are_refused()
     {
         var (_, player) = Start();

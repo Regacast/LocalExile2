@@ -257,6 +257,7 @@ partial class Program
             heldBlockers: Poe2HeldBlockers(remote, area, objects, Poe2QuestObjectTypes.Value))
         {
             WaitForClient = true,
+            ExitsByClick = Poe2LiveRules.Enabled,
             WalkArea = layout.Cells is { } cells ? Poe2Pathfinder.Area.FromGrid(cells, layout.Width, layout.Height) : null,
             LaterActsTravel = Poe2Travel.Enabled,
             MinionOf = (variety, level) => Poe2Minion(remote, level, variety),

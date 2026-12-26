@@ -1062,7 +1062,7 @@ public sealed partial class InstanceSessionPoe2
             bool stair = _exits[i].InAreaTarget is not null;
             if (distance > (stair ? ExitReach : ExitRearm)) _exitsOpen[i] = true;
             if (distance > ExitReach || _exits[i].Lift is not null) continue;
-            if (!_exitsOpen[i] && (stair || !_stoodHere || !WalksOut(_exitTriggers[i]))) continue;
+            if (ExitsByClick && !stair ? !ExitIsClicked(i, now) : !_exitsOpen[i] && (stair || !_stoodHere || !WalksOut(_exitTriggers[i]))) continue;
             if (nearest < 0) nearest = i;
         }
         if (nearest < 0) return [];
