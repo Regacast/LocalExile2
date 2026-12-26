@@ -62,7 +62,7 @@ class Agent:
         self.state = None       # the last one read, for the map page
         self.monsters, self.ready_at, self.skipped_loot = {}, {}, {}
         self.trying, self.anchor, self.sidestep = None, None, None
-        self.exploring, self.exploring_since = None, 0.0
+        self.exploring, self.exploring_since, self.explored_at = None, 0.0, 0.0
         self.fleeing_until = 0.0
         self.died, self.running, self.running_until = float("-inf"), False, 0.0
         self.at_exit, self.stepping_off = None, None
@@ -342,6 +342,9 @@ class Agent:
         if self.map.unexplored(at) is None:
             new = [l for l in self.state["landmarks"] if l["kind"] == "way" and (self.entered, l["id"]) not in self.ways_taken]
             if not new:
+                if self.map.unreachable and self.first_time("try again", self.entered, now):
+                    self.map.look_again()
+                    return True
                 return False
             way = min(new, key=lambda l: l.get("via") is not None)      # one on this floor first, else the way to its floor
             way = way.get("via") or way["id"]
@@ -385,6 +388,7 @@ class Agent:
                 self.log("way_shut", area=self.area, by=how, to=where, why="all is seen and there is no way out to it")
                 self.shut.add(self.way)
                 self.way = None
+                self.another_layout()
             return
         if how == "exit":
             place = next((e for e in state["exits"] if e["destination"] == where), None)
@@ -540,6 +544,9 @@ class Agent:
         return self.walk(at, self.stepping_off[0], now)
 
     def explore(self, at, now):
+        if now - self.explored_at > 0.5:        # it fought or looted: that is no sign of a place it cannot reach
+            self.exploring_since += now - self.explored_at
+        self.explored_at = now
         if self.exploring is None or distance(at, self.exploring) < 8 or self.map.was_seen(self.exploring) or now - self.exploring_since > 30:
             if self.exploring and distance(at, self.exploring) >= 8 and not self.map.was_seen(self.exploring):
                 self.map.give_up(self.exploring)       # half a minute was not enough to get there

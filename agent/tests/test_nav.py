@@ -2,6 +2,11 @@
 import unittest
 
 from poe2agent.nav import AreaMap
+from poe2agent.planner import Planner
+from poe2agent.player import Agent
+from poe2agent.sim import Sim
+
+from .test_agent import config
 
 
 def two_rooms(width, slanted, shift=0):
@@ -37,6 +42,25 @@ class Gaps(unittest.TestCase):
         area = AreaMap()
         area.add(view)
         self.assertTrue(all(x >= 85 for x, y in area.path((70, 40), (70, 110), 0) if 60 <= y < 80))
+
+
+class Fighting(unittest.TestCase):
+    def test_a_fight_on_the_way_does_not_write_off_where_it_leads(self):
+        world, settings = Sim(), config()
+        agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None), lambda *_, **__: None)
+        while not agent.calibration.ready:      # it learns the keys first
+            agent.step(world.now)
+            world.step(0.1)
+        at, agent.map = (70, 40), AreaMap()
+        agent.map.add(two_rooms(8, False))
+        agent.map.visit(at)
+        agent.explore(at, 1000.0)
+        place = agent.exploring
+        agent.explore(at, 1090.0)         # the fight took a minute and a half
+        self.assertEqual((agent.exploring, agent.map.unreachable), (place, set()))
+        for tenth in range(320):        # now it walks there and does not get on
+            agent.explore(at, 1090 + tenth / 10)
+        self.assertTrue(agent.map.unreachable)
 
 
 if __name__ == "__main__":
