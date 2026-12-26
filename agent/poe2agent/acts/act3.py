@@ -1,4 +1,5 @@
 """Act 3, the jungle and the Vaal's past."""
+from ..nav import STRAIGHT_ON
 from . import POINTS, Step
 
 TOWN, OPEN = "G3_town", ("A2PerennialKingSlain",)
@@ -95,7 +96,16 @@ ROUTE = [
     ("G3_14", 41),
     ("G3_16", 42),
 ]
-TELLS = {}
+# How runners find the way where it is not along the wall (quests.tell). None of it was measured on this server's layouts yet.
+# note: note.com, poe2_tyayura. cc: conquestcapped.com's speedrun guide. act_helper: zhmiao's poe_act_helper.
+TELLS = {
+    "G3_6_1": STRAIGHT_ON,      # note: "almost a direct beeline to the back"
+    "G3_11": STRAIGHT_ON,       # cc: "head straight for the centre"
+    "G3_12": STRAIGHT_ON,       # note: "push straight ahead on the first floor"
+    "G3_14": STRAIGHT_ON,       # cc: "follow the main road, do not explore the side streets"
+    ("G3_16", "G3_17"): STRAIGHT_ON,        # note: plaza, then the hourglass, then on
+    "G3_17": STRAIGHT_ON,       # note: "directly opposite the entrance"
+}
 NAMES = {
     "G3_town": "Ziggurat Encampment", "G3_1": "Sandswept Marsh", "G3_2_1": "Infested Barrens", "G3_2_2": "The Matlan Waterways",
     "G3_3": "Jungle Ruins", "G3_4": "The Venom Crypts", "G3_5": "Chimeral Wetlands", "G3_6_1": "Jiquani's Machinarium",

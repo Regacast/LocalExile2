@@ -1,4 +1,5 @@
 """Act 4, the islands. The ship goes from Kingsmarch straight to every island and back."""
+from ..nav import STRAIGHT_ON
 from . import POINTS, Step
 
 TOWN, OPEN = "G4_town", ("DoryaniDefeated",)
@@ -86,7 +87,15 @@ ROUTE = [
     ("G4_10", 49),
     ("G4_11_1b", 50),
 ]
-TELLS = {}
+# How runners find the way where it is not along the wall (quests.tell). None of it was measured on this server's layouts yet.
+# note: note.com, poe2_tyayura. cc: conquestcapped.com's speedrun guide. act_helper: zhmiao's poe_act_helper.
+TELLS = {
+    "G4_1_1": STRAIGHT_ON,      # note: "the direction the pier points, continuing in it leads to the exit"
+    "G4_2_1": STRAIGHT_ON, "G4_2_2": STRAIGHT_ON, "G4_4_1": STRAIGHT_ON, "G4_4_2": STRAIGHT_ON,      # note: "linear paths"
+    "G4_8b": STRAIGHT_ON,       # note: "in the direction the entrances face"
+    "G4_10": STRAIGHT_ON,       # cc: "one long dig site"
+    "G4_11_2": STRAIGHT_ON,     # note: "a linear path after the first checkpoint"
+}
 NAMES = {
     "G4_town": "Kingsmarch", "G4_1_1": "Isle of Kin", "G4_1_2": "Volcanic Warrens", "G4_2_1": "Kedge Bay", "G4_2_2": "Journey's End",
     "G4_3_1": "Whakapanu Island", "G4_3_2": "Singing Caverns", "G4_4_1": "Eye of Hinekora", "G4_4_2": "Halls of the Dead",
