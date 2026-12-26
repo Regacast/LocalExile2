@@ -341,7 +341,7 @@ class Agent:
         self.log("quest_put_off", name=step.words, why=why, seen=[(l["type"].rsplit("/", 1)[-1], l["ready"]) for l in self.state["landmarks"] if l["kind"] == step.kind][:12])
         tries = self.memory.setdefault("put_off", {})
         tries[step.id] = tries.get(step.id, 0) + 1
-        if tries[step.id] % 2 == 0 and step.area == self.area:
+        if (tries[step.id] % 2 == 0 or self.state["area"]["town"]) and step.area == self.area:
             self.another_layout()       # its place may not be reached in this one
         self.waiting[step.id] = now + seconds
         self.goal, self.idle_since = None, None
@@ -354,12 +354,15 @@ class Agent:
         if not ready:
             there = any(l["kind"] == step.kind and l["type"].endswith(step.targets) for l in state["landmarks"])
             # Of several obelisks the ones already used stay in sight: the others are still to be found.
-            if state.get("fair") and not (there and step.kind in ("npc", "boss")) and self.look_round(at, now, step.id):
+            # A camp's places are all known from the start: who is not there now is in another copy of it, so she comes back soon.
+            elsewhere = state["area"]["town"] and not there
+            if state.get("fair") and not elsewhere and not (there and step.kind in ("npc", "boss")) and self.look_round(at, now, step.id):
                 return
             # Una is on her way, or a boss's item is still to be picked up.
             self.idle_since = self.idle_since or now
-            if now - self.idle_since > 20:
-                return self.put_off(step, "its place is there but not ready" if there else "its place is not in this area", now, 120)
+            if now - self.idle_since > (3 if elsewhere else 20):
+                soon = elsewhere and self.memory.get("put_off", {}).get(step.id, 0) < 15
+                return self.put_off(step, "its place is there but not ready" if there else "its place is not in this area", now, 10 if soon else 120)
             return self.body.move(())
         self.idle_since, place = None, ready[0]
         if self.by_way(place, state, at, now):

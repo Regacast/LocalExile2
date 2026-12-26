@@ -221,6 +221,24 @@ class Waiting(unittest.TestCase):
         self.assertGreater(max(math.dist(p, places[0]) for p in places), 60)
 
 
+class Camp(unittest.TestCase):
+    def test_who_is_not_in_this_copy_of_the_camp_is_looked_for_in_the_next(self):
+        world, log, settings = World(), [], config()
+        world.flags = {"TreeOfSoulsMentorReleased"}        # Una is asked next, and only the third copy of the camp has her
+        world.enter("G1_4", (0, 0))
+        copies, enter, marks = [], world.enter, world.marks
+        world.enter = lambda area, at: (area == "G1_town" and world.area != area and copies.append(world.now), enter(area, at))[1]
+        world.marks = lambda: [m for m in marks() if len(copies) >= 3 or not m["type"].endswith("/UnaHoodedOneInjured")]
+        seen = World.state
+        world.state = lambda: seen(world) | {"fair": True}
+        agent = Agent(settings, world, world, Planner(settings["llm"], lambda *_, **__: None, route=ROUTE), lambda event, **values: log.append((event, values)))
+        while world.now < 200 and FREED[1] not in world.flags:
+            agent.step(world.now)
+            world.step(0.1)
+        self.assertIn(FREED[1], world.flags, [(e, v) for e, v in log if e in ("quest_put_off", "goal_set")][-12:])
+        self.assertLess(copies[2] - copies[0], 100)
+
+
 class Opened(unittest.TestCase):
     def test_a_way_that_a_quest_opens_is_seen_without_going_away_first(self):
         world, settings = World(), config()

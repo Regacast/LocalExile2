@@ -77,7 +77,7 @@ class Several(unittest.TestCase):
             agent.look_round = lambda at, now, what=None: looked.append(at) or True
             looked, agent.area = [], step.area
             used = {"id": 1, "kind": kind, "type": "x" + step.targets[0], "name": "", "x": 5, "y": 5, "ready": False}
-            agent.pursue(step, {"fair": True, "landmarks": [used]}, (0, 0), 1.0)
+            agent.pursue(step, {"fair": True, "area": {"town": False}, "landmarks": [used]}, (0, 0), 1.0)
             self.assertEqual(bool(looked), looks)
 
 
