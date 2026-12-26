@@ -5,6 +5,7 @@ import math
 STEP = 3                    # cells between two path nodes
 UNKNOWN_COST = 2.5          # an unseen node may be a wall: walk through known ground first
 VISIT = 12                  # cells of one exploration tile
+NARROW_COST = 4             # through a gap of a cell or two: any wider way is better
 _NEIGHBOURS = [(dx, dy, math.hypot(dx, dy)) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
 
 
@@ -18,6 +19,7 @@ class AreaMap:
     def __init__(self):
         self.nodes = {}         # (node x, node y) -> walkable
         self.edges = {}         # node -> the walkable neighbours, from the cells between them
+        self.narrow = {}        # node whose own cell is a wall -> the open cell beside it that stands for it
         self.blocked = {}       # node -> until when it is avoided (the agent got stuck there)
         self.visited = set()
         self.unreachable = set()
@@ -49,6 +51,7 @@ class AreaMap:
                     if all(open_cell(x + dx * k, y + dy * k) and open_cell(x + dx * k, y) and open_cell(x, y + dy * k)
                            for k in range(1, STEP + 1))
                 ] if here else []
+        self._gaps(open_cell, range(math.ceil(left / STEP) + 1, (left + width - 1) // STEP), range(math.ceil(top / STEP) + 1, (top + height - 1) // STEP))
         self.centre, self.margin = (view["player_x"], view["player_y"]), width / 6     # what is seen ahead stays wide enough to plan on
         self.version += 1
         if view.get("seen"):        # fair play: from here every way out and place so near was seen, so none of it need be walked to
@@ -58,6 +61,43 @@ class AreaMap:
                 for ty in range(low[1], high[1] + 1):
                     if max(distance((x, y), ((tx + i) * VISIT, (ty + j) * VISIT)) for i in (0, 1) for j in (0, 1)) <= reach:
                         self.visited.add((tx, ty))
+
+    def _gaps(self, open_cell, across, down):
+        """Joins the nodes that only a gap joins: one goes cell by cell, so a way too narrow for the nodes is a way too."""
+        def block(node):
+            x, y = node[0] * STEP, node[1] * STEP
+            return {(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1) if open_cell(x + i, y + j)}
+
+        blocks = {}
+        for nx in across:
+            for ny in down:
+                node = nx, ny
+                self.narrow.pop(node, None)
+                if self.nodes[node] and len(self.edges[node]) == 8:
+                    continue
+                blocks[node] = cells = block(node)
+                if cells and not self.nodes[node]:
+                    self.nodes[node], centre = True, (nx * STEP, ny * STEP)
+                    self.narrow[node] = min(cells, key=lambda c: (distance(c, centre), c))
+        for node, cells in blocks.items():
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                other = node[0] + dx, node[1] + dy
+                if not cells or not self.nodes.get(other) or any(e[:2] == (dx, dy) for e in self.edges[node]):
+                    continue
+                ground, goal = cells | (blocks.get(other) or block(other)), self.cell(other)
+                queue = [self.cell(node)]
+                done = set(queue)
+                for x, y in queue:
+                    for there in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                        if there in ground and there not in done:
+                            done.add(there)
+                            queue.append(there)
+                if goal in done:
+                    self.edges[node].append((dx, dy, NARROW_COST))
+
+    def cell(self, node):
+        """The cell one walks to for a node."""
+        return self.narrow.get(node) or (node[0] * STEP, node[1] * STEP)
 
     def picture(self):
         """The known nodes as text rows for the map page: '.' open, '#' wall, ' ' not seen."""
@@ -74,13 +114,14 @@ class AreaMap:
         return round(at[0] / STEP), round(at[1] / STEP)
 
     def is_open(self, at):
-        return bool(self.nodes.get(self.node(at)))
+        node = self.node(at)
+        return bool(self.nodes.get(node)) and node not in self.narrow
 
     def sees(self, start, goal):
         """Whether no known wall is on the straight line between two cells."""
         steps = max(1, math.ceil(distance(start, goal) / STEP))
         way = [self.node((start[0] + (goal[0] - start[0]) * k / steps, start[1] + (goal[1] - start[1]) * k / steps)) for k in range(steps)]
-        return all(a == b or a not in self.edges or (b[0] - a[0], b[1] - a[1]) in {(dx, dy) for dx, dy, _ in self.edges[a]}
+        return all(a == b or a not in self.edges or (b[0] - a[0], b[1] - a[1]) in {(dx, dy) for dx, dy, cost in self.edges[a] if cost < NARROW_COST}
                    for a, b in zip(way, way[1:]))
 
     def _nearest(self, at):
@@ -90,7 +131,7 @@ class AreaMap:
             near = [(nx + dx, ny + dy) for dx in range(-ring, ring + 1) for dy in range(-ring, ring + 1)
                     if max(abs(dx), abs(dy)) == ring and self.nodes.get((nx + dx, ny + dy))]
             if near:
-                return min(near, key=lambda n: distance((n[0] * STEP, n[1] * STEP), at))
+                return min(near, key=lambda n: distance(self.cell(n), at))
         return nx, ny
 
     def path(self, start, goal, now):
@@ -110,7 +151,7 @@ class AreaMap:
             if here == last:
                 cells = [tuple(goal)]
                 while here != first:
-                    cells.append((here[0] * STEP, here[1] * STEP))
+                    cells.append(self.cell(here))
                     here = came[here]
                 return cells[::-1]
             if here in done:
@@ -137,7 +178,7 @@ class AreaMap:
         queue, done = [(0.0, first)], {first}
         while queue:
             cost, here = heapq.heappop(queue)
-            cell = here[0] * STEP, here[1] * STEP
+            cell = self.cell(here)
             tile = int(cell[0] // VISIT), int(cell[1] // VISIT)
             if tile not in self.visited and tile not in self.unreachable:
                 return cell
@@ -153,8 +194,8 @@ class AreaMap:
         first = self._nearest(at)
         queue, done = [first], {first}
         for here in queue:
-            if distance((here[0] * STEP, here[1] * STEP), at) >= far:
-                return here[0] * STEP, here[1] * STEP
+            if distance(self.cell(here), at) >= far:
+                return self.cell(here)
             for dx, dy, _ in self.edges.get(here, ()):
                 there = here[0] + dx, here[1] + dy
                 if there not in done and self.nodes.get(there):

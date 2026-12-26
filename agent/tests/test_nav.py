@@ -1,0 +1,43 @@
+"""The agent's map: ways only a few cells wide are ways too."""
+import unittest
+
+from poe2agent.nav import AreaMap
+
+
+def two_rooms(width, slanted, shift=0):
+    """Two rooms, one above the other, and a passage between them."""
+    rows = [["#"] * 141 for _ in range(141)]
+    for y in [*range(10, 60), *range(80, 130)]:
+        rows[y][10:130] = "." * 120
+    for y in range(60, 80):
+        left = 60 + shift + (y - 60 if slanted else 0)
+        rows[y][left:left + width] = "." * width
+    return {"rows": ["".join(row) for row in rows], "left": 0, "top": 0, "player_x": 70, "player_y": 40}
+
+
+class Gaps(unittest.TestCase):
+    def test_a_narrow_passage_is_a_way(self):
+        for width, slanted in ((1, False), (2, False), (3, True), (5, True)):
+            for shift in range(3):
+                with self.subTest(width=width, slanted=slanted, shift=shift):
+                    view, area = two_rooms(width, slanted, shift), AreaMap()
+                    area.add(view)
+                    way = area.path((70, 40), (70, 110), 0)
+                    self.assertIsNotNone(way)
+                    self.assertTrue(all(view["rows"][y][x] == "." for x, y in way))
+
+    def test_a_wall_without_a_gap_is_none(self):
+        area = AreaMap()
+        area.add(two_rooms(0, False))
+        self.assertIsNone(area.path((70, 40), (70, 110), 0))
+
+    def test_a_wide_way_is_taken_before_a_gap(self):
+        view = two_rooms(2, False, shift=1)
+        view["rows"] = [row[:85] + "." * 12 + row[97:] if 60 <= y < 80 else row for y, row in enumerate(view["rows"])]
+        area = AreaMap()
+        area.add(view)
+        self.assertTrue(all(x >= 85 for x, y in area.path((70, 40), (70, 110), 0) if 60 <= y < 80))
+
+
+if __name__ == "__main__":
+    unittest.main()
