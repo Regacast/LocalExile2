@@ -50,6 +50,7 @@ ROUTE = [
     ("G6_5", 61),
     ("G6_6_1", 62),
 ]
+TELLS = {}
 NAMES = {
     "G6_1": "The Corrupted Expanse", "G6_2": "Asala's Dream", "G6_3": "Doryani's Dream", "G6_4": "Tavakai's Dream", "G6_5": "Oriana's Dream",
     "G6_6_1": "Domain of the Beast", "G6_6_2": "Nexus of Nightmare", "G6_town": "the camp by the Corrupted Expanse", "G_Endgame_Town": "The Ziggurat Refuge",

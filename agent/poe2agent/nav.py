@@ -1,12 +1,27 @@
 """What the agent knows of the area's walls, and paths through it."""
 import heapq
 import math
+from typing import NamedTuple
 
 STEP = 3                    # cells between two path nodes
 UNKNOWN_COST = 2.5          # an unseen node may be a wall: walk through known ground first
 VISIT = 12                  # cells of one exploration tile
 NARROW_COST = 4             # through a gap of a cell or two: any wider way is better
 _NEIGHBOURS = [(dx, dy, math.hypot(dx, dy)) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+
+
+class Tell(NamedTuple):
+    """How a runner looks for a way out not seen yet. All but turn in cells of walking: what a place may be farther off for it."""
+    away: float = 0     # for each cell it lies farther from the way in
+    onward: float = 0   # for lying the way she is going, turned by
+    turn: float = 0     # degrees, + from x towards y: she bears to that side, so she follows the wall there
+    dead_end: float = 0     # what a last bit of ground with walls all round it counts as farther off
+
+
+# Tried on 12 layouts each of nine ways through Act 1: six to choose the numbers, six others to check them (README, "Finding the way").
+NEAREST = Tell()
+ALONG_THE_WALL = Tell(away=0.5, onward=60, turn=60, dead_end=50)
+STRAIGHT_ON = Tell(away=0.8, onward=60, dead_end=50)
 
 
 def distance(a, b):
@@ -25,6 +40,7 @@ class AreaMap:
         self.unreachable = set()
         self.centre, self.margin = None, 50
         self.version = 0        # counts the readings, for the map page
+        self.came_in, self.heading, self.last = None, (0.0, 0.0), None      # where she entered, and the way she went lately
 
     def wants(self, at):
         return self.centre is None or distance(self.centre, at) > self.margin
@@ -166,28 +182,66 @@ class AreaMap:
         return None
 
     def visit(self, at):
+        self.came_in, step = self.came_in or at, distance(self.last or at, at)
+        if 0 < step < 30:       # farther was no walking
+            new = min(1.0, step / 25)
+            self.heading = tuple(h * (1 - new) + (b - a) / step * new for h, a, b in zip(self.heading, self.last, at))
+        self.last = at
         tx, ty = int(at[0] // VISIT), int(at[1] // VISIT)
         self.visited |= {(tx + dx, ty + dy) for dx in range(-3, 4) for dy in range(-3, 4)}
 
     def was_seen(self, cell):
         return (int(cell[0] // VISIT), int(cell[1] // VISIT)) in self.visited
 
-    def unexplored(self, at):
-        """The nearest reachable tile not visited yet, as a cell, or None."""
-        first = self._nearest(at)
-        queue, done = [(0.0, first)], {first}
+    def unexplored(self, at, tell=NEAREST, goal=None):
+        """The tile not seen yet that she looks at next, as a cell, or None when all that can be reached was seen: the one with
+        the shortest walk, less what the tell gives for it. With a goal, one she knows no way to, the nearer to it the better."""
+        first, best, found = self._nearest(at), math.inf, None
+        came_in, turn = self.came_in or at, math.radians(tell.turn)
+        ahead = (self.heading[0] * math.cos(turn) - self.heading[1] * math.sin(turn), self.heading[0] * math.sin(turn) + self.heading[1] * math.cos(turn))
+        least = 0.25 if goal is not None else 1 - min(tell.away, 0.95)      # a cell more of walking costs at least so much: the search can end early
+        queue, costs, tiles, pieces = [(0.0, first)], {first: 0.0}, set(), {}
         while queue:
             cost, here = heapq.heappop(queue)
+            if cost * STEP * least - tell.onward > best:
+                break
+            if cost > costs[here]:
+                continue
             cell = self.cell(here)
             tile = int(cell[0] // VISIT), int(cell[1] // VISIT)
-            if tile not in self.visited and tile not in self.unreachable:
-                return cell
+            if tile not in self.visited and tile not in self.unreachable and tile not in tiles:
+                tiles.add(tile)
+                if tell == NEAREST and goal is None:
+                    return cell
+                there = cell[0] - at[0], cell[1] - at[1]
+                score = (cost * STEP - tell.away * (distance(cell, came_in) - distance(at, came_in))
+                         - tell.onward * (there[0] * ahead[0] + there[1] * ahead[1]) / (math.hypot(*there) or 1))
+                if goal is not None:
+                    score = cost * STEP + 0.75 * (distance(cell, goal) - distance(at, goal))
+                if score < best and tell.dead_end and self._walled_in(here, pieces):
+                    score += tell.dead_end
+                if score < best:
+                    best, found = score, cell
             for dx, dy, step in self.edges.get(here, ()):
                 there = here[0] + dx, here[1] + dy
-                if there not in done and self.nodes.get(there):
-                    done.add(there)
+                if self.nodes.get(there) and cost + step < costs.get(there, math.inf):
+                    costs[there] = cost + step
                     heapq.heappush(queue, (cost + step, there))
-        return None
+        return found
+
+    def _walled_in(self, node, pieces):
+        """Whether the unseen ground round a node ends at walls on all sides. pieces: node -> the answers found so far."""
+        if node not in pieces:
+            piece, done, shut = [node], {node}, True
+            for x, y in piece:
+                for there in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if there not in self.nodes:
+                        shut = False
+                    elif self.nodes[there] and there not in done and not self.was_seen(self.cell(there)):
+                        done.add(there)
+                        piece.append(there)
+            pieces.update(dict.fromkeys(piece, shut))
+        return pieces[node]
 
     def away(self, at, far):
         """The nearest cell one can walk to that is so far from here, or None."""

@@ -65,6 +65,7 @@ ROUTE = [
     ("G5_14", 57),
     ("G5_16", 58),
 ]
+TELLS = {}
 NAMES = {
     "G5_1": "harbour of Oriath", "G5_town": "The Hideaway", "G5_2": "Slums of Theopolis", "G5_3_1": "The Cisterns", "G5_4": "Den of Pleasure",
     "G5_5": "Plaza of Patrons", "G5_6": "The Grand Arena", "G5_7": "The Eternal Pantheon", "G5_8_1": "The Hallowed Tombs", "G5_8_2": "The Blighted Crypt",

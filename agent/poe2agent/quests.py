@@ -2,6 +2,7 @@
 import heapq
 
 from .acts import act1, act2, act3, act4, act5, act6
+from .nav import ALONG_THE_WALL
 
 ACTS = act1, act2, act3, act4, act5, act6
 STEPS = [step for act in ACTS for step in act.STEPS]
@@ -9,6 +10,7 @@ BY_ID = {s.id: s for s in STEPS}
 NEXT_TO = {area: to for act in ACTS for area, to in act.NEXT_TO.items()}
 CLOSED_UNTIL = {way: flag for act in ACTS for way, flag in act.CLOSED_UNTIL.items()}
 NAMES = {area: name for act in ACTS for area, name in act.NAMES.items()}
+TELLS = {way: tell for act in ACTS for way, tell in act.TELLS.items()}
 ROUTE = [row for act in ACTS for row in act.ROUTE]
 AREA_COST = 400     # cells: about what crossing one more area takes
 LOOK_COST = 600     # to find an exit not seen yet (fair play)
@@ -49,6 +51,11 @@ def flags_before(area, until=None):
         spent = [group for group in step.done if not any(f.endswith("Held") for f in group)]
         flags.update((spent or step.done)[-1], (f for f in step.needs if not f.endswith("Held")))
     return sorted(flags)
+
+
+def tell(area, what):
+    """How she looks for a way out or a quest step's place in an area: the guides' word for it, for the area, else along the wall."""
+    return TELLS.get((area, what)) or TELLS.get(area) or ALONG_THE_WALL
 
 
 def finished(step, flags):

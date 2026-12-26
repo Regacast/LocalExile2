@@ -1,7 +1,8 @@
 """The agent's map: ways only a few cells wide are ways too."""
 import unittest
 
-from poe2agent.nav import AreaMap
+from poe2agent import quests
+from poe2agent.nav import ALONG_THE_WALL, NEAREST, STRAIGHT_ON, AreaMap, Tell, distance
 from poe2agent.planner import Planner
 from poe2agent.player import Agent
 from poe2agent.sim import Sim
@@ -42,6 +43,82 @@ class Gaps(unittest.TestCase):
         area = AreaMap()
         area.add(view)
         self.assertTrue(all(x >= 85 for x, y in area.path((70, 40), (70, 110), 0) if 60 <= y < 80))
+
+
+def ground(size, *halls):
+    """A field of walls with halls (left, top, right, bottom) cut out of it."""
+    rows = [["#"] * size for _ in range(size)]
+    for left, top, right, bottom in halls:
+        for y in range(top, bottom):
+            rows[y][left:right] = "." * (right - left)
+    return ["".join(row) for row in rows]
+
+
+def looked_at(rows, start, tell, goal, sight=70, limit=6000):
+    """Walks there with a player's view alone: the cells walked until the goal was near, and the places she looked at."""
+    area, at, walked, places = AreaMap(), start, 0.0, []
+    while walked < limit:
+        if distance(at, goal) <= sight:
+            return walked, places
+        if area.wants(at):
+            size, left, top = 2 * sight + 1, at[0] - sight, at[1] - sight
+            seen = [("#" * max(0, -left) + rows[y][max(0, left):max(0, left + size)]).ljust(size, "#") if 0 <= y < len(rows) else "#" * size for y in range(top, top + size)]
+            area.add({"rows": seen, "left": left, "top": top, "player_x": at[0], "player_y": at[1], "seen": sight - 8})
+        area.visit(at)
+        if not places or area.was_seen(places[-1]) or distance(at, places[-1]) < 8:
+            there = area.unexplored(at, tell)
+            if there is None:
+                return None, places
+            places.append(there)
+        way = area.path(at, places[-1], 0)
+        walked += distance(at, way[1] if len(way) > 1 else way[0])
+        at = way[1] if len(way) > 1 else way[0]
+    return None, places
+
+
+class Tells(unittest.TestCase):
+    def test_straight_on_does_not_look_into_every_side_hall(self):
+        halls = [(20, 180, 1000, 220)] + [(x, 60, x + 24, 180) for x in range(80, 900, 120)] + [(x, 220, x + 24, 340) for x in range(120, 900, 120)]
+        rows = ground(1040, *halls)
+        near, _ = looked_at(rows, (30, 200), NEAREST, (990, 200))
+        on, _ = looked_at(rows, (30, 200), STRAIGHT_ON, (990, 200))
+        self.assertLess(on, 1200)
+        self.assertLess(on * 1.5, near)
+
+    def test_along_the_wall_goes_round_a_hall_on_one_side(self):
+        rows = ground(840, (20, 20, 820, 820))
+        turned = {}
+        for turn in (60, -60):
+            _, places = looked_at(rows, (420, 30), ALONG_THE_WALL._replace(turn=turn), (-500, -500), limit=700)
+            first = next(p for p in places if abs(p[0] - 420) > 200)
+            turned[turn] = first[0] > 420
+        self.assertNotEqual(turned[60], turned[-60])
+
+    def test_all_is_seen_in_the_end_whatever_the_tell(self):
+        rows = ground(420, (20, 20, 400, 60), (20, 60, 60, 400), (60, 200, 400, 240), (360, 60, 400, 200), (60, 360, 300, 400))
+        for tell in (NEAREST, ALONG_THE_WALL, STRAIGHT_ON):
+            with self.subTest(tell=tell):
+                found, places = looked_at(rows, (30, 30), tell, (-500, -500))
+                self.assertIsNone(found)
+                for corner in ((390, 230), (290, 390), (390, 50)):
+                    self.assertTrue(any(distance(p, corner) < 90 for p in places), corner)
+
+    def test_a_place_with_no_known_way_is_looked_for_on_its_side(self):
+        area = AreaMap()
+        area.add({"rows": ground(141, (0, 60, 141, 80)), "left": 0, "top": 0, "player_x": 70, "player_y": 70, "seen": 40})
+        area.visit((70, 70))
+        self.assertGreater(area.unexplored((70, 70), goal=(900, 70))[0], 100)
+        self.assertLess(area.unexplored((70, 70), goal=(-900, 70))[0], 40)
+
+    def test_an_area_without_a_note_is_looked_through_along_the_wall(self):
+        self.assertEqual(quests.tell("G1_2", "G1_4"), ALONG_THE_WALL)
+        self.assertEqual(quests.tell("G1_6", "roots"), STRAIGHT_ON)
+        self.assertEqual(quests.tell("G1_4", "G1_6"), NEAREST)
+        for way, tell in quests.TELLS.items():
+            area, what = way if isinstance(way, tuple) else (way, None)
+            self.assertIn(area, quests.NAMES)
+            self.assertIsInstance(tell, Tell)
+            self.assertTrue(what is None or what in quests.BY_ID or what in quests.GRAPH.get(area, ()), way)
 
 
 class Fighting(unittest.TestCase):
