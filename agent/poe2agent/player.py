@@ -326,7 +326,7 @@ class Agent:
     # ---- quests ---------------------------------------------------------------------------------------------------
 
     def put_off(self, step, why, now, seconds):
-        self.log("quest_put_off", name=step.words, why=why)
+        self.log("quest_put_off", name=step.words, why=why, seen=[(l["type"].rsplit("/", 1)[-1], l["ready"]) for l in self.state["landmarks"] if l["kind"] == step.kind][:12])
         tries = self.memory.setdefault("put_off", {})
         tries[step.id] = tries.get(step.id, 0) + 1
         if tries[step.id] % 2 == 0 and step.area == self.area:
