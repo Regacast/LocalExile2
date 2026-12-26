@@ -201,16 +201,17 @@ class AreaMap:
                 return min(near, key=lambda n: distance(self.cell(n), at))
         return nx, ny
 
-    def path(self, start, goal, now):
-        """Cells to walk through, or None: well round the doors on the way, or close past them when there is no other."""
+    def path(self, start, goal, now, within=0):
+        """Cells to walk through, or None: well round the doors on the way, or close past them when there is no other.
+        within: so near the goal is there, as at a gate that is shut: the ground nearest to it may lie behind it."""
         beside, through = ({n for n in nodes if distance((n[0] * STEP, n[1] * STEP), goal) > 15} for nodes in (self.beside, self.through))
-        return self._path(start, goal, now, beside) or (self._path(start, goal, now, through) if beside else None)
+        return self._path(start, goal, now, beside, within) or (self._path(start, goal, now, through, within) if beside else None)
 
-    def _path(self, start, goal, now, beside):
+    def _path(self, start, goal, now, beside, within=0):
         """Searches the seen ground only. From its edge the rest counts as a straight
         line, dearer than seen ground: the real areas are too large to search what nobody has seen."""
         first, last = self._nearest(start), self._nearest(goal)
-        if self.nodes.get(last) is False:
+        if self.nodes.get(last) is False and not within:
             return None
         best, came, queue, done = {first: 0.0}, {}, [(0.0, first)], set()
 
@@ -220,8 +221,8 @@ class AreaMap:
                 heapq.heappush(queue, (total + distance(there, last), there))
         while queue:
             _, here = heapq.heappop(queue)
-            if here == last:
-                cells = [tuple(goal)]
+            if here == last or within and here in self.nodes and distance(self.cell(here), goal) <= within:
+                cells = [tuple(goal) if here == last else self.cell(here)]
                 while here != first:
                     cells.append(self.cell(here))
                     here = came[here]

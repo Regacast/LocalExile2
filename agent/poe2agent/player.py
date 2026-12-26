@@ -343,7 +343,7 @@ class Agent:
     def go(self, at, target, now, near):
         """Walks to a place that may be far off."""
         looking = now < self.ready_at.get("exit", 0)
-        if not looking and self.map.blocked and not self.map.path(at, target, now):
+        if not looking and self.map.blocked and not self.map.path(at, target, now, near if near > 10 else 0):
             self.map.blocked.clear()        # where it got stuck a moment ago was the one way there
         if looking or not self.walk(at, target, now, near):
             # No way there on the ground seen so far: look round for a while, then try again.
@@ -388,7 +388,7 @@ class Agent:
         if self.by_way(place, state, at, now):
             return
         if step.kind in ("boss", "gate", "spot") and place["kind"] != "item":
-            return self.go(at, (place["x"], place["y"]), now, near=4 if step.kind == "boss" else 10)
+            return self.go(at, (place["x"], place["y"]), now, near=4 if step.kind == "boss" else 17 if step.id == "gate" else 10)     # the memorial gate opens within 20 cells
         self.click(place, at, now)
 
     def look_round(self, at, now, what=None):
@@ -648,7 +648,7 @@ class Agent:
             return True
         moved = self.path_to is None or distance(self.path_to, target) > 6
         if not self.path or moved or now - self.path_at > 4:
-            self.path, self.path_to, self.path_at = self.map.path(at, target, now) or [], target, now
+            self.path, self.path_to, self.path_at = self.map.path(at, target, now, near if near > 10 else 0) or [], target, now
             if not self.path:
                 self.body.move(())
                 return False

@@ -164,6 +164,15 @@ class Tells(unittest.TestCase):
         Agent.leave_by(agent, "G1_7", state, (97, 50), 2.0)
         self.assertEqual(did[1:], ["stand", 9])
 
+    def test_it_walks_up_to_a_shut_gate_and_not_round_to_its_other_side(self):
+        rows = ground(141, (10, 10, 60, 130), (60, 10, 130, 62), (60, 75, 130, 130))        # the wall with the gate, thicker on her side
+        area, gate = AreaMap(), (100, 66)
+        area.add({"rows": rows, "left": 0, "top": 0, "player_x": 100, "player_y": 120})
+        self.assertLess(area.path((100, 120), gate, 0)[-2][1], 66)          # the ground nearest to it is behind it
+        way = area.path((100, 120), gate, 0, 17)
+        self.assertLessEqual(distance(way[-1], gate), 17)
+        self.assertTrue(all(y > 70 for _, y in way))
+
     def test_it_knows_what_lies_behind_a_way_out(self):
         area = AreaMap()
         area.add({"rows": ground(141, (10, 60, 130, 72)), "left": 0, "top": 0, "player_x": 30, "player_y": 66})
