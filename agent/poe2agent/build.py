@@ -5,11 +5,12 @@ import re
 
 
 def worth(stats, weights):
-    """The sum of what an item's or a passive's stats are worth. A weapon's damage counts per second."""
+    """The sum of what an item's or a passive's stats are worth. A weapon's damage counts per second, its own spell's with
+    the spell damage on the weapon: that is all the spell damage of gear does here."""
     stats = dict(stats)
     for hit, seconds, per_second in (("hit", "attack_seconds", "attack_dps"), ("spell_hit", "spell_seconds", "spell_dps")):
         if stats.get(seconds):
-            stats[per_second] = stats.get(hit, 0) / stats[seconds]
+            stats[per_second] = stats.get(hit, 0) / stats[seconds] * (1 + stats.get("spell_damage_+%", 0) / 100 if hit == "spell_hit" else 1)
     return sum(value * weights.get(name, 0) for name, value in stats.items())
 
 
@@ -25,6 +26,8 @@ def resists(items, needed):
 def gain(item, place, worn, rules):
     """What the item is worth in this place over what comes off. The server's takes_off does not know of what is only planned."""
     off = {place["slot"], *place["takes_off"]}
+    if "weapon" in off and "weapon" in worn and worn["weapon"]["stats"].get("spell_hit") and not item["stats"].get("spell_hit"):
+        return float("-inf")        # half of the wands have no bolt of their own: she would fight with her fists
     more = worth(item["stats"], rules["weights"]) - sum(worth(worn[s]["stats"], rules["weights"]) for s in off if s in worn)
     if rules.get("resist_needed"):
         before, stays = worn.values(), [g for s, g in worn.items() if s not in off]
@@ -41,6 +44,7 @@ def upgrade(item, worn, rules):
 
 
 HANDS = "weapon", "offhand"
+FLASKS = "life_flask", "mana_flask"
 
 
 def wearing(gear, rules):
@@ -56,8 +60,9 @@ def wearing(gear, rules):
 
 
 def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
-    """What to buy now, or None, and the gold to save for a better weapon. The best thing for the hands it can pay comes first,
-    then a weapon nobody has seen yet; the rest is bought from what is not being saved, and never takes most of the gold."""
+    """What to buy now, or None, and the gold to save for a better weapon. A better flask comes first, life
+    before mana, unless it takes too much of the gold, then the best thing for the hands it can pay, then boots, then a weapon nobody has seen
+    yet; the rest is bought from what is not being saved, and never takes most of the gold."""
     worn = wearing(gear, rules)
     others, offers = [o for o in offers if o["gear"] is None], [o for o in offers if o["gear"]]
     found = []
@@ -67,6 +72,11 @@ def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
             place = next(p for p in offer["gear"]["places"] if p["slot"] == slot)
             found.append((gain(offer["gear"], place, worn, rules), -offer["gold"], offer, slot))
     found.sort(key=lambda f: f[:2], reverse=True)
+    for flask, most in zip(FLASKS, shop["flask_shares"]):
+        better = next((f[2] for f in found if f[3] == flask), None)
+        if better and better["gold"] <= gold * most:
+            return better, saving
+    found = [f for f in found if f[3] not in FLASKS]
     weapons = [f[2] for f in found if f[3] in HANDS]
     for offer in weapons:
         if offer["gold"] <= gold:
@@ -75,19 +85,29 @@ def next_buy(offers, gear, gold, rules, shop, saving=0, scrolls=0):
         price = min(o["gold"] for o in weapons)
         saving = price if price <= gold * shop["save_up_to"] else 0
     spare = gold - saving
+    boots = next((f[2] for f in found if f[3] == "boots"), None)
+    if boots and boots["gold"] <= spare * shop["boots_share"]:
+        return boots, saving
+    rares = sum(map(unseen_rare, gear))
     for offer in others:
-        if offer["gold"] <= spare and (offer["name"] in shop["gamble"] and scrolls or offer["name"] == "Scroll of Wisdom" and scrolls < shop["scrolls"]):
+        if offer["name"] == "Scroll of Wisdom" and (scrolls < rares and offer["gold"] <= gold or scrolls < shop["scrolls"] and offer["gold"] <= spare) or \
+                offer["name"] in shop["gamble"] and scrolls and offer["gold"] <= spare and gold >= shop["gamble_from"]:
             return offer, saving
     return next((f[2] for f in found if f[3] not in HANDS and f[2]["gold"] <= min(spare, gold * shop["share"])), None), saving
 
 
 def junk(gear, worn, rules, scrolls, gambled=False, refused=()):
-    """What the bag holds that it will not wear, the cheapest first. What a scroll may show to be better is no junk while there is one."""
+    """What the bag holds that it will not wear, the cheapest first. What a scroll may show to be better is no junk while there
+    is one, nor any rare: a vendor pays for it many times as much once it is seen."""
     def kept(item):
         if not item["identified"]:
-            return scrolls and (worth_a_scroll(item, worn, rules) or gambled and any(p["slot"] in HANDS for p in item["places"]))
+            return scrolls and (unseen_rare(item) or worth_a_scroll(item, worn, rules) or gambled and any(p["slot"] in HANDS for p in item["places"]))
         return upgrade(item, worn, rules) and kind(item) not in refused
     return sorted((g for g in gear if not g["slot"] and not kept(g)), key=lambda g: g["sells"])
+
+
+def unseen_rare(item):
+    return item["rarity"] == "Rare" and not item["identified"]
 
 
 def kind(item):
@@ -96,8 +116,8 @@ def kind(item):
 
 
 def worth_a_scroll(item, worn, rules):
-    """Whether an unidentified item of its rarity is often better than what is worn."""
-    hope = rules["unidentified"].get(item["rarity"], 0)
+    """Whether an unidentified item of its rarity is often better than what is worn. Boots may have movement speed."""
+    hope = rules["unidentified"].get(item["rarity"], float("-inf")) + (rules["unidentified_boots"] if any(p["slot"] == "boots" for p in item["places"]) else 0)
     return rules["enabled"] and item["usable"] and not item["identified"] and any(
         hope - sum(worth(worn[s]["stats"], rules["weights"]) for s in place["takes_off"] if s in worn) >= rules["at_least"] for place in item["places"])
 
@@ -172,13 +192,16 @@ def next_socket(loose, rules, refused=()):
 
 
 def next_orb(orbs, gear, level, rules):
-    """The orb to use now and the worn item it goes on. Magic items are filled up before they become rare."""
+    """The orb to use now and the worn item it goes on. Magic items are filled up before they become rare. The last few of each
+    kind wait for the slots that come first: a new weapon or new boots may be for sale at the next level."""
     worn = {g["slot"]: g for g in gear if g["slot"]}
-    for kind, rarity, share in rules["orbs"]:
+    for kind, rarity, share, from_level in rules["orbs"]:
         orb = next((o for o in orbs if o["kind"] == kind), None)
-        for slot in rules["orb_slots"] if orb else ():
+        for slot in rules["orb_slots"] if orb and level >= from_level else ():
             item = worn.get(slot)
-            if item and item["identified"] and item["rarity"] == rarity and item["level"] >= share * level:
+            # A wand or sceptre of an early base is a new one all the same: its skill goes with the item level.
+            made = item and (slot in HANDS and item.get("item_level") or item["level"])
+            if item and item["identified"] and item["rarity"] == rarity and made >= share * level and (slot in rules["orb_slots_first"] or orb["stack"] > rules["orbs_kept"]):
                 yield orb, item
 
 

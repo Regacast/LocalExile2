@@ -69,13 +69,28 @@ class Shop(unittest.TestCase):
         self.assertEqual(self.buy([offer(1, 1500, amulet)], 1825), (None, 0))
         self.assertEqual(self.buy([offer(1, 1500, amulet)], 4000), (1, 0))
 
+    def test_the_flasks_come_before_the_weapon(self):
+        def flask(id, gold, slot, **stats):
+            return offer(id, gold, gear(f"{slot} {gold}", {slot: [slot]}, stats))
+        worn = (WAND, SCEPTRE, gear("Lesser Life Flask", {}, {"flask_life": 50}, "life_flask"), gear("Lesser Mana Flask", {}, {"flask_mana": 50}, "mana_flask"))
+        life, mana = flask(1, 50, "life_flask", flask_life=90), flask(2, 50, "mana_flask", flask_mana=70)
+        self.assertEqual(self.buy([offer(3, 60, wand()), mana, life], 60, worn), (1, 0))
+        self.assertEqual(self.buy([offer(3, 60, wand()), mana], 60, worn), (3, 0))      # a mana flask may take half of it
+        self.assertEqual(self.buy([offer(3, 60, wand()), mana], 110, worn), (2, 0))
+        self.assertEqual(self.buy([flask(1, 50, "life_flask", flask_life=50)], 100, worn), (None, 0))
+
     def test_a_random_wand_is_bought_with_a_scroll_to_see_it(self):
         offers = [unseen(1, 300), unseen(2, 300, "Random Bow"), unseen(3, 25, "Scroll of Wisdom")]
         self.assertEqual(self.buy(offers, 1000), (3, 0))
         self.assertEqual(self.buy(offers, 1000, scrolls=1), (1, 0))
         self.assertEqual(self.buy(offers[1:], 1000, scrolls=2), (None, 0))
-        self.assertEqual(self.buy(offers, 290, scrolls=2), (None, 0))
-        self.assertEqual(self.buy(offers, 350, saving=100, scrolls=2), (None, 100))
+        self.assertEqual(self.buy(offers, SHOP["gamble_from"] - 1, scrolls=2), (None, 0))
+        self.assertEqual(self.buy(offers, 1000, saving=800, scrolls=2), (None, 800))
+
+    def test_boots_may_take_most_of_the_gold(self):
+        boots = gear("Boots", {"boots": []}, {"base_movement_velocity_+%": 10})
+        self.assertEqual(self.buy([offer(1, 80, boots)], 100), (1, 0))
+        self.assertEqual(self.buy([offer(1, 80, boots)], 100, saving=50), (None, 50))
 
     def test_what_it_bought_counts_before_it_is_worn(self):
         self.assertEqual(self.buy([offer(1, 20, CAP), offer(2, 40, wand(20))], 100, (WAND, SCEPTRE, wand(20) | {"id": 8}, CAP | {"id": 9})), (None, 0))
@@ -152,12 +167,18 @@ class Camp(unittest.TestCase):
     def bought(self):
         return [v["name"] for e, v in self.events if e == "buy"]
 
-    def test_the_wand_first_then_the_armour_and_each_vendor_once_a_level(self):
+    def test_the_wand_first_then_the_armour_and_each_vendor_again_for_what_is_new(self):
         self.assertFalse(self.round())
-        self.assertEqual((self.bought(), self.clicked, self.gold), (["Bone Wand", "Cap"], ["Magic", "Gamble", "Weapons"], 25))
+        self.assertEqual((self.bought(), self.clicked, self.gold), (["Bone Wand", "Cap"], ["Magic", "Weapons"], 25))
         self.level, self.gold = 4, 100
         self.assertFalse(self.round())
-        self.assertEqual(self.clicked, ["Magic", "Gamble", "Weapons"] * 2)
+        self.assertEqual(self.clicked, ["Magic", "Weapons"])            # hardly anything is new
+        self.level = 5
+        self.assertFalse(self.round())
+        self.assertEqual(self.clicked, ["Magic", "Weapons"] * 2)        # new weapon bases
+        self.level, self.gold = 7, 950
+        self.assertFalse(self.round())
+        self.assertEqual(self.clicked[4:], ["Magic", "Weapons", "Gamble"])
 
     def test_the_junk_is_sold_first_and_pays_for_the_wand(self):
         self.gold = 0
@@ -166,6 +187,33 @@ class Camp(unittest.TestCase):
         self.assertEqual((self.bought(), self.gold), (["Bone Wand"], 5))
         self.assertEqual([v["gold"] for e, v in self.events if e == "sold"], [65])
         self.assertIn(13, [g["id"] for g in self.bag])      # worth no click
+
+    def test_a_rare_is_seen_before_it_is_sold(self):
+        self.stock = {"Magic": [unseen(1, 25, "Scroll of Wisdom")], "Weapons": [], "Gamble": []}
+        rare, state, self.scrolls = gear("Rag", {"helmet": []}, {}, id=11, rarity="Rare", identified=False, sells=6), self.state, 0
+
+        def buy(id):
+            self.gold, self.scrolls = self.gold - 25, self.scrolls + 1
+
+        def identify(id):
+            self.scrolls -= 1
+            self.bag[-1] = rare | {"identified": True, "sells": 200}
+
+        def improving(town=True):
+            found = state(town) | {"scrolls": self.scrolls}
+            if found["shop"] is not None:
+                self.agent.improve(found, self.now)
+            return found
+        self.world.buy, self.world.identify, self.state = buy, identify, improving
+        self.world.equip = self.world.allocate = self.world.cut = self.world.socket = lambda *_: None
+        self.gold, self.scrolls = 30, 0
+        self.bag.append(rare)
+        self.assertFalse(self.round(40))
+        self.assertEqual([v["gold"] for e, v in self.events if e == "sold"], [200])
+        self.gold, self.scrolls, self.events[:] = 10, 0, []        # with no gold for a scroll it goes as it is
+        self.bag.append(rare | {"id": 12})
+        self.assertFalse(self.round(40))
+        self.assertEqual([v["gold"] for e, v in self.events if e == "sold"], [6])
 
     def test_it_sells_at_a_vendor_it_has_seen_and_gives_up_on_one_that_takes_nothing(self):
         self.agent.shops = {"Magic": 3, "Gamble": 3, "Weapons": 3}
@@ -193,14 +241,14 @@ class Camp(unittest.TestCase):
     def test_a_window_that_never_opens_or_an_offer_never_sold_is_given_up(self):
         self.world.shop = self.clicked.append
         self.assertFalse(self.round(190))
-        self.assertEqual([v["vendor"] for e, v in self.events if e == "shop_missed"], ["Magic", "Gamble", "Weapons"])
-        self.level, self.world.shop, self.world.buy = 4, self.click, lambda id: None
+        self.assertEqual([v["vendor"] for e, v in self.events if e == "shop_missed"], ["Magic", "Weapons"])
+        self.level, self.world.shop, self.world.buy = 5, self.click, lambda id: None
         self.assertFalse(self.round(40))
-        self.assertEqual(self.agent.shops, {"Magic": 4, "Gamble": 4, "Weapons": 4})
+        self.assertEqual(self.agent.shops, {"Magic": 5, "Weapons": 5})
 
-    def test_with_gold_and_a_new_level_it_goes_back_from_a_near_waypoint(self):
+    def test_at_the_levels_that_sell_something_better_it_goes_back_from_a_near_waypoint(self):
         gone = []
-        self.world.travel, self.world.use, self.agent.quests, self.gold = gone.append, lambda place: None, True, 500
+        self.world.travel, self.world.use, self.agent.quests, self.gold, self.level = gone.append, lambda place: None, True, 500, 5
 
         def trip(far=3.0, now=0.0, **more):
             state = self.state(town=False)
@@ -213,15 +261,18 @@ class Camp(unittest.TestCase):
         self.assertFalse(trip(far=900.0))
         self.assertFalse(trip(waypoints=[]))
         self.assertFalse(trip(now=100.0))           # it cannot get there: on with the quest
-        self.agent.shops["Magic"], self.level = 4, 4
+        self.agent.shops["Magic"], self.level = 5, 9
+        self.assertFalse(trip())                    # no better bases or flasks yet
+        self.level, self.gold = 10, 240
         self.assertFalse(trip())
+        self.gold = 260
+        self.assertTrue(trip())
+        self.agent.shops["Magic"] = 10
         self.bag.append(gear("Rag", {"helmet": []}, {}, id=11, sells=40))
+        self.assertFalse(trip(bag_free=5))          # the bag is full of what does not pay for the way
+        self.bag.append(gear("Mail", {"body": []}, {}, id=12, sells=240))
         self.assertFalse(trip())
-        self.assertTrue(trip(bag_free=5))           # no room for more: to the camp with it
-        self.bag.pop()
-        self.assertFalse(trip(bag_free=5))
-        self.level, self.gold = 5, 300
-        self.assertFalse(trip())
+        self.assertTrue(trip(bag_free=5))
 
     def test_poor_or_away_from_the_camp_it_does_not_shop(self):
         self.assertFalse(self.agent.visit_shop(self.state(town=False), (0, 0), 0))
@@ -249,6 +300,20 @@ class Gear(unittest.TestCase):
         self.assertIsNone(upgrade(gear("Cap", {"helmet": []}, {"energy_shield": 50}, usable=False), self.worn, GEAR))
 
 
+    def test_a_wand_without_a_bolt_of_its_own_never_takes_the_place_of_one_with(self):
+        attuned = gear("Attuned Wand", {"weapon": ["weapon"]}, {"spell_skill_gem_level_+": 5})
+        self.assertIsNone(upgrade(attuned, self.worn, GEAR))
+        self.assertEqual(upgrade(attuned, {"weapon": attuned | {"stats": {}}}, GEAR), "weapon")
+
+    def test_what_the_server_does_not_count_on_gear_is_worth_nothing(self):
+        focus = gear("Focus", {"offhand": []}, {"minion_damage_+%": 40, "chaos_damage_+%": 40, "base_cast_speed_+%": 20, "spell_damage_+%": 40})
+        self.assertIsNone(upgrade(focus, {"weapon": WAND}, GEAR))
+        self.assertEqual(upgrade(wand(10), {"weapon": WAND}, GEAR), "weapon")       # but on the wand it raises the bolt
+
+    def test_boots_are_for_their_speed(self):
+        slow, fast = gear("A", {"boots": ["boots"]}, {"energy_shield": 45}), gear("B", {"boots": ["boots"]}, {"energy_shield": 20, "base_movement_velocity_+%": 10})
+        self.assertEqual(upgrade(fast, {"boots": slow}, GEAR), "boots")
+
     def test_a_scroll_is_for_what_may_be_better(self):
         def unknown(rarity, slots, **more):
             return gear("Unknown", slots, {}, rarity=rarity, identified=False, **more)
@@ -256,6 +321,9 @@ class Gear(unittest.TestCase):
         self.assertTrue(worth_a_scroll(unknown("Magic", {"boots": []}), worn, GEAR))
         self.assertFalse(worth_a_scroll(unknown("Magic", {"helmet": ["helmet"]}), worn, GEAR))
         self.assertTrue(worth_a_scroll(unknown("Rare", {"helmet": ["helmet"]}), worn, GEAR))
+        slow, fast = (gear("Boots", {}, {"energy_shield": 20, "base_movement_velocity_+%": s}, "boots") for s in (0, 10))
+        self.assertTrue(worth_a_scroll(unknown("Magic", {"boots": ["boots"]}), {"boots": slow}, GEAR))
+        self.assertFalse(worth_a_scroll(unknown("Magic", {"boots": ["boots"]}), {"boots": fast}, GEAR))
         self.assertFalse(worth_a_scroll(unknown("Rare", {"offhand": ["offhand"]}), worn, GEAR))
         self.assertFalse(worth_a_scroll(unknown("Rare", {"boots": []}, usable=False), worn, GEAR))
         self.assertIsNone(upgrade(unknown("Rare", {"boots": []}), worn, GEAR))
@@ -342,20 +410,28 @@ class Gems(unittest.TestCase):
 class Orbs(unittest.TestCase):
     orbs = [{"id": i, "kind": k, "name": k, "stack": 1} for i, k in enumerate(("CurrencyUpgradeToMagic", "CurrencyAddModToMagic", "CurrencyUpgradeMagicToRare", "CurrencyAddModToRare"))]
 
-    def first(self, *worn, level=5):
-        return next(((o["kind"], i["slot"]) for o, i in next_orb(self.orbs, worn, level, GEAR)), None)
+    def first(self, *worn, level=5, stack=1):
+        return next(((o["kind"], i["slot"]) for o, i in next_orb([o | {"stack": stack} for o in self.orbs], worn, level, GEAR)), None)
 
-    def test_the_weapon_first_and_each_orb_on_what_it_works_on(self):
-        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet"), WAND), ("CurrencyUpgradeToMagic", "weapon"))
-        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet", rarity="Magic")), ("CurrencyAddModToMagic", "helmet"))
-        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet", rarity="Unique")))
-        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet", rarity="Magic", identified=False)))
-        self.assertIsNone(self.first(gear("Cap", {}, {}), WAND | {"slot": None}))       # what lies in the bag
+    def test_boots_and_weapon_first_and_each_orb_on_what_it_works_on(self):
+        cap, boots = gear("Cap", {}, {}, "helmet"), gear("Boots", {}, {}, "boots")
+        self.assertEqual(self.first(cap, WAND), ("CurrencyUpgradeToMagic", "weapon"))
+        self.assertEqual(self.first(cap, WAND, boots), ("CurrencyUpgradeToMagic", "boots"))
+        self.assertEqual(self.first(cap | {"rarity": "Magic"}, stack=3), ("CurrencyAddModToMagic", "helmet"))
+        self.assertIsNone(self.first(cap | {"rarity": "Unique"}, stack=3))
+        self.assertIsNone(self.first(cap | {"rarity": "Magic", "identified": False}, stack=3))
+        self.assertIsNone(self.first(cap | {"slot": None}, WAND | {"slot": None}, stack=3))       # what lies in the bag
 
-    def test_a_dear_orb_is_not_for_what_is_soon_replaced(self):
-        cap = gear("Cap", {}, {}, "helmet", rarity="Rare")
-        self.assertEqual(self.first(cap, level=1), ("CurrencyAddModToRare", "helmet"))
-        self.assertIsNone(self.first(cap, level=20))
+    def test_the_last_orbs_wait_for_the_next_weapon_or_boots(self):
+        self.assertIsNone(self.first(gear("Cap", {}, {}, "helmet"), stack=2))
+        self.assertEqual(self.first(gear("Cap", {}, {}, "helmet"), stack=3), ("CurrencyUpgradeToMagic", "helmet"))
+
+    def test_a_dear_orb_waits_for_level_16_and_is_not_for_what_is_soon_replaced(self):
+        wand_ = WAND | {"rarity": "Rare", "item_level": 16}
+        self.assertIsNone(self.first(wand_ | {"item_level": 12}, level=12))
+        self.assertEqual(self.first(wand_, level=16), ("CurrencyAddModToRare", "weapon"))
+        self.assertEqual(self.first(WAND | {"rarity": "Magic", "item_level": 16}, level=16), ("CurrencyAddModToMagic", "weapon"))       # filled up first
+        self.assertIsNone(self.first(wand_, level=30))
 
 
 class Resistances(unittest.TestCase):
@@ -492,9 +568,17 @@ class Playing(unittest.TestCase):
             return bool(clicks), world.did
         rag = gear("Rag", {"body": []}, {}, rarity="Rare", identified=False, usable=False, sells=30)
         self.assertEqual(lying(rag), (True, []))
-        self.assertEqual(lying(rag | {"sells": 2}), (False, []))
+        self.assertEqual(lying(rag | {"sells": 2}), (True, []))         # a rare pays once it is seen
+        self.assertEqual(lying(rag | {"sells": 2, "rarity": "Magic"}), (False, []))
         self.assertEqual(lying(rag, away=70), (False, []))
         self.assertEqual(lying(rag, fits=False), (False, []))
+
+    def test_the_higher_her_level_the_less_she_stoops_for(self):
+        world = World()
+        agent = Agent(CONFIG, world, type("Body", (), {"sell": None})(), Planner(CONFIG["llm"], print), print)
+        rag = gear("Rag", {"body": []}, {}, sells=20)
+        for agent.level, stoops in (None, True), (5, True), (10, True), (11, False), (30, False):
+            self.assertEqual(agent.sells(rag), stoops)
 
     def test_a_full_bag_gives_up_its_cheapest_junk_for_something_better(self):
         cheap, dear = (gear(n, {"body": []}, {}, id=i, usable=False, sells=p) for n, i, p in (("Rag", 21, 8), ("Mail", 22, 60)))

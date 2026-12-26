@@ -85,12 +85,12 @@ She plays a minion build after two levelling guides: [Act 1](https://allthings.h
 - **Skills:** Contagion on packs, Ice Nova when they are close, Unearth on corpses, Essence Drain once she has it, a curse or an offering on big ones, else the wand's bolt. She sends her minions at what goes for her.
 - **Staying alive:** she casts while no blow would land before the cast is over. Else she goes where the least strikes, behind her minions, away from packs that sleep, and out of what the feed's `dangers` tells of. Rolling breaks off a cast. With little life left she sprints back the way she came. `[fight.caster]` has the numbers.
 - **Gems:** `[gems]` is the order she cuts and raises them in, as uncut gems drop. Past the list the best one goes to the first of `raise`. Free Spirit goes to more minions (`persistent`), and support gems go where they do most as this server counts them (`[gems.supports]`).
-- **Orbs:** Transmutation, Augmentation, Regal, Exalted and Alchemy on what she wears, the weapon first; the dear ones only on gear near her level.
+- **Orbs:** Transmutation, Augmentation, Regal, Exalted and Alchemy on what she wears, boots and weapon first, the last two of each kind on nothing else. The dear ones wait for the weapon of level 16 (`gear.orbs`).
 - **Passives:** `[passives]` lists the first points by node id. After those she takes the best value for the points it costs, by `[passives.weights]`. Weapon set points stay unspent: each costs a common point too, and she fights with one set. The ascendancy needs a trial.
 - **Gear:** she wears what is worth more by `[gear.weights]`, identifies better-looking finds with Scrolls of Wisdom, and drops the rest. Resistances count up to 75 %, and 30 more after Act 3, but only when the server counts them (`Game_POE2_COMBAT_RULES`, off by default).
 
-- **Shopping:** in the camp, once a level, she looks at Una's stock, then Finn's, then Renly's (`[shop]`). The best wand or sceptre she can pay comes first, then a random wand from Finn with a scroll to identify it, then armour. With enough gold and a new level she goes back from a near waypoint. She puts things on outside the camp.
-- **Selling:** gear she will not wear but a vendor pays 5 gold or more for goes into the bag when it lies near, and is sold unseen before she buys. With a full bag she goes back to sell, or drops the cheapest for something better.
+- **Shopping:** she goes back to the camp only at the levels where a speedrunner does, those with new weapon bases, faster boots or better flasks (`shop.trip_levels`), with enough gold and from a near waypoint. When a quest takes her to the camp she looks at the vendors again every second level: Una's stock, then Renly's, and Finn's random wands only with plenty of gold. A better life flask comes first, then a mana flask, the best wand or sceptre she can pay, boots with movement speed and other armour. She puts things on outside the camp.
+- **Selling:** gear she will not wear but a vendor pays enough for (`shop.sell_from`, `sell_per_level`) goes into the bag when it lies near, and is sold before she buys. She picks up every unidentified rare and reads a scroll on it first: a vendor pays many times as much then. She goes back with a full bag when it pays for the way; else the cheapest makes room for something better.
 
 What differs from the guides: this server's passive tree has no nodes of the Witch's own for minion damage, so her points raise her spells and energy shield. She raises no Spectres, and the support gems that raise only damage over time do nothing here.
 
@@ -111,7 +111,7 @@ Before every key press the agent checks that the window in front is a game conne
 | Setting | Change it when |
 | --- | --- |
 | `shop.sell_from`, `loot.within_to_sell` | she spends too long picking up things to sell |
-| `shop.return_with`, `shop.gamble`, `shop.share` | she goes shopping too often, or spends on the wrong things |
+| `shop.trip_levels`, `shop.return_with`, `shop.gamble_from`, `shop.share` | she goes shopping too often, or spends on the wrong things |
 | `quests.side`, `quests.patience` | she spends too long beside the main way, or gives a quest up too early |
 | `llm.device = "cpu"` | the game stutters or runs out of GPU memory |
 | `fight.reach`, `keep_distance` | the character uses a bow (about 35 and 15); a wand has its own in `fight.caster` |

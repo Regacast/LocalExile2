@@ -249,6 +249,21 @@ public class ImplicitsPoe2Tests
     }
 
     [Fact]
+    public void Spirit_on_worn_jewellery_counts_in_the_pool()
+    {
+        // Ring1 is where these bases fit; in the game the stat is on amulets and body armour.
+        var solar = LazuliRing with { Id = "Metadata/Items/Rings/TestSolar", Hash = 0x33445566, Implicits = [Implicit("AmuletImplicitSpirit", 10577, ("base_spirit_from_equipment", 15, 15))] };
+        InstanceSessionPoe2 Wearing(Poe2Items.ItemType type)
+        {
+            var session = new InstanceSessionPoe2(new PlayerObjectPoe2(GridX: 200, GridY: 200, Life: 58), itemTypes: new Dictionary<string, Poe2Items.ItemType>(Types) { [solar.Id] = solar },
+                weapon: Wand, items: [new SavedItem(Ring1, 0, 0, type.Hash, 1)], mods: Table, random: new Random(1));
+            session.Handle(AreaGenerated, 0);
+            return session;
+        }
+        Assert.Equal(15, Wearing(solar).SpiritMaximum - Wearing(LazuliRing).SpiritMaximum);
+    }
+
+    [Fact]
     public void Implicits_and_words_are_read_from_their_files()
     {
         string dir = Path.Combine(Path.GetTempPath(), $"poe2-implicits-{Guid.NewGuid():N}");
