@@ -60,7 +60,7 @@ public class FreeVendorsPoe2Tests
         static bool Walkable(int x, int y) => x < 110;
         var added = Poe2FreeVendors.WithVendors([waypoint], Walkable).Skip(1).ToList();
 
-        Assert.Equal(Poe2FreeVendors.Types, added.Select(o => o.Type));
+        Assert.Equal([.. Poe2FreeVendors.Types, Poe2FreeVendors.Ascendancies], added.Select(o => o.Type));
         Assert.All(added, o => Assert.True(o.X + 3 < 110));
         Assert.All(added, a => Assert.All(added.Where(b => b != a), b => Assert.True(Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) >= 9)));
         Assert.Single(Poe2FreeVendors.WithVendors([waypoint], (_, _) => false));

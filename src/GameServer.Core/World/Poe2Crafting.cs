@@ -73,6 +73,9 @@ public static class Poe2Crafting
         public Func<string, Poe2Items.ItemType?>? TypeOf { get; init; }
         public Func<Poe2Items.ItemType, Random, Item?>? Unique { get; init; }
 
+        /// <summary>The mods of the unique the target is, with their ranges: the mod table has only those that are rolled.</summary>
+        public IReadOnlyList<Poe2Uniques.UniqueMod> UniqueMods { get; init; } = [];
+
         /// <summary>Whether Hinekora's Lock may be used (<see cref="Poe2Foresight"/>); refused without it.</summary>
         public bool Locks { get; init; }
 
@@ -132,7 +135,7 @@ public static class Poe2Crafting
             OrbOfScouring => Changed(Scour(target, type, c)),
             OrbOfAnnulment => Annul(target, type, c),
             DivineOrb => Divine(target, type, c),
-            BlessedOrb => Changed(Blessed(target, type, c.Random)),
+            BlessedOrb => Changed(Blessed(target, type, c.Random, c.UniqueMods)),
             FracturingOrb => Changed(Fracture(target, c.Random)),
             OrbOfChance => Chance(target, type, c),
             _ => null,
@@ -279,27 +282,36 @@ public static class Poe2Crafting
     /// row's ranges (fractured mods keep theirs). Omen of the Blessed: the implicit mods instead.</summary>
     public static Outcome? Divine(Item item, Poe2Items.ItemType type, Context c)
     {
-        if (c.Has(OmenBlessed)) return Changed(Blessed(item, type, c.Random), OmenBlessed);
+        if (c.Has(OmenBlessed)) return Changed(Blessed(item, type, c.Random, c.UniqueMods), OmenBlessed);
         var fractured = item.FracturedIndexes();
         bool any = false;
         var mods = item.Mods.Select((m, i) =>
         {
-            if (m.Section != ModSection.Explicit || fractured.Contains(i) || c.Mods.ByHash(m.Hash) is not { } row) return m;
+            if (m.Section != ModSection.Explicit || fractured.Contains(i)
+                || (UniqueRanges(c.UniqueMods, m.Hash, false) ?? c.Mods.ByHash(m.Hash)?.Stats.Select(s => (s.Min, s.Max))) is not { } ranges) return m;
             any = true;
-            return m with { Values = [.. row.Stats.Select(s => c.Random.Next(s.Min, s.Max + 1))] };
+            return m with { Values = Values(ranges, c.Random) };
         }).ToList();
         return any ? Changed(item with { Mods = mods }) : null;
     }
 
+    static IEnumerable<(int Min, int Max)>? UniqueRanges(IReadOnlyList<Poe2Uniques.UniqueMod> mods, ushort hash, bool isImplicit) =>
+        mods.FirstOrDefault(m => m.Hash == hash && m.Implicit == isImplicit)?.Stats.Select(s => (s.Min, s.Max));
+
+    // A unique's range can be written from high to low ("50 to 30% reduced").
+    static int[] Values(IEnumerable<(int Min, int Max)> ranges, Random random) =>
+        [.. ranges.Select(s => random.Next(Math.Min(s.Min, s.Max), Math.Max(s.Min, s.Max) + 1))];
+
     /// <summary>Blessed Orb: "Randomises the numeric values of the implicit modifiers of an item" (the type's rows).</summary>
-    public static Item? Blessed(Item item, Poe2Items.ItemType type, Random random)
+    public static Item? Blessed(Item item, Poe2Items.ItemType type, Random random, IReadOnlyList<Poe2Uniques.UniqueMod>? uniqueMods = null)
     {
         bool any = false;
         var mods = item.Mods.Select(m =>
         {
-            if (m.Section != ModSection.Implicit || type.Implicits?.FirstOrDefault(i => i.Hash == m.Hash) is not { } row) return m;
+            if (m.Section != ModSection.Implicit
+                || (UniqueRanges(uniqueMods ?? [], m.Hash, true) ?? type.Implicits?.FirstOrDefault(i => i.Hash == m.Hash)?.Stats.Select(s => (s.Min, s.Max))) is not { } ranges) return m;
             any = true;
-            return m with { Values = [.. row.Stats.Select(s => random.Next(s.Min, s.Max + 1))] };
+            return m with { Values = Values(ranges, random) };
         }).ToList();
         return any && !item.Corrupted ? item with { Mods = mods } : null;
     }
@@ -343,7 +355,7 @@ public static class Poe2Crafting
         {
             1 => corrupted with { Mods = [.. item.Mods, enchant! with { Section = ModSection.Enchant }] },
             2 => corrupted with { Sockets = [.. item.Sockets, new ItemSocket(AugmentSocketColour)] },
-            3 => Divine(item, type, c with { Omens = [] })!.Item with { Corrupted = true },
+            3 => (Divine(item, type, c with { Omens = [] })?.Item ?? item) with { Corrupted = true },
             _ => corrupted,
         };
         return Changed(result, [.. omens]);

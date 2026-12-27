@@ -332,7 +332,7 @@ public sealed partial class InstanceSessionPoe2
     private IReadOnlyList<byte[]> AscendancyCommand(string argument)
     {
         if (!_ascendancyOn) return [InstanceShopPoe2.ChatLine("Ascendancies are off on this server (start the Gateway with Game_POE2_ASCENDANCY=1).")];
-        var own = _passiveTree.Ascendancies.Where(a => a.Character == _player.ClassRow && !a.Disabled && a.Base is null).ToList();
+        var own = OwnAscendancies();
         if (argument.Length == 0)
             return [InstanceShopPoe2.ChatLine($"Ascendancy: {(_passiveTree.AscendancyOf(_player.ClassRow, _ascendancyClass)?.Name ?? "none")}; "
                 + $"{AscendancyPointsTotal()} points. /ascendancy <{string.Join(" | ", own.Select(a => a.Name))}>")];
@@ -342,6 +342,9 @@ public sealed partial class InstanceSessionPoe2
             ? $"Ascendancy: no '{argument}' for this class ({string.Join(", ", own.Select(a => a.Name))})."
             : $"Ascendancy: {_passiveTree.AscendancyOf(_player.ClassRow, _ascendancyClass)?.Name ?? "none"} (test command: trial and gold not checked).")];
     }
+
+    private List<Poe2PassiveTree.Ascendancy> OwnAscendancies() =>
+        [.. _passiveTree.Ascendancies.Where(a => a.Character == _player.ClassRow && !a.Disabled && a.Base is null)];
 
     // The choice of the ascendancy window (0x40, or 0x41 for a change), which has to be earned: the first by a trial, a
     // change by the flag its NPC options need and the gold the window shows, the refund of the ascendancy's nodes. A

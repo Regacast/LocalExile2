@@ -48,13 +48,27 @@ partial class Program
 
     // A test aid, not a game rule: env Game_POE2_ENDGAME_LEVEL (1-100, with the endgame on) makes an entering character that
     // is below that level one that has done the campaign: the level, the flags that open the hub, and the campaign's passive
-    // points and spirit. It is saved, so it happens once per character; nothing is taken back without it.
+    // points and spirit. It is saved, so it happens once per character; nothing is taken back without it. With the hub's
+    // added people (Game_POE2_FREE_VENDORS=1) a character of any level also gets what Balbala's ascendancy window needs.
     static readonly int Poe2EndgameLevel =
         int.TryParse(Environment.GetEnvironmentVariable("Game_POE2_ENDGAME_LEVEL"), out int level) && level is >= 1 and <= 100 ? level : 0;
 
     static async Task<Poe2Ticket> RaiseToEndgame(string remote, uint id, Poe2Ticket ticket)
     {
-        if (!Poe2Endgame.Enabled || ticket.CharacterId is null || ticket.Level >= Poe2EndgameLevel) return ticket;
+        if (!Poe2Endgame.Enabled || ticket.CharacterId is null) return ticket;
+        string[] trials = Poe2FreeVendors.Enabled ? [.. Poe2FreeVendors.TrialsDone.Except(ticket.QuestFlags)] : [];
+        if (trials.Length > 0)
+        {
+            string[] all = [.. ticket.QuestFlags, .. trials];
+            if (await InstanceControl.CallAsync(new ControlRequest { Op = "set_quest_flags", Ticket = id, Flags = [.. all] }) is { Ok: false } no)
+                Console.WriteLine($"[gateway] {remote} {ticket.Character} without the trials' flags: {no.Error ?? "no answer"}");
+            else
+            {
+                Console.WriteLine($"[gateway] {remote} {ticket.Character} given the trials' ascendancy points: {string.Join(", ", trials)}");
+                ticket = ticket with { QuestFlags = all };
+            }
+        }
+        if (ticket.Level >= Poe2EndgameLevel) return ticket;
         uint experience = Math.Max(ticket.Experience, Poe2Experience.ExperienceFor(Poe2EndgameLevel));
         if (Poe2EndgameLevel > 1 && experience == 0)
         {

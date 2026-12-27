@@ -114,6 +114,37 @@ public class PassiveRulesPoe2TestsAscendancy
     static byte ClassByteOf(IEnumerable<byte[]> reply) =>
         Assert.Single(reply, m => m[0] == 0 && m[1] == InstancePassivesPoe2.CharacterPassivesId)[10];
 
+    /// <summary>Balbala in the Ziggurat (Poe2FreeVendors): her option opens the client's window, whose choice the trials'
+    /// flags allow.</summary>
+    [Fact]
+    public void Balbala_opens_the_ascendancy_window_and_the_choice_counts()
+    {
+        var balbala = new Poe2ServerObjects.ObjectType(Poe2FreeVendors.Ascendancies,
+            ["Positioned", "Animated", "BaseEvents", "InteractionAction", "NPC", "MinimapIcon", "Transitionable", "StateMachine"],
+            Talk: [new(13, "ChangeAscendancy", Requires: [Have, Respec],
+                Script: "triggerer.SendOpenScreen( AscendancyClassSelectorWindow, 2 );\r\ntriggerer.FinishNPCChat();")], NpcRow: 617);
+        bool before = Poe2FreeVendors.Enabled;
+        Poe2FreeVendors.Enabled = true;
+        try
+        {
+            var session = new InstanceSessionPoe2(new PlayerObjectPoe2(GridX: 200, GridY: 200, Life: 58, Mana: 48, ClassRow: Witch), walkSpeed: 10,
+                serverObjects: [Poe2ServerObjects.Of(balbala, 210, 200)], passiveNodes: Nodes, gold: Gold, questFlags: Poe2FreeVendors.TrialsDone);
+            session.SetUpPassiveRules(Tree, rules: true, ascendancy: true);
+            session.Handle(AreaGenerated, 0);
+            session.Handle(Convert.FromHexString("01A5002000C2660400FF0800001001000000D2000000C8"), 0);
+            session.Handle(InstanceCombatPoe2Tests.Release, 0);
+            foreach (var _ in session.Tick(3)) { }
+
+            var reply = session.Handle(Convert.FromHexString("00A1000D"), 4);
+
+            Assert.Contains(InstanceWaypointsPoe2.OpenUi(8, 2), reply);
+            Assert.Contains(InstanceShopPoe2.ChatLine("If no window opens, type /ascendancy and a number: 1 Infernalist, 3 Lich"), reply);
+            session.Handle([0, (byte)InstancePassivesPoe2.FirstAscendancyChoiceId, 0, Lich], 5);
+            Assert.Equal((LichClass, 2), (session.AscendancyClass, session.AscendancyPointsLeft));
+        }
+        finally { Poe2FreeVendors.Enabled = before; }
+    }
+
     [Theory]
     [InlineData("0045")]
     [InlineData("0046")]

@@ -3,11 +3,12 @@ using GameServer.Core.Protocol.Instance;
 namespace GameServer.Core.World;
 
 /// <summary>
-/// Three vendors added to The Ziggurat Refuge for tests (env Game_POE2_FREE_VENDORS=1; not in the game): every unique item,
+/// People added to The Ziggurat Refuge for tests (env Game_POE2_FREE_VENDORS=1; not in the game). Three vendors: every unique item,
 /// on two of them because a buy window has ids for <see cref="MaxTabs"/> stock tabs and the uniques need more, and every
 /// currency item in full stacks. All of it for 0 gold and never sold out; the uniques are rolled again at each opening.
 /// They are three endgame NPCs the hub does not place, with their own NPCShop rows (40 to 42) and a BuyItems option without
-/// conditions, so the hub's own vendors stay as they are.
+/// conditions, so the hub's own vendors stay as they are. And Balbala, whose own "Change Ascendancy" opens the client's
+/// ascendancy window; it needs <see cref="TrialsDone"/>.
 /// </summary>
 public static class Poe2FreeVendors
 {
@@ -15,6 +16,14 @@ public static class Poe2FreeVendors
         UniqueWeapons = "Metadata/NPC/Four_Endgame/WanderingBlacksmith", Currency = "Metadata/NPC/Four_Endgame/WanderingJeweler";
 
     public static readonly IReadOnlyList<string> Types = [UniqueArmour, UniqueWeapons, Currency];
+
+    /// <summary>Balbala as she trades in the Trial of the Sekhemas: the same options, without the states of Act 2's quest.</summary>
+    public const string Ascendancies = "Metadata/NPC/Four_Act2/BalbalaReleasedMerchant";
+
+    /// <summary>The flags of a character that has done all its trials: the eight ascendancy points, and the two the client
+    /// asks for before it offers "Change Ascendancy".</summary>
+    public static readonly IReadOnlyList<string> TrialsDone = ["AscendancyPoints1", "AscendancyPoints2", "AscendancyPoints3", "AscendancyPoints4",
+        Poe2PassiveTree.HaveAscendancyFlag, Poe2PassiveTree.CanRespecFlag];
 
     public static bool Enabled { get; set; } = Environment.GetEnvironmentVariable("Game_POE2_FREE_VENDORS") == "1";
 
@@ -29,7 +38,7 @@ public static class Poe2FreeVendors
     {
         if (objects.FirstOrDefault(o => o.Type.EndsWith("/Waypoint", StringComparison.Ordinal)) is not { } waypoint) return objects;
         var placed = objects.ToList();
-        foreach (string type in Types)
+        foreach (string type in Types.Append(Ascendancies))
             if (FreeSpot(waypoint, placed, walkable) is { } at)
                 placed.Add(new(type, null, null, at.X, at.Y, MathF.Atan2(waypoint.Y - at.Y, waypoint.X - at.X)));
         return placed;

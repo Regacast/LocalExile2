@@ -214,7 +214,16 @@ public sealed partial class InstanceSessionPoe2
 
     private IEnumerable<byte[]> OpenScreen(NpcTalk talk)
     {
-        if (OpenScreens && Poe2Screens.Parse(talk.Script) is { } screen)
+        // With the hub's added people the ascendancy window opens without the switch: it is what Balbala is there for.
+        bool ascendancy = Poe2FreeVendors.Enabled && talk.Category == "ChangeAscendancy";
+        if ((OpenScreens || ascendancy) && Poe2Screens.Parse(talk.Script) is { } screen)
+        {
+            PassiveLog?.Invoke($"opens screen 0x{screen.Kind:x2} with {screen.Argument}");
             yield return InstanceWaypointsPoe2.OpenUi(screen.Kind, screen.Argument);
+        }
+        // The window was never seen live, so the chat names the other way.
+        if (ascendancy)
+            yield return InstanceShopPoe2.ChatLine("If no window opens, type /ascendancy and a number: "
+                + string.Join(", ", OwnAscendancies().Select(a => $"{a.ClassNo} {a.Name}")));
     }
 }

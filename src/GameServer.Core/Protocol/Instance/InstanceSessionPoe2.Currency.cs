@@ -77,6 +77,7 @@ public sealed partial class InstanceSessionPoe2
         {
             Data = CraftingData, Omens = [.. omens.Select(o => o.Type.Id)], TypeOf = id => _itemTypes.GetValueOrDefault(id), Unique = UniqueRoller,
             Locks = HinekorasLock,
+            UniqueMods = target.Item is { Rarity: ItemRarity.Unique, NameWords: [var word, ..] } ? Poe2Uniques.Current.ByWord(word)?.Mods ?? [] : [],
         };
         if (Poe2Crafting.Apply(orbType.Id, target.Item, targetType, context) is not { } outcome) return [];
         bool worn = EquipmentOf(use.TargetInventoryId) is not null;

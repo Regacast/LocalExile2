@@ -11045,6 +11045,14 @@ list per additional stat set, each in key order because the client looks a key u
   ours: the tables do not say.
 - `Game_POE2_FREE_VENDORS=1`: three vendors in the hub that are not in the game (`Poe2FreeVendors`): every unique on two of
   them (a window has ids for 15 stock tabs), every currency item in full stacks on the third, for 0 gold.
+  Balbala stands with them (`BalbalaReleasedMerchant`): her "Change Ascendancy" (NPCTalk, `SendOpenScreen(
+  AscendancyClassSelectorWindow, 2 )`, S→C `0x98` kind 8) opens the client's ascendancy window. An entering character gets the
+  flags the option asks for (HaveAscendancy, CanRespecAscendancy) and AscendancyPoints1..4. A chat line names `/ascendancy`
+  in case no window opens.
 
-**To check live**: none of this section has been seen in a client: the tooltips and targeting circles, the buy window with more
-than a few tabs, a line priced 0, and the three added NPCs in the hub.
+**Currencies on uniques.** A Divine Orb, a Blessed Orb and an Omen of the Blessed read a unique's ranges from its own mods
+(`Poe2Uniques`): the mod table has only the mods that are rolled, so a Divine Orb was refused and a Vaal Orb's reroll threw.
+
+**Seen live** (2026-12-27): the raise to 65, the start in the hub, the three vendors with up to 13 tabs, lines for 0 gold and
+Doryani's waystones. **To check live**: the tooltips and targeting circles, Balbala, and whether argument 2 opens the window for
+a character that has no ascendancy yet.
