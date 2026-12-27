@@ -132,6 +132,7 @@ public class MinionsPoe2Tests
         Assert.Contains(InstanceProtocolPoe2.MonsterTypes([(1736, 2), (1706, 4)]), entered);
 
         session.Handle(Convert.FromHexString("01A500" + InstanceGemsPoe2.FirstGemSkillId.ToString("X8") + "0400FF00" + "0000000A" + "00000000"), 0);
+        session.Handle(Convert.FromHexString("01AC00"), 0.05);   // the button let go: one cast
         session.Tick(0.6);
 
         Assert.Equal(2, session.MinionIds.Count);                                          // three corpses, a limit of 2

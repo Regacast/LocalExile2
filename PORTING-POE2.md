@@ -3839,9 +3839,10 @@ were sometimes slow to engage. Built (unit tests in `MinionsPoe2Tests`; not yet 
   area's types (`0x21`; a type registered later is not known to work), made by the Gateway with
   `Poe2Minion(level)` (life and damage at that level, `Poe2Monsters.InArea`). A gem cut since entering raises the
   player's level's minion. Without the values the old ones stay (the player's level, 5, 15 s).
-  The damage keeps `Poe2Monsters.DamageScalePercent` (50) as every monster's; Unearth's own spell damage (its cone,
-  `spell_minimum_base_physical_damage`) is not dealt. `minion_aggro_radius_+%` (300 + 5 per level) is not used: our
-  aggro range (40) stays.
+  The damage keeps `Poe2Monsters.DamageScalePercent` (50) as every monster's; Unearth's own spell damage was not dealt
+  until 2026-12-27: its cast now goes through the skill engine (`UnearthUse`), which holds a repeated use until the cast in
+  progress ends and hits each monster in its cone once (radius 60, `bone_cone_angle` 40 each side of the aim: a guess).
+  `minion_aggro_radius_+%` (300 + 5 per level) is not used: our aggro range (40) stays.
 - *Engagement.* A monster waking up or starting a swing at the player has every minion without a live target decide
   at once, that monster first (before: at its own next decision, up to 0.1 s later, and only for monsters it ranked
   first). The order of choice is now: the alerting monster, monsters after the player, monsters after a minion or within

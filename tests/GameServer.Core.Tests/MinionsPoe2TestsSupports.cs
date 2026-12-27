@@ -100,6 +100,8 @@ public class MinionsPoe2TestsSupports
         Convert.FromHexString("01A500" + skill.ToString("X8") + "0400FF08" + target.ToString("X8") + "000000D2" + "000000C8");
     static byte[] UseHere(uint skill) => Convert.FromHexString("01A500" + skill.ToString("X8") + "0400FF00" + "00000000" + "00000000");
 
+    static readonly byte[] LetGo = Convert.FromHexString("01AC00");
+
     static ushort Id(byte[] m) => (ushort)(m[0] << 8 | m[1]);
     static uint Actor(byte[] m) => (uint)(m[2] << 24 | m[3] << 16 | m[4] << 8 | m[5]);
 
@@ -176,6 +178,7 @@ public class MinionsPoe2TestsSupports
         (uint Minion, byte[] Created) Summon(int slot, int corpse, double at)
         {
             session.Handle(UseAt(Slot(slot), session.MonsterId(corpse)), at);
+            session.Handle(LetGo, at + 0.05);
             var created = Assert.Single(session.Tick(at + 0.6), m => Id(m) == InstanceProtocolPoe2.CreateObjectId);
             return (Assert.Single(session.MinionsOf(Slot(slot))), created);
         }
@@ -213,6 +216,7 @@ public class MinionsPoe2TestsSupports
     {
         var session = Session([(raising ? Unearth : RaiseZombie, [FeedingFrenzy])]);
         session.Handle(UseAt(Slot(0), session.MonsterId(1)), 0);
+        session.Handle(LetGo, 0.05);
         double removed = raising ? 0.2 : 0.61;
         if (!raising) session.Tick(0.6);
         uint gem = Assert.Single(session.SkillSlots).Id, inventory = InstanceGemsPoe2.SkillSlotsInventoryId;
@@ -222,6 +226,7 @@ public class MinionsPoe2TestsSupports
 
         var before = Run(session, removed, 6.8);
         session.Handle(UseAt(Slot(0), session.MonsterId(2)), 7);
+        session.Handle(LetGo, 7.05);
         var after = Run(session, 7, 13);
 
         AssertHits(before, Assert.Single(before.Dealt).Key, 78, 48);

@@ -115,16 +115,56 @@ public sealed partial class InstanceSessionPoe2
         return types;
     }
 
+    // Unearth as a gem goes through the skill engine as the other spells do, so that a held button waits for the cast in
+    // progress: on the path below every repeat of the client's use (each 0.2 s) restarted the cast and cost its mana
+    // (live 2026-12-27).
+    static partial void RegisterSpiritSkills(SkillRegistryPoe2 registry) =>
+        registry.Add("UnearthPlayer", new SkillBehaviourPoe2((s, cast) => s.UnearthUse(cast)));
+
+    // The release: the corpses in the cone rise, then the bones hit the monsters in it (one they kill is raised by the next
+    // cast). The gem and its supports count as they were at the use; a new use before the release drops the cast.
+    private IEnumerable<byte[]> UnearthUse(SkillCastPoe2 cast)
+    {
+        var raise = UnearthRaise(cast.SkillId, cast.From, cast.Aim, cast.Start);
+        Schedule(cast.Start + PlayerContact("UnearthPlayer", cast.SkillId, cast.Seconds, SpellRelease), t =>
+        {
+            var from = Walk.Cell(t);
+            var aim = ReleaseAim(cast, from, t);
+            var sent = new List<byte[]>();
+            if (raise is not null) sent.AddRange(Raise(raise with { From = from, Aim = aim }, t));
+            sent.AddRange(UnearthHits(cast with { From = from, Aim = aim }, t));
+            return sent;
+        }, cancellable: true);
+        return [];
+    }
+
+    // Unearth's own damage, once on each monster in its cone: active_skill_base_area_of_effect_radius long, and
+    // bone_cone_angle each side of the aim as Incinerate's (whether the game means the whole angle is not checked).
+    private IEnumerable<byte[]> UnearthHits(SkillCastPoe2 cast, double now)
+    {
+        if (cast.Effect is not { } effect || Poe2Spells.Resolve(effect, cast.Combat) is not { Main: { Hit.Count: > 0 } main } def) return [];
+        var (more, area) = SpellSupports(cast);
+        var c = new SpellCast(cast, def, more, area);
+        double range = SpellRadius(def.First.Radius > 0 ? def.First.Radius : 60, c);
+        double half = def.First.Stat("bone_cone_angle") is > 0 and var angle ? angle : UnearthHalfAngle;
+        return [.. MonstersInCone((cast.From.X, cast.From.Y), (cast.Aim.X, cast.Aim.Y), range, half, now)
+            .SelectMany(i => SpellHit(c, main, i, (cast.From.X, cast.From.Y), now))];
+    }
+
+    private PendingRaise? UnearthRaise(uint skillId, (int X, int Y) from, (int X, int Y) aim, double at)
+    {
+        var combat = GemCombat(skillId);
+        var type = combat is { MinionLevel: > 0 } c ? SkillMinionType(Poe2Monsters.UnearthMinion, c) : _minionType;
+        return type is null ? null : new(at, from, aim, type, combat is { MinionLimit: > 0 } ? combat.MinionLimit : MinionLimit,
+            combat is { DurationMs: > 0 } ? combat.DurationMs / 1000.0 : MinionSeconds, skillId, GemModifiers(skillId));
+    }
+
     // Only a skill without a minion level uses the player's Bone Crawler.
     private byte[] UseMinionSkill(uint skillId, ushort flags, (int X, int Y) aim, double now)
     {
         CancelAttack(now);
         var (x, y) = Walk.Cell(now);
-        var combat = GemCombat(skillId);
-        var type = combat is { MinionLevel: > 0 } c ? SkillMinionType(Poe2Monsters.UnearthMinion, c) : _minionType;
-        if (type is not null)
-            _raises.Add(new(now + UnearthDelay, (x, y), aim, type, combat is { MinionLimit: > 0 } ? combat.MinionLimit : MinionLimit,
-                combat is { DurationMs: > 0 } ? combat.DurationMs / 1000.0 : MinionSeconds, skillId, GemModifiers(skillId)));
+        if (UnearthRaise(skillId, (x, y), aim, now + UnearthDelay) is { } raise) _raises.Add(raise);
         return InstanceSkillsPoe2.ActionStarted(PlayerId, x, y, x + aim.X, y + aim.Y, skillId, flags);
     }
 
