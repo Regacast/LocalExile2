@@ -19,10 +19,12 @@ namespace GameServer.Core.Protocol.Instance;
 /// in the same list (a key already there is not repeated), but never copied into the owner's Stats component as a
 /// monster's first record's <paramref name="Stats"/> are (MonsterObjectPoe2). A monster projectile skill's stat set
 /// (<see cref="World.Poe2SkillRecordStats"/>).</param>
+/// <param name="AdditionalStats">The stats lists of <paramref name="AdditionalStatSetRows"/>, in its order; null sends them
+/// empty (<see cref="World.Poe2GemRecordStats"/>).</param>
 public sealed record GrantedSkillPoe2(uint Id, uint EffectsPerLevelRow, uint StatSetsPerLevelRow,
     IReadOnlyList<(uint Key, int Value)>? Stats = null, byte Source = 0, IReadOnlyList<uint>? AdditionalStatSetRows = null,
     bool Minion = false, AttackPoe2? Spell = null, IReadOnlyList<SkillSupportPoe2>? Supports = null, uint CooldownMs = 0,
-    IReadOnlyList<(uint Key, int Value)>? SkillStats = null)
+    IReadOnlyList<(uint Key, int Value)>? SkillStats = null, IReadOnlyList<IReadOnlyList<(uint Key, int Value)>>? AdditionalStats = null)
 {
     /// <summary>The record's stats list: <see cref="Stats"/>, then each <see cref="SkillStats"/> entry whose key is not in
     /// it.</summary>
@@ -107,8 +109,8 @@ public static class ActorSkillsPoe2
             w.U32(0);
         }
         w.U32(0).U32(0).U32(s.CooldownMs).U8(0)
-         .Stats(s.RecordStats);
-        foreach (uint _ in s.AdditionalStatSetRows ?? []) w.Stats(null);
+         .Stats(s.RecordStats is { } all ? [.. all.OrderBy(e => e.Key)] : null);   // the client searches it by halves (0x1426bf120)
+        for (int i = 0; i < (s.AdditionalStatSetRows?.Count ?? 0); i++) w.Stats(s.AdditionalStats?.ElementAtOrDefault(i));
         if (s.Minion) w.U8(0);   // no minion entries: the server summons none
         w.U8(0);
     }

@@ -117,6 +117,9 @@ public sealed class Poe2Gems
         /// <summary>A skill gem's supports.json entry (its ActiveSkillTypes); null without it.</summary>
         public Poe2Supports.Skill? SkillData { get; init; }
 
+        /// <summary>What the gem's skill record carries for the client's tooltip and area marker; null without the data.</summary>
+        public Poe2GemRecordStats? RecordStats { get; init; }
+
         /// <summary>The character level the gem needs by its item's level (gems.json "requiredLevels"); empty without it.</summary>
         public IReadOnlyList<(int GemLevel, int Character)> RequiredLevels { get; init; } = [];
 
@@ -235,9 +238,14 @@ public sealed class Poe2Gems
     {
         var folder = Path.GetDirectoryName(path) ?? "";
         var gems = WithSupports(LoadGems(path), Poe2Supports.Load(Path.Combine(folder, "supports.json")));
+        if (Poe2GemRecordStats.Load(Path.Combine(folder, "gem-stat-keys.json")) is { } record) gems = WithRecordStats(gems, record);
         if (!ReferenceEquals(gems, Empty)) gems.ClientTables = Poe2ClientTables.Load(folder);
         return gems;
     }
+
+    /// <summary>The gems with the stats their skill records carry (<see cref="Gem.RecordStats"/>).</summary>
+    public static Poe2Gems WithRecordStats(Poe2Gems gems, Poe2GemRecordStats record) => ReferenceEquals(gems, Empty) ? gems
+        : new([.. gems.Gems.Select(g => g with { RecordStats = record })], gems._uncut, gems._starting) { _tags = gems._tags };
 
     public Poe2ClientTables ClientTables { get; private set; } = Poe2ClientTables.Empty;
 

@@ -225,7 +225,8 @@ partial class Program
         var spawn = Poe2Spawn(remote, ticket, area, allExits, objects, walkable, layout.Points);
         IReadOnlyList<(int X, int Y)> clear = [spawn, .. exits.Select(e => (e.GridX, e.GridY))];
         var (monsters, visit) = Poe2InstanceMonstersFor(remote, key, () => Poe2AreaMonsters(remote, area, seed, objects, layout, clear, key));
-        var serverObjects = Poe2AreaServerObjects(remote, area, Poe2WithTileNpcs(remote, area, Poe2WithQuestObjects(remote, area, objects, layout, flags), layout));
+        var serverObjects = Poe2AreaServerObjects(remote, area,
+            WithFreeVendors(area, Poe2WithTileNpcs(remote, area, Poe2WithQuestObjects(remote, area, objects, layout, flags), layout), walkable));
         IReadOnlyList<ChestObjectPoe2> chests = [.. Poe2AreaChests(remote, area, seed, instance, objects, walkable, clear,
                 [.. monsters.Select(m => (m.Object.GridX, m.Object.GridY)), .. serverObjects.Select(o => (o.GridX, o.GridY))]),
             .. Poe2QuestChests(remote, area, layout, flags)];

@@ -125,6 +125,15 @@ public sealed partial class InstanceSessionPoe2
 
     private IEnumerable<byte[]> GemMessages() => _gemChanges;
 
+    /// <summary>One line per gem cut, upgraded or socketed, and why a request was refused (the client is told nothing).</summary>
+    public Action<string>? GemLog { get; set; }
+
+    private IReadOnlyList<byte[]> GemRefused(string why)
+    {
+        GemLog?.Invoke($"refused: {why}");
+        return [];
+    }
+
     // C→S 0x5f / 0x60: the uncut gem named leaves its inventory, the chosen gem takes the first free slot (or the one
     // asked for) at the uncut gem's tier, and its skill goes to the client (Actor update, then the skill list: 0x66 in
     // full, as the skill is new to it, SkillListUpdate). A support gem cut from an uncut support gem goes to the main
@@ -136,27 +145,30 @@ public sealed partial class InstanceSessionPoe2
     // only, answered nothing; the same gem moved to the inventory (00000001 00000012) was cut.
     private IReadOnlyList<byte[]> CutGem(InstanceGemsPoe2.CutGem cut)
     {
-        if (InventoryOf(cut.InventoryId) is not { } from || from == _cursor || from.Find(cut.ItemId) is not { } entry) return [];
-        if (_gemTable.UncutByHash(entry.Item.TypeHash) is not { } uncut) return [];
+        string asked = $"cut key {cut.Key} (0x{cut.Key:x}) from item {cut.ItemId} of inventory {cut.InventoryId}, target {cut.Target?.ToString() ?? "none"}";
+        if (InventoryOf(cut.InventoryId) is not { } from || from == _cursor || from.Find(cut.ItemId) is not { } entry) return GemRefused($"{asked}: no such item there");
+        if (_gemTable.UncutByHash(entry.Item.TypeHash) is not { } uncut) return GemRefused($"{asked}: item type 0x{entry.Item.TypeHash:x8} is no uncut gem");
         // 0x60 naming the skill slots and a gem item there is an upgrade, not a cut: live 2026-11-29 Gemcutting Unearth to
         // level 2 sent 0060 00 00000001 00000002 0000003F 00000001 FF (main inventory, the uncut gem, the skill slots'
         // inventory, Unearth's item), and reading the last u32 as the gem to cut made a Leap Slam.
         if (cut.Target == _skillSlots.InventoryId) return UpgradeGem(from, entry, uncut, cut.Key);
-        if (_gemTable.Resolve(cut.Key) is not { } gem) return [];
+        if (_gemTable.Resolve(cut.Key) is not { } gem) return GemRefused($"{asked}: the key names no gem");
         // A support cuts from an Uncut Support Gem of at least its SkillGems CraftingLevel (Level 1 in Act 1: the 84 of
         // level 1); one of level 0 (lineage supports) is never cut (wave 46 follow-up).
         if (gem.Kind == Poe2Gems.SupportKind && uncut.Kind == Poe2Gems.SupportKind)
-            return gem.SupportData is { } data && (data.CraftingLevel == 0 || (uncut.Tier > 0 && data.CraftingLevel > uncut.Tier)) ? [] : CutSupport(from, entry, gem);
+            return gem.SupportData is { } data && (data.CraftingLevel == 0 || (uncut.Tier > 0 && data.CraftingLevel > uncut.Tier))
+                ? GemRefused($"{asked}: {gem.Name} needs crafting level {data.CraftingLevel}, {uncut.Name} has {uncut.Tier}") : CutSupport(from, entry, gem);
         // A skill gem from an uncut skill gem, a spirit gem (Demon Magus ...) from an uncut spirit gem (ReservationGemUncut);
         // the Spirit it reserves is the persistent skills' (InstanceSessionPoe2.Buffs.cs, wave 64).
         if (!(gem.Kind == Poe2Gems.SkillKind && uncut.Kind == Poe2Gems.SkillKind)
-            && !(gem.Kind == Poe2Gems.SpiritKind && uncut.Kind == Poe2Gems.SpiritKind)) return [];
+            && !(gem.Kind == Poe2Gems.SpiritKind && uncut.Kind == Poe2Gems.SpiritKind)) return GemRefused($"{asked}: {gem.Name} is a {gem.Kind} gem, {uncut.Name} is for {uncut.Kind}");
         byte? free = cut.Target is { } target && target < InstanceGemsPoe2.SkillSlotCount && !_gems.ContainsKey((byte)target)
             ? (byte)target
             : Enumerable.Range(0, InstanceGemsPoe2.SkillSlotCount).Select(s => (byte)s).FirstOrDefault(s => !_gems.ContainsKey(s), (byte)255) is var s && s != 255 ? s : null;
-        if (free is not { } slot) return [];
+        if (free is not { } slot) return GemRefused($"{asked}: no free skill slot");
         int level = Math.Max(1, uncut.Tier);
-        if (InstanceGemsPoe2.Skill(gem, EquippedLevel(gem, level), slot, InstanceGemsPoe2.HandOf(_player.Skills)) is not { } skill) return [];
+        if (InstanceGemsPoe2.Skill(gem, EquippedLevel(gem, level), slot, InstanceGemsPoe2.HandOf(_player.Skills)) is not { } skill) return GemRefused($"{asked}: {gem.Name} has no rows");
+        GemLog?.Invoke($"{gem.Name} level {level} cut into slot {slot}");
         var messages = new List<byte[]>();
         if (from.Take(entry.Id, 1) is { } taken) messages.Add(taken);
         _gems[slot] = (gem, level);
@@ -178,15 +190,17 @@ public sealed partial class InstanceSessionPoe2
     private IReadOnlyList<byte[]> UpgradeGem(Poe2Inventory from, Poe2Inventory.Entry uncutEntry, Poe2Gems.Uncut uncut, uint gemItemId)
     {
         if (_skillSlots.Find(gemItemId) is not { } target || !_gems.TryGetValue(target.X, out var socketed)
-            || uncut.Kind != socketed.Gem.Kind) return [];
+            || uncut.Kind != socketed.Gem.Kind) return GemRefused($"upgrade of gem item {gemItemId} with {uncut.Name}: no such gem of its kind in the skill slots");
         byte slot = target.X;
         int level = uncut.Tier;
         // At() can fall back for a temporary equipment bonus. An upgrade must save a real base level.
-        if (level <= socketed.Level || !socketed.Gem.Levels.Any(row => row.GemLevel == level)) return [];
+        if (level <= socketed.Level || !socketed.Gem.Levels.Any(row => row.GemLevel == level))
+            return GemRefused($"upgrade of {socketed.Gem.Name} level {socketed.Level} with {uncut.Name} of tier {level}");
         var messages = new List<byte[]>();
         if (from.Take(uncutEntry.Id, 1) is not { } taken) return [];
         messages.Add(taken);
         _gems[slot] = (socketed.Gem, level);
+        GemLog?.Invoke($"{socketed.Gem.Name} raised to level {level}");
         _nextPersistentCheck = 0;  // reconcile this slot before an old resummon can fire
         if (_skillSlots.Replace(target.Id, SlotItem(slot)) is { } renewed) messages.Add(renewed);
         if (GemSkill(InstanceGemsPoe2.FirstGemSkillId + slot, InstanceGemsPoe2.HandOf(_player.Skills)) is { } skill)
@@ -204,11 +218,12 @@ public sealed partial class InstanceSessionPoe2
     // checked first: nothing is spent without it; the cell of a last uncut gem of the main inventory is room).
     private IReadOnlyList<byte[]> CutSupport(Poe2Inventory from, Poe2Inventory.Entry uncut, Poe2Gems.Gem gem)
     {
-        if (_mainInventory.FreeCell(1, 1) is null && (from != _mainInventory || uncut.Item.StackSize > 1)) return [];
+        if (_mainInventory.FreeCell(1, 1) is null && (from != _mainInventory || uncut.Item.StackSize > 1)) return GemRefused($"{gem.Name}: no room in the inventory");
         var messages = new List<byte[]>();
         if (from.Take(uncut.Id, 1) is not { } taken) return [];
         messages.Add(taken);
         if (_mainInventory.Add(GemItem(gem, 1, ["Base", "SkillGem", "Quality"]), 1, 1, 1) is { } added) messages.Add(added);
+        GemLog?.Invoke($"support {gem.Name} cut");
         ItemsChanged();
         return messages;
     }
@@ -227,7 +242,7 @@ public sealed partial class InstanceSessionPoe2
     private IReadOnlyList<byte[]> SocketGem(InstanceGemsPoe2.SocketClick click)
     {
         if (_skillSlots.Find(click.ItemId) is not { } entry || entry.X >= InstanceGemsPoe2.SkillSlotCount
-            || !_gems.ContainsKey(entry.X) || click.Socket >= InstanceGemsPoe2.SupportSocketCount) return [];
+            || !_gems.ContainsKey(entry.X) || click.Socket >= InstanceGemsPoe2.SupportSocketCount) return GemRefused($"socket {click.Socket} of item {click.ItemId}: no such gem or socket");
         byte slot = entry.X;
         int socket = (int)click.Socket;
         var sockets = _supports.TryGetValue(slot, out var found) ? found : new SortedDictionary<int, (Poe2Gems.Gem Gem, int Level)>();
@@ -235,12 +250,12 @@ public sealed partial class InstanceSessionPoe2
         if (click.Place)
         {
             if (_cursor.Items.FirstOrDefault() is not { } held || _gemTable.FindHash(held.Item.TypeHash) is not { Kind: Poe2Gems.SupportKind } support
-                || sockets.ContainsKey(socket) || sockets.Values.Any(s => s.Gem.Row == support.Row)) return [];
+                || sockets.ContainsKey(socket) || sockets.Values.Any(s => s.Gem.Row == support.Row)) return GemRefused($"socket {socket} of {_gems[slot].Gem.Name}: nothing held that fits, or taken");
             // Wave 46 follow-up: the support's level is its item's SkillGem i32 (Poe2Gems.Gem.ItemExperience), and a support the
             // skill cannot take (its types, SupportsPoe2.Compatible) stays on the cursor, as the client refuses it.
             int level = support.SupportLevel(held.Item.GemExperience);
             var gem = _gems[slot].Gem;
-            if (!SupportsPoe2.Compatible(gem, [.. sockets.Values, (support, level)]).Any(s => s.Gem.Row == support.Row)) return [];
+            if (!SupportsPoe2.Compatible(gem, [.. sockets.Values, (support, level)]).Any(s => s.Gem.Row == support.Row)) return GemRefused($"{support.Name} does not support {gem.Name}");
             if (_cursor.Remove(held.Id) is not { } gone) return [];
             messages.Add(gone);
             sockets[socket] = (support, level);

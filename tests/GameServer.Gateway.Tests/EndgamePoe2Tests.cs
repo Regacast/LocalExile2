@@ -327,4 +327,23 @@ public class EndgamePoe2Tests : IDisposable
         Assert.Same(replacement, Poe2Endgame.OpenOf("Exile"));
         Assert.Equal(6, replacement.PortalsLeft);
     }
+
+    [Fact]
+    public void A_character_raised_to_endgame_gets_the_hub_and_the_campaigns_books_and_spirit()
+    {
+        var quests = new Poe2Quests([], [], passiveRewards: new Dictionary<string, Poe2Quests.PassiveReward>
+        {
+            ["UnaSkillBookUsed"] = new(2, 2),
+            ["GemcrustSkullUsed"] = new(0, 0, [("base_spirit", 15850u, 40)]),
+            ["LogbookQuestRune3Used"] = new(0, 0, [("base_spirit", 15850u, 10)]),   // the endgame's own
+            ["LogbookQuestRune1Used"] = new(1, 1),
+            ["Tattoo1Used"] = new(0, 0, [("additional_dexterity", 570u, 5)]),       // the player chooses one
+            ["MillerDefeated"] = new(0, 0, [("number_of_broken_faces", 25205u, 1)]),
+        });
+        string[] flags = [.. Program.CampaignDone(quests)];
+
+        Assert.True(Poe2Endgame.Unlocked(flags));
+        Assert.Equal(["GemcrustSkullUsed", "UnaSkillBookUsed"], flags.Except(Poe2Endgame.UnlockFlags).Order());
+        Assert.Equal(2, quests.PassivePoints(flags).Points);
+    }
 }

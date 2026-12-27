@@ -33,7 +33,7 @@ public static class Poe2Shops
     public sealed record Tab(string Name, IReadOnlyList<Offer> Offers, uint? ClientString = null);
 
     /// <summary>The vendors of the Act 1 camp, by what they sell.</summary>
-    public enum Vendor { Supplies, Weapons, Magic, Gamble }
+    public enum Vendor { Supplies, Weapons, Magic, Gamble, Maps }
 
     /// <summary>The vendor an NPC type is: the last segment of its path starting with Renly, Una or Finn (their
     /// post-quest variants RenlyAfterIronCount, UnaHoodedOneInjured, FinnHoodedMentorInjured ... sell the same).</summary>
@@ -78,6 +78,7 @@ public static class Poe2Shops
     /// stock the client data does not name either.</summary>
     public static Vendor VendorOfShop(string shopId) =>
         shopId.EndsWith("_Gamble", StringComparison.OrdinalIgnoreCase) && !shopId.Contains("Rune", StringComparison.OrdinalIgnoreCase) ? Vendor.Gamble
+        : shopId == "Endgame_Maps" ? Vendor.Maps
         : shopId.Contains("Weapon", StringComparison.OrdinalIgnoreCase) ? Vendor.Weapons
         : shopId.EndsWith("_Magic", StringComparison.OrdinalIgnoreCase) || shopId.Contains("Caster", StringComparison.OrdinalIgnoreCase) ? Vendor.Magic
         : Vendor.Supplies;
@@ -132,6 +133,14 @@ public static class Poe2Shops
         return lines;
     }
 
+    /// <summary>Doryani's waystones (NPCShop Endgame_Maps), restocked: plain ones, up to the tier whose area level (64 + tier)
+    /// is <see cref="WaystoneLead"/> above the character's level (ours: the tables do not say which he sells).</summary>
+    public static IReadOnlyList<Offer> Waystones(IReadOnlyDictionary<string, Poe2Items.ItemType> types, Poe2ModTable? mods, int level) =>
+        [.. types.Values.Where(t => t.WaystoneTier is int tier && 64 + tier <= Math.Max(level, 61) + WaystoneLead)
+            .OrderBy(t => t.WaystoneTier).Select(t => Line(t, Poe2Items.Create(t), mods))];
+
+    public const int WaystoneLead = 4;
+
     public const string ScrollOfWisdom = "Metadata/Items/Currency/CurrencyIdentification";
 
     static Offer Line(Poe2Items.ItemType type, Item item, Poe2ModTable? mods, bool restock = true) =>
@@ -154,6 +163,7 @@ public static class Poe2Shops
             },
             Vendor.Magic => [new("Supplies", Supplies(types, mods, level)), new("Equipment", RollLines(types, UnaClasses, CasterLines, level, random, mods))],
             Vendor.Gamble => GambleTabs(GambleLines(types, level, mods)),
+            Vendor.Maps => [new("Waystones", Waystones(types, mods, level))],
             _ => [new("Supplies", Supplies(types, mods, level))],
         };
         return [.. tabs.Where(t => t.Offers.Count > 0)];

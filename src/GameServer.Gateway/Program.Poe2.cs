@@ -161,7 +161,7 @@ partial class Program
                 }
                 Console.WriteLine($"[gateway] {remote} PoE2 opening: ticket=0x{opening.Ticket:x8} address=0x{opening.Address:x8} " +
                     $"digest={Convert.ToHexString(opening.Digest)} time={opening.Time} flag={opening.Flag}");
-                var ticket = await ResolvePoe2Ticket(remote, opening.Ticket);
+                var ticket = await RaiseToEndgame(remote, opening.Ticket, await ResolvePoe2Ticket(remote, opening.Ticket));
                 if (Poe2Endgame.Enabled && ticket.CharacterId is Guid owner)
                 {
                     atlasSaves = new(opening.Ticket, owner, ticket.Character,
@@ -253,7 +253,7 @@ partial class Program
                     : ([], null);
                 var questFlagSet = new HashSet<string>(ticket.QuestFlags, StringComparer.Ordinal);
                 var serverObjects = Poe2AreaServerObjects(remote, area,
-                    Poe2WithTileNpcs(remote, area, Poe2WithQuestObjects(remote, area, objects, layout, questFlagSet), layout));   // wave 102; the tiles' glyphs
+                    WithFreeVendors(area, Poe2WithTileNpcs(remote, area, Poe2WithQuestObjects(remote, area, objects, layout, questFlagSet), layout), walkable));   // wave 102; the tiles' glyphs
                 // Chests and breakables (wave 68), only with Game_POE2_CHESTS=1: the level's (a capture's or a generated
                 // level's placed objects) and the area's pool scattered.
                 var chests = tour is null
@@ -425,6 +425,7 @@ partial class Program
                 // (scripts/re/poe2/passive_tree.py).
                 session.SetUpPassiveRules(Poe2PassiveTreeTable.Value, Poe2PassiveRulesOn, Poe2AscendancyOn, Poe2PassiveDamageOn);
                 session.PassiveLog = line => Console.WriteLine($"[gateway] {remote} passives: {line}");
+                session.GemLog = line => Console.WriteLine($"[gateway] {remote} gems: {line}");
                 if ((Poe2PassiveRulesOn || Poe2AscendancyOn) && Poe2PassiveTreeTable.Value.Count == 0)
                     Console.WriteLine($"[gateway] {remote} no {Poe2PassiveTree.DefaultPath}: no tree connections or ascendancies (scripts/re/poe2/passive_tree.py)");
                 if (Poe2PassiveRulesOn && Poe2PassiveNodes.Value.Count > 0 && !Poe2PassiveNodes.Value.HasChoices)

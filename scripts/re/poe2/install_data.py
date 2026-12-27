@@ -29,7 +29,7 @@ OOZ = REPO / "Tools/ooz"
 SCHEMA = REPO / "data/schema/schema.min.json"
 BOSSES = REPO / "src/GameServer.Core/Protocol/Instance/Bosses"
 # Dependencies run first. server_objects uses the same private cache and extractor.
-STEPS = ["experience_levels", "passives", "mods", "buffs", "quests", "chests", "stash_layouts", "item_types", "gems",
+STEPS = ["experience_levels", "passives", "mods", "buffs", "quests", "chests", "stash_layouts", "item_types", "gems", "gem_stat_keys",
          "bosses", "monster_varieties", "monster_hit_types", "monster_mods", "monster_skills", "animation_clips",
          "player_clips", "server_objects", "supports", "ground_effects", "monster_emerge", "quest_objects",
          "passive_tree", "crafting"]

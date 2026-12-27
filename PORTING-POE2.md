@@ -11029,3 +11029,22 @@ are ready for when they are.
    Wolf appears with a full bar; its death sets `G1_15BaronBossKilled` and IronCountKilled.
 For each: whether the client plays each action (an unknown skill id leaves the boss frozen), whether the telegraphs
 match the server's hit times, and the hit damage against poe2db's numbers.
+
+## Skill records with all their stats, and an endgame test start (2026-12-27)
+
+**Skill records.** The client shows a skill's numbers and picks its look only from the stats of the Actor skill record. The
+record now carries the gem effect's own stats (constants, level stats, area, duration, damage by type, cast time, the art and
+behaviour variations: `Poe2GemRecordStats`, keys from `data/poe2/gem-stat-keys.json`, `scripts/re/poe2/gem_stat_keys.py`), one
+list per additional stat set, each in key order because the client looks a key up by binary search.
+`Game_POE2_GEM_SKILL_STATS=0` turns them off. Gem cuts and sockets log their result or refusal ("gems:").
+
+**Endgame test start**, all off by default and with `Game_POE2_ENDGAME=1`:
+- `Game_POE2_ENDGAME_LEVEL=<level>`: an entering character below that level gets the level, the hub's flags and the campaign's
+  passive points and spirit, saved.
+- Doryani (NPCShop Endgame_Maps) sells plain waystones up to the tier four levels above the character. Which ones he sells is
+  ours: the tables do not say.
+- `Game_POE2_FREE_VENDORS=1`: three vendors in the hub that are not in the game (`Poe2FreeVendors`): every unique on two of
+  them (a window has ids for 15 stock tabs), every currency item in full stacks on the third, for 0 gold.
+
+**To check live**: none of this section has been seen in a client: the tooltips and targeting circles, the buy window with more
+than a few tabs, a line priced 0, and the three added NPCs in the hub.

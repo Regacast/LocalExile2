@@ -46,6 +46,48 @@ partial class Program
         }
     }
 
+    // A test aid, not a game rule: env Game_POE2_ENDGAME_LEVEL (1-100, with the endgame on) makes an entering character that
+    // is below that level one that has done the campaign: the level, the flags that open the hub, and the campaign's passive
+    // points and spirit. It is saved, so it happens once per character; nothing is taken back without it.
+    static readonly int Poe2EndgameLevel =
+        int.TryParse(Environment.GetEnvironmentVariable("Game_POE2_ENDGAME_LEVEL"), out int level) && level is >= 1 and <= 100 ? level : 0;
+
+    static async Task<Poe2Ticket> RaiseToEndgame(string remote, uint id, Poe2Ticket ticket)
+    {
+        if (!Poe2Endgame.Enabled || ticket.CharacterId is null || ticket.Level >= Poe2EndgameLevel) return ticket;
+        uint experience = Math.Max(ticket.Experience, Poe2Experience.ExperienceFor(Poe2EndgameLevel));
+        if (Poe2EndgameLevel > 1 && experience == 0)
+        {
+            Console.WriteLine($"[gateway] {remote} Game_POE2_ENDGAME_LEVEL: no experience table, {ticket.Character} stays at level {ticket.Level}");
+            return ticket;
+        }
+        string[] flags = [.. ticket.QuestFlags.Concat(CampaignDone(Poe2QuestTables.Value)).Distinct(StringComparer.Ordinal)];
+        // The level last: without it the next entry tries again.
+        foreach (var request in new ControlRequest[]
+                 {
+                     new() { Op = "set_quest_flags", Ticket = id, Flags = [.. flags] },
+                     new() { Op = "set_progress", Ticket = id, Experience = experience, Gold = ticket.Gold },
+                     new() { Op = "set_level", Ticket = id, Level = Poe2EndgameLevel },
+                 })
+            if (await InstanceControl.CallAsync(request) is { Ok: false } refused)
+            {
+                Console.WriteLine($"[gateway] {remote} {ticket.Character} not raised to endgame: {request.Op} {refused.Error ?? "no answer"}");
+                return ticket;
+            }
+        Console.WriteLine($"[gateway] {remote} {ticket.Character} raised from level {ticket.Level} to {Poe2EndgameLevel}, the campaign's rewards given");
+        return ticket with { Level = Poe2EndgameLevel, Experience = experience, QuestFlags = flags };
+    }
+
+    /// <summary>The flags of a finished campaign that matter in the endgame: the hub's, the twelve books and their like (two
+    /// passive points each, 24 as in the game) and the three spirit rewards. Not the endgame's own logbook runes, and not the
+    /// rewards the player chooses one of.</summary>
+    internal static IEnumerable<string> CampaignDone(Poe2Quests quests) =>
+        Poe2Endgame.UnlockFlags.Concat(quests.PassiveRewards.Where(r => !r.Key.StartsWith("Logbook", StringComparison.Ordinal)
+            && (r.Value.Points >= 2 || r.Value.Stats?.Any(s => s.Id == "base_spirit") == true)).Select(r => r.Key));
+
+    static IReadOnlyList<Poe2Areas.PlacedObject> WithFreeVendors(ushort area, IReadOnlyList<Poe2Areas.PlacedObject> objects, Func<int, int, bool>? walkable) =>
+        Poe2FreeVendors.Enabled && Poe2Endgame.IsHub(area) ? Poe2FreeVendors.WithVendors(objects, walkable) : objects;
+
     static void StartPoe2Endgame()
     {
         if (!Poe2EndgameOn) return;

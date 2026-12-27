@@ -148,6 +148,14 @@ public sealed partial class InstanceSessionPoe2
 
     private IReadOnlyList<Poe2Shops.Tab> StockOf(string npcType)
     {
+        // The hub's free vendors (Game_POE2_FREE_VENDORS=1): rolled at each opening, nothing kept.
+        if (Poe2FreeVendors.Enabled && _area is { } here && Poe2Endgame.IsHub(here.Hash)
+            && Poe2FreeVendors.Stock(npcType, _itemTypes, Poe2Uniques.Current, _stashLayouts, _random) is { } free)
+        {
+            VendorLog?.Invoke($"{npcType[(npcType.LastIndexOf('/') + 1)..]}: {free.Sum(t => t.Offers.Count)} free lines in {free.Count} tabs" +
+                (free.Count > Poe2FreeVendors.MaxTabs ? $", {Poe2FreeVendors.MaxTabs} shown" : ""));
+            return [.. free.Take(Poe2FreeVendors.MaxTabs)];
+        }
         var vendor = Poe2Shops.ShopRow(npcType);
         int level = Math.Max(1, _level);
         var had = VendorStocks.Get(vendor);

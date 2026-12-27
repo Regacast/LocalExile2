@@ -105,6 +105,21 @@ public class LaterActsPopulatePoe2Tests : IDisposable
         Assert.Equal((ushort)14, Poe2Shops.ShopRow("Metadata/NPC/Four_Act1/Finn"));
     }
 
+    [Fact]
+    public void Doryani_sells_waystones_up_to_what_the_level_can_run()
+    {
+        Assert.Equal(Poe2Shops.Vendor.Maps, Poe2Shops.VendorOfShop("Endgame_Maps"));
+        var types = Enumerable.Range(1, 16).Select(t => new Poe2Items.ItemType($"Metadata/Items/Maps/MapKeyTier{t}", 800 + t, $"Waystone (Tier {t})", (uint)t, 1, 1, 58, 1,
+            ["Base", "Mods"], WaystoneTier: t, Gold: 1250)).ToDictionary(t => t.Id);
+        Poe2Shops.NpcShops = new Dictionary<string, (Poe2Shops.Vendor, ushort)> { ["Doryani"] = (Poe2Shops.Vendor.Maps, 36) };
+
+        var tab = Assert.Single(Poe2Shops.Stock("Doryani", types, 65, new Random(1)));
+        Assert.Equal([1, 2, 3, 4, 5], tab.Offers.Select(o => types[o.TypeId].WaystoneTier!.Value));
+        Assert.All(tab.Offers, o => Assert.True(o.Restock && o.Gold == 1250));
+        Assert.Single(Poe2Shops.Waystones(types, null, 2));   // there is always one to begin with
+        Assert.Equal(16, Poe2Shops.Waystones(types, null, 90).Count);
+    }
+
     static void Poe2Serverish(out Poe2ServerObjects.ObjectType trader, out Poe2ServerObjects.ObjectType risu, out Poe2ServerObjects.ObjectType glyph)
     {
         string[] npc = ["Positioned", "Animated", "BaseEvents", "InteractionAction", "NPC", "MinimapIcon"];
